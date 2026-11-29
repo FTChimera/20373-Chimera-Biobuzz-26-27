@@ -60,7 +60,7 @@ tasks.named('run', JavaExec) {
         // Competition modes remain available through an explicit -PsimOpmodes override.
         def componentModes = [
                 'SimPathPinpointTest', 'SimSotmAimTest', 'SimShooterStepTest',
-                'SimHoldJitterTest', 'SimAStarParkingTest', 'SimIntakeTransferTest'
+                'SimHoldJitterTest', 'SimAStarParkingTest', 'SimIntakeTransferTest', 'SimTeleOpDriveTest'
         ].collect { 'org.firstinspires.ftc.teamcode.robotDev.sim.' + it }.join(',')
         def modes = providers.gradleProperty('simOpmodes').orElse(componentModes).get()
         def values = ['--sim', providers.gradleProperty('simEndpoint').orElse('ws://localhost:9015/sim').get(),
