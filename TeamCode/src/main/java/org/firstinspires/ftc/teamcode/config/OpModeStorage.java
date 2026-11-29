@@ -64,7 +64,7 @@ public class OpModeStorage {
     // exactly as before.
     private static Storage storage;
 
-    public static Storage storage() {
+    private static Storage storage() {
         if (storage == null) storage = new Storage();
         return storage;
     }
@@ -105,6 +105,13 @@ public class OpModeStorage {
             storedVar("opmodeStorage.matchMode", MATCH_MODE_VALUE, MatchMode.QUALIFICATIONS);
     public static final Var<Pose> pose =
             storedVar("opmodeStorage.pose", POSE_VALUE, Constants.StartPoses.gardenArea);
+    /** Shoot-on-the-move master flag (see Shooter): persisted across app
+     * restarts. Same key ("USE SOTM") as the earlier direct-storage provider,
+     * so the robot's saved value carries over. Routed through storedVar so
+     * the simulator's in-memory path applies here too — a direct storage()
+     * call would touch AppUtil and poison this class on a desktop JVM. */
+    public static final Var<Boolean> useSotm =
+            storedVar("USE SOTM", Value.BOOLEAN, false);
     /** In memory only (see class javadoc): false after every app restart. */
     public static final Var<Boolean> initialized = new Var<>(false);
 

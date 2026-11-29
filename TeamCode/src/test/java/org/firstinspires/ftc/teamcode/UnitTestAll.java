@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.robotDev.sim.SimHoldJitterMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimIntakeTransferMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimShooterStepMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimSotmAimMetricsTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.GardenSoloAutoSimulationTest;
 import org.firstinspires.ftc.teamcode.util.autotune.SvaFitTest;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityControllerTest;
 import org.firstinspires.ftc.teamcode.util.control.filters.ExtendedKalmanFilterConvergenceTest;
@@ -56,7 +57,8 @@ import org.junit.runners.Suite;
         DriveVectorTest.class,
         VisionLocalizationMathTest.class,
         AutoAimerCalculatorTest.class,
-        ShotCalculatorTest.class
+        ShotCalculatorTest.class,
+        GardenSoloAutoSimulationTest.class
 })
 public class UnitTestAll {
 }

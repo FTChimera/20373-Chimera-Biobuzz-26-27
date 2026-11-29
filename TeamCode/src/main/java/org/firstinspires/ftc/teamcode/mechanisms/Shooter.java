@@ -14,8 +14,6 @@ import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.Direction;
 import org.firstinspires.ftc.teamcode.util.hardware.actuator.SmartFlywheel;
 
-import com.rmsftc.utils.config.vars.VarProvider;
-import com.rmsftc.utils.ftc.utils.Value;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculator;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotContext;
@@ -82,17 +80,7 @@ public class Shooter {
      * dashboard — see Robot's constructor, which uploads it.
      * It uses FTCUtils' storage class to persist after turning the robot off.
      */
-    public static final Var<Boolean> useSotm = new Var<Boolean>("Use Shoot-On-The-Move", new VarProvider<Boolean>() {
-        @Override
-        public void set(Boolean aBoolean) {
-            OpModeStorage.storage().set("USE SOTM", Value.BOOLEAN, aBoolean);
-        }
-
-        @Override
-        public Boolean get() {
-            return OpModeStorage.storage().get("USE SOTM", Value.BOOLEAN, false);
-        }
-    });
+    public static final Var<Boolean> useSotm = OpModeStorage.useSotm;
 
     public Shooter(HardwareMap hardwareMap, AllianceColor color) {
         this(hardwareMap, color, Clock.SYSTEM);
