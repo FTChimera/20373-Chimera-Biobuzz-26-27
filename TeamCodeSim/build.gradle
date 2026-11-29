@@ -57,12 +57,19 @@ tasks.named('run', JavaExec) {
     classpath = orderedClasspath()
     doFirst {
         // Run #1 first: wheel motion without live Pinpoint movement invalidates path diagnostics.
-        // Competition modes remain available through an explicit -PsimOpmodes override.
+        // Competition modes follow the component tests, Garden Solo Auto first.
+        // A -PsimOpmodes override still replaces this whole list.
         def componentModes = [
                 'SimPathPinpointTest', 'SimSotmAimTest', 'SimShooterStepTest',
                 'SimHoldJitterTest', 'SimAStarParkingTest', 'SimIntakeTransferTest', 'SimTeleOpDriveTest'
-        ].collect { 'org.firstinspires.ftc.teamcode.robotDev.sim.' + it }.join(',')
-        def modes = providers.gradleProperty('simOpmodes').orElse(componentModes).get()
+        ].collect { 'org.firstinspires.ftc.teamcode.robotDev.sim.' + it }
+        def competitionModes = [
+                'GardenSoloAuto', 'Garden8', 'Garden12', 'GardenSoloAutoPartner',
+                'Loading8', 'LoadingSoloAuto', 'ParkAuto'
+        ].collect { 'org.firstinspires.ftc.teamcode.opmodes.auto.' + it }
+        def competitionTeleOp = ['org.firstinspires.ftc.teamcode.opmodes.MainTeleOp']
+        def modes = providers.gradleProperty('simOpmodes')
+                .orElse((componentModes + competitionModes + competitionTeleOp).join(',')).get()
         def values = ['--sim', providers.gradleProperty('simEndpoint').orElse('ws://localhost:9015/sim').get(),
                       '--ds-port', providers.gradleProperty('simDsPort').orElse('1115').get()]
         modes.split(',').collect { it.trim() }.findAll { it }.each { values += ['--opmode', it] }
