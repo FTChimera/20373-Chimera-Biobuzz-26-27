@@ -13,6 +13,10 @@ public enum Direction {
         ftcsdk_motor = direction1;
     }
 
+    public static Direction of(boolean b) {
+        return b ? REVERSE : FORWARD;
+    }
+
     public Servo.Direction toServo() {
         return ftcsdk_servo;
     }

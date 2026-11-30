@@ -17,12 +17,13 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.teamcode.util.SimEnvironment;
 import org.firstinspires.ftc.teamcode.util.Tuple;
 import org.firstinspires.ftc.teamcode.util.Direction;
 
 @Config
 public class Constants {
-    public static Tuple<String, Direction> FRONT_LEFT_MOTOR = new Tuple<>("frontLeft", Direction.REVERSE);
+    public static Tuple<String, Direction> FRONT_LEFT_MOTOR = new Tuple<>("frontLeft", Direction.of(!SimEnvironment.isSimulation()));
     public static Tuple<String, Direction> BACK_LEFT_MOTOR = new Tuple<>("backLeft", Direction.FORWARD);
     public static Tuple<String, Direction> FRONT_RIGHT_MOTOR = new Tuple<>("frontRight", Direction.FORWARD);
     public static Tuple<String, Direction> BACK_RIGHT_MOTOR = new Tuple<>("backRight", Direction.FORWARD);
@@ -85,7 +86,7 @@ public class Constants {
                 c.coast.set(Controller.proportionalFeedforward(0.012128624929079316));
                 c.brake.set(Controller.proportionalFeedforward(0.010309331189717419));
 
-                c.headingFeedback.set(Controller.proportional(5.266612675997528));
+                c.headingFeedback.set(SimEnvironment.isSimulation()? Controller.proportional(1) :Controller.proportional(5.266612675997528));
                 c.headingBrakeCoefficients.set(Vector2D.cartesian(0.04486356034039463, 0.005597597223849279));
 
                 c.linearBrakeCoefficients.set(Matrix.diag(0.09229273874706596, 0.1542085405777078));
