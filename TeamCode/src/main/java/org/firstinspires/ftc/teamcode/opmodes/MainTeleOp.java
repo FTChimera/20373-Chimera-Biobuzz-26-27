@@ -80,6 +80,9 @@ public class MainTeleOp extends ArchitecturalOpMode {
         // (Clock.SYSTEM is nanoTime, monotonic since boot — any device up
         // more than ~2 minutes ends the OpMode before start() ever runs).
         if (!started) {
+            // TeleOp starts: phase TELEOP. No pose reset — teleop resumes
+            // from the pose the auto left (setEndVals in the auto's onStop).
+            OpModeStorage.beginTeleOp();
             robot.start();
             started = true;
         }
@@ -267,7 +270,6 @@ public class MainTeleOp extends ArchitecturalOpMode {
                 robot.setSmartIntakeControl(false);
                 robot.setSmartShooterControl(false);
                 robot.setTeleOpDrive = false;
-                OpModeStorage.setEndVals(robot.getPoseCompensatedForVelocity());
                 try {
                     cancelParking();
                 } finally {
@@ -275,7 +277,11 @@ public class MainTeleOp extends ArchitecturalOpMode {
                 }
             }
         } finally {
-            //OpModeStorage.endMatch();
+            // Match over (teleop ended or the 2-minute timer ran out):
+            // phase back to OFF, pose + alliance back to normal (match
+            // mode untouched). The end pose is NOT saved — the next match
+            // starts from the start pose, not from where teleop ended.
+            OpModeStorage.endMatch();
         }
     }
 

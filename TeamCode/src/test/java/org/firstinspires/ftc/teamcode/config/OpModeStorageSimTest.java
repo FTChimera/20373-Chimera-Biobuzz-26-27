@@ -35,6 +35,7 @@ public class OpModeStorageSimTest {
         // the sim fallback that throw would error this test at load time.
         assertEquals(AllianceColor.BLUE, OpModeStorage.allianceColor.get());
         assertEquals(MatchMode.QUALIFICATIONS, OpModeStorage.matchMode.get());
+        assertEquals(OpModeStorage.MatchState.OFF, OpModeStorage.matchState.get());
         assertFalse(OpModeStorage.initialized.get());
         assertPoseEquals(Constants.StartPoses.gardenArea, OpModeStorage.pose.get());
     }
@@ -55,17 +56,36 @@ public class OpModeStorageSimTest {
     }
 
     @Test
-    public void setEndValsAndEndMatchWorkInSim() {
-        OpModeStorage.setEndVals(Constants.StartPoses.loadingArea);
+    public void beginAutoSetsPhaseAndStartPose() {
+        OpModeStorage.beginAuto(Constants.StartPoses.loadingArea);
+        assertEquals(OpModeStorage.MatchState.AUTO, OpModeStorage.matchState.get());
         assertPoseEquals(Constants.StartPoses.loadingArea, OpModeStorage.pose.get());
+
+        OpModeStorage.beginTeleOp();
+        assertEquals(OpModeStorage.MatchState.TELEOP, OpModeStorage.matchState.get());
+        // TeleOp start does not move the pose — it resumes from the pose
+        // the auto left.
+        assertPoseEquals(Constants.StartPoses.loadingArea, OpModeStorage.pose.get());
+    }
+
+    @Test
+    public void endMatchResetsPhasePoseAndAllianceButNotMatchMode() {
+        // Arrange a mid-match state: blue alliance, playoffs, away from
+        // the start pose, teleop running.
+        OpModeStorage.allianceColor.set(AllianceColor.BLUE);
+        OpModeStorage.matchMode.set(MatchMode.PLAYOFFS);
+        OpModeStorage.setEndVals(Constants.StartPoses.loadingArea);
+        OpModeStorage.beginTeleOp();
         assertTrue(OpModeStorage.initialized.get());
 
-        // endMatch clears only the in-memory flag; the stored pose survives.
         OpModeStorage.endMatch();
-        assertFalse(OpModeStorage.initialized.get());
-        assertPoseEquals(Constants.StartPoses.loadingArea, OpModeStorage.pose.get());
 
-        OpModeStorage.pose.set(Constants.StartPoses.gardenArea);
+        assertFalse(OpModeStorage.initialized.get());
+        assertEquals(OpModeStorage.MatchState.OFF, OpModeStorage.matchState.get());
+        assertEquals(AllianceColor.RED, OpModeStorage.allianceColor.get());
+        assertPoseEquals(Constants.StartPoses.gardenArea, OpModeStorage.pose.get());
+        // Match mode is deliberately untouched by the match-end reset.
+        assertEquals(MatchMode.PLAYOFFS, OpModeStorage.matchMode.get());
     }
 
     private static void assertPoseEquals(Pose expected, Pose actual) {

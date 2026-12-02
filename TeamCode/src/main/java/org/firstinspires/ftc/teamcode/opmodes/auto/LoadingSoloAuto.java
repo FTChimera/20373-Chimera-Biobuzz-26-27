@@ -38,7 +38,7 @@ public class LoadingSoloAuto extends ArchitecturalOpMode {
 
     @Override
     protected void onInit() {
-        OpModeStorage.pose.set(org.firstinspires.ftc.teamcode.planners.Constants.StartPoses.loadingArea);
+        OpModeStorage.beginAuto(org.firstinspires.ftc.teamcode.planners.Constants.StartPoses.loadingArea);
         robot = new Robot(telemetry, hardwareMap, OpModeStorage.allianceColor.get(), RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
         robot.matchMode = OpModeStorage.matchMode.get();
         robot.debug = true;

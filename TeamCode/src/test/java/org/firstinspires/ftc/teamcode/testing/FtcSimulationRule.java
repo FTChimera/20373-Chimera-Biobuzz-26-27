@@ -33,6 +33,7 @@ public final class FtcSimulationRule implements TestRule {
                     AllianceColor alliance = OpModeStorage.allianceColor.get();
                     MatchMode matchMode = OpModeStorage.matchMode.get();
                     Pose pose = OpModeStorage.pose.get();
+                    OpModeStorage.MatchState matchState = OpModeStorage.matchState.get();
                     boolean initialized = OpModeStorage.initialized.get();
                     boolean sotm = Shooter.useSotm.get();
                     boolean manualBrake = Constants.FOLLOWER_MANUAL_BRAKE_MODE.get();
@@ -47,6 +48,7 @@ public final class FtcSimulationRule implements TestRule {
                         OpModeStorage.allianceColor.set(alliance);
                         OpModeStorage.matchMode.set(matchMode);
                         OpModeStorage.pose.set(pose);
+                        OpModeStorage.matchState.set(matchState);
                         OpModeStorage.initialized.set(initialized);
                         Shooter.useSotm.set(sotm);
                         CommonKt.init(alliance);

@@ -26,7 +26,7 @@ public class Garden8 extends ArchitecturalOpMode {
 
     @Override
     protected void onInit() {
-        OpModeStorage.pose.set(org.firstinspires.ftc.teamcode.planners.Constants.StartPoses.gardenArea);
+        OpModeStorage.beginAuto(org.firstinspires.ftc.teamcode.planners.Constants.StartPoses.gardenArea);
         robot = createRobot();
         robot.matchMode = OpModeStorage.matchMode.get();
         robot.debug = true;

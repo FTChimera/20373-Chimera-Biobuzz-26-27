@@ -21,9 +21,15 @@ import com.rmsftc.utils.math.Pose;
  * <p>Defaults are unchanged (BLUE, QUALIFICATIONS, garden start pose) and
  * apply when a key has never been stored. {@link #initialized} is the one
  * exception: it stays in memory so it is false after every app restart, so
- * callers can tell no auto has run yet. Stored values are driver config and
- * are never reset automatically — the explicit reset is a ConfigOpMode
- * question ({@link #resetToDefault}).
+ * callers can tell no auto has run yet. {@link #matchState} tracks the
+ * in-match phase (OFF / AUTO / TELEOP, default OFF): an auto sets AUTO
+ * and its start pose when it starts ({@link #beginAuto}), teleop sets
+ * TELEOP when it starts ({@link #beginTeleOp}), and the end of teleop
+ * resets the phase to OFF and the pose + alliance back to normal
+ * ({@link #endMatch}) — match mode is deliberately left alone, so
+ * QUALIFICATIONS/PLAYOFFS persists across matches. The full explicit
+ * reset (including match mode) is a ConfigOpMode question
+ * ({@link #resetToDefault}).
  *
  * <p>Under the ftcsim simulator the stored Vars use in-memory values
  * (initialized to the defaults) instead of Storage: SharedPreferences
@@ -112,6 +118,22 @@ public class OpModeStorage {
      * call would touch AppUtil and poison this class on a desktop JVM. */
     public static final Var<Boolean> useSotm =
             storedVar("USE SOTM", Value.BOOLEAN, false);
+    /** In-match phase. OFF between matches; AUTO while an auto runs;
+     * TELEOP while teleop runs. The transitions in {@link #beginAuto},
+     * {@link #beginTeleOp} and {@link #endMatch} are what set it; nothing
+     * else should. */
+    public enum MatchState { OFF, AUTO, TELEOP }
+
+    private static final Value<MatchState> MATCH_STATE_VALUE = new Value<MatchState>() {
+        @Override public String format(MatchState value) { return value.name(); }
+        @Override public MatchState parse(String stored) { return MatchState.valueOf(stored); }
+    };
+
+    /** In-match phase (see {@link MatchState}). Default OFF. Stored
+     * (sim-safe, like the other match config) so it survives OpMode
+     * switches. */
+    public static final Var<MatchState> matchState =
+            storedVar("opmodeStorage.matchState", MATCH_STATE_VALUE, MatchState.OFF);
     /** In memory only (see class javadoc): false after every app restart. */
     public static final Var<Boolean> initialized = new Var<>(false);
 
@@ -133,13 +155,38 @@ public class OpModeStorage {
         initialized.set(true);
     }
 
+    /** An auto is starting: record the AUTO phase and put the stored pose
+     * back to this auto's start pose. The caller passes its own start
+     * pose (garden or loading) — the autos used to set the pose directly
+     * in onInit; this is the same write plus the phase. */
+    public static void beginAuto(Pose startPose) {
+        matchState.set(MatchState.AUTO);
+        pose.set(startPose);
+    }
+
+    /** TeleOp is starting: record the TELEOP phase. No pose reset —
+     * teleop resumes from the pose the auto left (setEndVals in the
+     * auto's onStop). */
+    public static void beginTeleOp() {
+        matchState.set(MatchState.TELEOP);
+    }
+
     public static void endMatch() {
-        // Only the in-memory flag clears. Stored alliance/mode/pose are
-        // driver config and must survive: the old resetToDefault() call here
-        // persisted BLUE/QUALIFICATIONS/garden after every TeleOp, destroying
-        // the saved config the FTCUtils migration was meant to keep. The
-        // explicit reset lives in ConfigOpMode.
+        // Match over (teleop ended): the phase goes back to OFF and the
+        // stored pose + alliance go back to normal — RED alliance, garden
+        // start pose — so the next match starts clean without running
+        // ConfigOpMode first. Match mode is deliberately untouched: an
+        // event stays in QUALIFICATIONS (or PLAYOFFS) across matches.
+        // (The old resetToDefault() call here was removed in the FTCUtils
+        // migration because it also reset the match mode and clobbered
+        // saved config; this is the narrower reset the match state
+        // drives. The full reset, including match mode, still lives in
+        // ConfigOpMode via resetToDefault().)
         initialized.set(false);
+        matchState.set(MatchState.OFF);
+        allianceColor.set(AllianceColor.RED);
+        CommonKt.init(allianceColor.get());
+        resetPose();
     }
 
     public static void resetToDefault() {
