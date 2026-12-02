@@ -13,18 +13,33 @@ class Arducam(lensIntrinsics: CameraIntrinsics,
 
     private val helper = Helper()
 
-    init { stopStreaming() }
+    // The supplied intrinsics are only applied once the camera is
+    // calibrated (non-zero focal lengths). All zeros mean "not calibrated
+    // yet": skip the override so the processor keeps the camera/SDK
+    // defaults instead of dividing by zero in the pose math. Pass
+    // calibrated values here once the camera is calibrated.
     val aprilTagProcessor: AprilTagProcessor = helper.apply(processorConfig, AprilTagProcessor.Builder()
-        .setLensIntrinsics(
-            lensIntrinsics.focalLengthX.toDouble(),
-            lensIntrinsics.focalLengthY.toDouble(),
-            lensIntrinsics.principalPointX.toDouble(),
-            lensIntrinsics.principalPointY.toDouble()
-        )).build()
+        .also { builder ->
+            if (lensIntrinsics.focalLengthX != 0.0F && lensIntrinsics.focalLengthY != 0.0F) {
+                builder.setLensIntrinsics(
+                    lensIntrinsics.focalLengthX.toDouble(),
+                    lensIntrinsics.focalLengthY.toDouble(),
+                    lensIntrinsics.principalPointX.toDouble(),
+                    lensIntrinsics.principalPointY.toDouble()
+                )
+            }
+        }).build()
 
     val visionPortal: VisionPortal = helper.apply(portalConfig, VisionPortal.Builder())
         .addProcessor(aprilTagProcessor)
         .build()
+
+    // The portal starts streaming on build; hold it stopped until the
+    // caller resumes it (e.g. after waitForStart). This init block must
+    // stay after visionPortal above: init blocks and property
+    // initializers run in the order they appear, and calling
+    // stopStreaming() before the portal exists crashes construction.
+    init { stopStreaming() }
 
     fun stopStreaming() = visionPortal.stopStreaming()
     fun resumeStreaming() = visionPortal.resumeStreaming()

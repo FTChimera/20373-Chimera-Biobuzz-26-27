@@ -10,11 +10,12 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraIntrinsics;
 import org.firstinspires.ftc.teamcode.util.hardware.sensors.Arducam;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
-import java.util.Objects;
-import java.util.stream.IntStream;
+import java.util.ArrayList;
+import java.util.stream.Collectors;
 
 import kotlin.Unit;
 
@@ -23,7 +24,11 @@ public class ArducamTest extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        CameraIntrinsics intrinsics = new CameraIntrinsics(0.0F,0.0F,0.0F,0.0F, new float[8]);
+        // Placeholder intrinsics until the camera is calibrated (all zeros
+        // = "not calibrated yet"; Arducam skips the override and the
+        // processor uses the camera/SDK defaults). Replace with the
+        // calibrated fx, fy, cx, cy at 640x480 once calibrated.
+        CameraIntrinsics intrinsics = new CameraIntrinsics(0.0F, 0.0F, 0.0F, 0.0F, new float[8]);
         Arducam arducam = new Arducam(
                 intrinsics,
                 (c) -> {
@@ -38,16 +43,32 @@ public class ArducamTest extends LinearOpMode {
                 }
         );
 
-        waitForStart();
-        arducam.resumeStreaming();
+        try {
+            waitForStart();
+            arducam.resumeStreaming();
 
-        while (opModeIsActive()) {
-            telemetry.addData("Tag Count", Objects.requireNonNull(arducam.getDetections()).size());
-            telemetry.addData("Single Detections Count", arducam.getSingleDetections().size());
-            telemetry.addData("Single Det CSV", arducam.getSingleDetections().stream().flatMapToInt(d -> IntStream.of(d.id)).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString());
-            telemetry.addData("Cluster Detections Count", arducam.getClusters().size());
-            telemetry.update();
+            while (opModeIsActive()) {
+                ArrayList<AprilTagDetection> detections = arducam.getDetections();
+                telemetry.addData("Tag Count", detections == null ? 0 : detections.size());
+                ArrayList<AprilTagSingleDetection> singles = arducam.getSingleDetections();
+                telemetry.addData("Single Det IDs", singles.stream()
+                        .map(d -> String.valueOf(d.id))
+                        .collect(Collectors.joining(", ")));
+                for (AprilTagSingleDetection d : singles) {
+                    if (d.ftcPose != null) {
+                        telemetry.addData("Tag " + d.id,
+                                "x=%.1f y=%.1f z=%.1f in  range=%.1f in  bearing=%.1f deg",
+                                d.ftcPose.x, d.ftcPose.y, d.ftcPose.z,
+                                d.ftcPose.range, Math.toDegrees(d.ftcPose.bearing));
+                    } else {
+                        telemetry.addData("Tag " + d.id, "no pose");
+                    }
+                }
+                telemetry.addData("Cluster Detections Count", arducam.getClusters().size());
+                telemetry.update();
+            }
+        } finally {
+            arducam.close();
         }
-        arducam.close();
     }
 }
