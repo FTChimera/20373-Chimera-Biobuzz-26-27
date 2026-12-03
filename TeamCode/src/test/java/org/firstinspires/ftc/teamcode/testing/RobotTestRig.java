@@ -88,6 +88,17 @@ public final class RobotTestRig implements AutoCloseable {
         }
         mainShooter.setFreeSpeedTicksPerSecond(2800);
         counterShooter.setFreeSpeedTicksPerSecond(2800);
+        // The flywheel is heavy: the real spin-up takes ~1.5 s, so the fake
+        // motors need a slow first-order response. The 0.1 s default makes
+        // the fake wheel jump ~500 ticks/s in one 20 ms tick, and the
+        // production PIDSVA derivative term (kD on the per-tick error
+        // change) then saturates the power to +/-1 every tick — the wheels
+        // bang-bang around +/-279 ticks/s and never spin up, so every shot
+        // feeds on the spin-up timeout instead of up-to-speed. A 3.0 s
+        // time constant gives a ~1.6 s closed-loop spin-up, matching the
+        // real robot, and the controller settles with zero sign flips.
+        mainShooter.setTimeConstant(3.0);
+        counterShooter.setTimeConstant(3.0);
         localizer = new SimulatedMecanumLocalizer(frontLeft, frontRight, backLeft,
                 backRight, WHEEL_FREE_SPEED, forwardIps, strafeIps, angularRadps);
         timers = new PedroTimerScope(clock);

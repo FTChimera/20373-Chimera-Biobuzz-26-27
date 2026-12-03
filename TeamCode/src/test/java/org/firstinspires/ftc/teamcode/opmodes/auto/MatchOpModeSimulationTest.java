@@ -122,11 +122,11 @@ public class MatchOpModeSimulationTest {
         }
     }
 
-    @Test public void gardenRunsPlannedLegsFeedsAndParksUntilMatchDeadline() throws Exception {
+    @Test public void gardenRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
         runAutonomous(false, false);
     }
 
-    @Test public void loadingRunsPlannedLegsFeedsAndParksUntilMatchDeadline() throws Exception {
+    @Test public void loadingRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
         runAutonomous(true, false);
     }
 
@@ -149,8 +149,22 @@ public class MatchOpModeSimulationTest {
             rig.observe();
             assertEquals("The OpMode, not the safety tick cap, must end the match",
                     OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
-            assertTrue("Run the full autonomous match", rig.robot.getOpModeTimeSeconds() >= 30);
-            assertTrue("Bounded deadline overshoot", rig.robot.getOpModeTimeSeconds() < 30.1);
+            if (stalled) {
+                // A stalled robot never parks, so only the 30 s deadline stops it.
+                assertTrue("Run the full autonomous match", rig.robot.getOpModeTimeSeconds() >= 30);
+                assertTrue("Bounded deadline overshoot", rig.robot.getOpModeTimeSeconds() < 30.1);
+            } else {
+                // The park-stop rule ends the auto once the robot has settled
+                // in the park zone (velocity under 2 in/s); it must not run
+                // on to the deadline after parking. The deadline is still
+                // the backstop, so the match never runs past it.
+                assertTrue("Park-stop must end the match at or before the deadline",
+                        rig.robot.getOpModeTimeSeconds() <= 30);
+                assertTrue("Park-stop must end the match in the park zone",
+                        rig.robot.inParkZone());
+                assertTrue("Park-stop must end the match settled",
+                        rig.robot.getVelocity().toVector2D().magnitude() <= 2);
+            }
             assertTrue(OpModeStorage.initialized.get());
             assertStopped(rig);
             assertStoredPose(rig);

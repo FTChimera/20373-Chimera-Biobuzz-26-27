@@ -42,12 +42,12 @@ public class ShotCalculatorTest {
         ShotSolution solution = ShotCalculator.ideal().calculateShot(context);
 
         // Distance to the red untipped goal (60, 60) is 40 in. Fixed-angle
-        // projectile (c = 62.7 deg, h0 = 19 in, H = 59.55 in, r = 1.1 in):
-        // u = sqrt(g d^2 / (2 cos^2(c) (d tan(c) - (H - h0)))) = 199.347 in/s,
-        // ticks = u / (2 pi r) * 28 = 807.597. Counter roller is the main
-        // speed times COUNTER_ROLLER_RATIO (1.0 until it is re-measured).
-        assertEquals(807.5973669097598, solution.flywheelTicksPerSecond, EPSILON);
-        assertEquals(807.5973669097598, solution.counterRollerTicksPerSecond, EPSILON);
+        // projectile (c = 64.0 deg, h0 = 0.0 in, H = 59.55 in, r = 1.1 in):
+        // u = sqrt(g d^2 / (2 cos^2(c) (d tan(c) - (H - h0)))) = 267.499 in/s,
+        // ticks = u / (2 pi r) * 28 = 1083.695. Counter roller is the main
+        // speed times COUNTER_ROLLER_RATIO (0.9 until it is re-measured).
+        assertEquals(1083.6950495270942, solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(975.3255445743848, solution.counterRollerTicksPerSecond, EPSILON);
     }
 
     @Test
@@ -63,10 +63,10 @@ public class ShotCalculatorTest {
         // goal. Main table at 38.5 in interpolates to 800.886 ticks/s; the
         // counter table to 919.345. Driving 30 in/s straight at the goal, the
         // ball inherits that velocity, so the wheels spin slower: the
-        // horizontal launch speed needed is Vreq - 30, giving 535.898
-        // (main) and 654.357 (counter) ticks/s.
-        assertEquals(535.8978685468263, solution.flywheelTicksPerSecond, EPSILON);
-        assertEquals(654.3572750384059, solution.counterRollerTicksPerSecond, EPSILON);
+        // horizontal launch speed needed is Vreq - 30, giving 523.640
+        // (main) and 642.099 (counter) ticks/s at the current 64.0 deg angle.
+        assertEquals(523.6399241990654, solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(642.0993306906449, solution.counterRollerTicksPerSecond, EPSILON);
     }
 
     @Test
