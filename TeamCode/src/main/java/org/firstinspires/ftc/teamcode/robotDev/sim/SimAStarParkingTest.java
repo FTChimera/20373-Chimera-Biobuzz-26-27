@@ -26,7 +26,7 @@ public class SimAStarParkingTest extends SimPathPinpointTest {
     @Override
     protected String routeDescription() {
         return "Production Field -> AStarPathfinder; cell size=" + Constants.Field.AStar.CELL_SIZE_IN
-                + " in; EXACT piecewise-linear Pedro route below; run only after #1 PASS";
+                + " in; SINGLE path over the A* legs with tangential heading; run only after #1 PASS";
     }
 
     @Override

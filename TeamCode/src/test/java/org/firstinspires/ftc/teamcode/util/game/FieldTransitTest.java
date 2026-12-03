@@ -80,6 +80,28 @@ public class FieldTransitTest {
     }
 
     @Test
+    public void transitPathIsASinglePath() {
+        // Global deceleration: Foresight measures remaining distance within
+        // the current segment's curve only, so a chain of one line per leg
+        // brakes at the end of every leg. A single path through all the
+        // waypoints has exactly one segment, so the robot decelerates once,
+        // at the final endpoint. Both routes below need several A* legs
+        // (they route around the west hive base), so a chain would show
+        // several segments here.
+        Path aroundHive = new Field(AllianceColor.RED, 17, 17).generateTransitPath(
+                new Pose(40, 10, Math.toRadians(65)), new Pose(60, 120, -Math.PI / 2));
+        assertEquals(1, aroundHive.getSegments().size());
+        Path acrossField = new Field(AllianceColor.RED, 17, 17).generateTransitPath(
+                new Pose(31.5, 72, 0), new Pose(120, 72, 0));
+        assertEquals(1, acrossField.getSegments().size());
+        // The single curve still starts and ends exactly on the endpoints.
+        assertEquals(40.0, aroundHive.get(0).x(), 1e-9);
+        assertEquals(10.0, aroundHive.get(0).y(), 1e-9);
+        assertEquals(60.0, aroundHive.endPose().x(), 1e-9);
+        assertEquals(120.0, aroundHive.endPose().y(), 1e-9);
+    }
+
+    @Test
     public void nearbyLegalGoalRoutes() {
         // Same area as the (100, 10) repro, but 10 in north of it: outside
         // the inflated south-flower footprint, so a route must exist.

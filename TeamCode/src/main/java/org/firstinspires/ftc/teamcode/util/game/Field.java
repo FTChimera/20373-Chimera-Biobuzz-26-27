@@ -6,6 +6,8 @@ import com.pedropathing.api.Paths;
 import com.rmsftc.utils.math.Pose;
 import com.pedropathing.math.Vector2D;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.curves.CompoundCurve;
+import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.interpolator.Interpolator;
 
 import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
@@ -170,13 +172,12 @@ public class Field {
         Pose startPose = PoseFactory.of(robotPose.x(), robotPose.y(), robotPose.heading());
         Pose endPose = PoseFactory.of(aLittleInwardPose.x(), aLittleInwardPose.y(), aLittleInwardPose.heading());
 
-        endPose.setHeading(roundToCardinal(Math.atan2(endPose.y() - startPose.y(), endPose.x() - startPose.x())));
         return generateTransitPath(startPose, endPose);
     }
 
     /** Collision-checked transit with clearance for the body at every heading. */
     public Path generateTransitPath(Pose startPose, Pose endPose) {
-        return transitSegments(transitWaypoints(startPose, endPose));
+        return transitPath(transitWaypoints(startPose, endPose));
     }
 
     private List<Pose> transitWaypoints(Pose startPose, Pose endPose) {
@@ -201,17 +202,51 @@ public class Field {
                 Math.max(radius, Math.min(Constants.Field.SIZE_IN - radius, pose.y())), pose.heading());
     }
 
-    private static Path transitSegments(List<Pose> poses) {
-        Path[] segments = new Path[poses.size() - 1];
-        for (int i = 0; i < segments.length; i++) {
-            Pose from = poses.get(i);
-            Pose to = poses.get(i + 1);
-            // Endpoints near walls retain their heading; rotation happens at
-            // the inset waypoints, where the full body diagonal fits.
-            segments[i] = Paths.line(from, to).linear(from, to);
+    /**
+     * Single path through the transit waypoints: ONE AtomicPath over a
+     * CompoundCurve of the straight line-of-sight legs. The PathTracker
+     * therefore sees exactly one segment, so Foresight measures remaining
+     * distance to the FINAL endpoint only and decelerates once, globally.
+     * The old per-leg chain ({@code Paths.path} of one {@code
+     * Paths.line(...).linear(...)} per leg) made Foresight brake at the
+     * end of every leg, because its remaining distance is measured within
+     * the current segment's curve only.
+     *
+     * <p>Heading is tangential, not per-leg linear: {@code
+     * CommonKt.reversingTangent} follows the current leg's tangent until
+     * 0.7 completion, blends to the end heading by 0.9, then holds it —
+     * and drives backward instead of spinning when the initial tangent
+     * points more than 90 degrees away from the start heading. The end
+     * heading is the final leg's approach direction rounded to the nearest
+     * cardinal, set here (not the start-to-end chord, which disagrees with
+     * the final approach whenever the route bends). Tangential on a
+     * polyline means the heading target steps at each corner, where the
+     * direction of travel changes; that is the same behavior as Pedro's
+     * own {@code Interpolator.tangent} on a chain.
+     *
+     * <p>Why lines, not the Dijkstra-era {@code Paths.through} Bezier: a
+     * single Bezier fitted through the A* waypoints oscillates far off
+     * the verified legs (measured 6.5-27.1 in on the park routes — the
+     * degree-(n-1) curve through 4-5 waypoints), driving the body into
+     * flowers and through field walls in FieldTransitTest. The
+     * CompoundCurve of lines IS the verified polyline (zero deviation),
+     * so the A* line-of-sight guarantee carries over unchanged.
+     */
+    private static Path transitPath(List<Pose> poses) {
+        if (poses.size() >= 2) {
+            Pose prev = poses.get(poses.size() - 2);
+            Pose end = poses.get(poses.size() - 1);
+            end.setHeading(roundToCardinal(Math.atan2(end.y() - prev.y(), end.x() - prev.x())));
         }
-        // A smoothing spline can cut back through the obstacles avoided by the pathfinder.
-        return Paths.path(segments);
+        List<Curve> legs = new ArrayList<>(poses.size() - 1);
+        for (int i = 0; i < poses.size() - 1; i++) {
+            legs.add(Paths.line(poses.get(i), poses.get(i + 1)).curve);
+        }
+        Interpolator tangent = CommonKt.reversingTangent(
+                poses.get(0).heading(), poses.get(poses.size() - 1).heading(),
+                Constants.Values.fastInterpolationStartTValue,
+                Constants.Values.fastInterpolationEndTValue);
+        return Paths.path(new CompoundCurve(legs)).heading(tangent);
     }
 
     /** Rounds a heading in radians to the nearest cardinal, returned in [0, 2*PI). */
