@@ -156,12 +156,16 @@ public class OpModeStorage {
     }
 
     /** An auto is starting: record the AUTO phase and put the stored pose
-     * back to this auto's start pose. The caller passes its own start
-     * pose (garden or loading) — the autos used to set the pose directly
-     * in onInit; this is the same write plus the phase. */
+     * back to this auto's start pose — but only on the transition INTO
+     * auto. If the phase is already AUTO (an auto re-initing, or a second
+     * auto starting straight after one), the robot is mid-match, not at
+     * the start, so the pose is left alone. The caller passes its own
+     * start pose (garden or loading). */
     public static void beginAuto(Pose startPose) {
+        if (matchState.get() != MatchState.AUTO) {
+            pose.set(startPose);
+        }
         matchState.set(MatchState.AUTO);
-        pose.set(startPose);
     }
 
     /** TeleOp is starting: record the TELEOP phase. No pose reset —

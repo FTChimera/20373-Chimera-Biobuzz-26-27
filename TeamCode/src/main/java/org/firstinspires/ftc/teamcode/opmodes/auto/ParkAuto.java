@@ -17,8 +17,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
 import com.rmsftc.utils.AllianceColor;
+import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.game.Field;
+import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 
 @Autonomous(name = "Park Auto", preselectTeleOp = MainTeleOp.NAME)
 public class ParkAuto extends ArchitecturalOpMode {
@@ -38,6 +40,7 @@ public class ParkAuto extends ArchitecturalOpMode {
 
     private StartPose selectedPose = StartPose.RED_TIPPED;
     private Follower follower;
+    private Field field;
 
     @Override
     protected void onInit() {
@@ -83,15 +86,22 @@ public class ParkAuto extends ArchitecturalOpMode {
         follower = Constants.createFollower(hardwareMap).withLogger(followerLog -> telemetry.addLine(followerLog.toString()));
         Pose parkPose = org.firstinspires.ftc.teamcode.planners.Constants.ParkAutoStartPoses.destination(alliance);
         follower.localizer.setPose(selectedPose.pose);
+        field = new Field(alliance, 17, 17);
         if (isStopRequested()) return;
         manager.schedule(DrivetrainCommands.follow(follower,
-                new Field(alliance, 17, 17).generateTransitPath(selectedPose.pose, parkPose)));
+                field.generateTransitPath(selectedPose.pose, parkPose)));
     }
 
     @Override
     protected void onLoop() {
         follower.update();
-        if (!follower.following()) {
+        // Same stop rule as the other autos: turn off only once the robot
+        // has settled in the park zone (velocity under 2 in/s), but still
+        // stop at the 30-second auto deadline even if it never settles.
+        if (getRuntime() >= RobotMode.AUTONOMOUS.getTimeLimit()
+                || (!follower.following()
+                && field.isRobotOverlappingLoadingZone(PoseFactory.of(follower.localizer.pose()))
+                && follower.localizer.velocity().toVector2D().magnitude() <= 2)) {
             interrupt();
         }
     }

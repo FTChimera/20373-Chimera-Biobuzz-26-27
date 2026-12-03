@@ -69,6 +69,20 @@ public class OpModeStorageSimTest {
     }
 
     @Test
+    public void beginAutoWhileAlreadyAutoDoesNotResetPose() {
+        OpModeStorage.beginAuto(Constants.StartPoses.gardenArea);
+        assertEquals(OpModeStorage.MatchState.AUTO, OpModeStorage.matchState.get());
+        // The robot drove away from the start pose mid-auto.
+        OpModeStorage.pose.set(Constants.StartPoses.loadingArea);
+
+        // A second beginAuto (re-init, or another auto straight after one)
+        // must not snap the pose back to the start — the robot is mid-match.
+        OpModeStorage.beginAuto(Constants.StartPoses.gardenArea);
+        assertEquals(OpModeStorage.MatchState.AUTO, OpModeStorage.matchState.get());
+        assertPoseEquals(Constants.StartPoses.loadingArea, OpModeStorage.pose.get());
+    }
+
+    @Test
     public void endMatchResetsPhasePoseAndAllianceButNotMatchMode() {
         // Arrange a mid-match state: blue alliance, playoffs, away from
         // the start pose, teleop running.
