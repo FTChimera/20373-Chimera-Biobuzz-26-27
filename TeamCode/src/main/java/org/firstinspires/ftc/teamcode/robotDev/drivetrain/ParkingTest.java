@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.RobotMode;
+import org.firstinspires.ftc.teamcode.util.SimEnvironment;
 import org.firstinspires.ftc.teamcode.util.Timer;
 import com.rmsftc.utils.DriveVector;
 import org.firstinspires.ftc.teamcode.util.hardware.gamepad.FancyButton;
@@ -67,7 +68,12 @@ public class ParkingTest extends LinearOpMode {
         setupRobot();
         setupControls();
 
-        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+        // FtcDashboard cannot initialize on the desktop JVM (its class
+        // initializer needs an Android Activity), so plain telemetry only
+        // in sim — the same guard Robot.buildTelemetry uses.
+        telemetry = SimEnvironment.isSimulation()
+                ? new MultipleTelemetry(telemetry)
+                : new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
         telemetry.addLine("Parking Test ready");
         telemetry.addData("Alliance", selectedAlliance);
         telemetry.addData("Start Pose", selectedStartPose);
