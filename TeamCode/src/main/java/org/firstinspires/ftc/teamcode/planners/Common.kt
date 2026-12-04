@@ -543,15 +543,15 @@ object Constants {
             // From TreeShooterCommands. Heading/angular tolerances are kept
             // as degree primitives (const val); the source converts with
             // Math.toRadians at use — Phase 2 converts at the call site.
-            // SHOOT_APPROACH_TIMEOUT_MS is a SEPARATE 5000 ms leaf from
-            // Timings.gardenIntakeTimeoutMs (also 5000 ms): different meaning.
+            // SHOOT_APPROACH_TIMEOUT_MS is a SEPARATE 10000 ms leaf from
+            // Timings.gardenIntakeTimeoutMs (5000 ms): different meaning.
             const val SHOOT_SETTLE_MS = 1500.0
             const val SETTLE_DWELL_MS = 150.0
             const val POSITION_TOLERANCE_IN = 2.0
             const val HEADING_TOLERANCE_DEG = 3.0
             const val LINEAR_SPEED_TOLERANCE_IN_PER_SEC = 2.0
             const val ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC = 5.0
-            const val SHOOT_APPROACH_TIMEOUT_MS = 5000.0
+            const val SHOOT_APPROACH_TIMEOUT_MS = 10000.0
         }
 
         object SideSwitch {
