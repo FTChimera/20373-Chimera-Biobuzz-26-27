@@ -472,9 +472,9 @@ object Constants {
         object ShotCalc {
             const val GRAVITY_IN_PER_S2 = 386.09
             const val LAUNCH_ANGLE_DEG = 64.0
-            const val LAUNCH_HEIGHT_IN = 0.0
+            const val LAUNCH_HEIGHT_IN = 12.0
             const val GOAL_HEIGHT_IN = 59.55
-            const val WHEEL_RADIUS_IN = 1.1
+            const val WHEEL_RADIUS_IN = 2.83
             const val COUNTER_ROLLER_RATIO = 0.9
         }
 

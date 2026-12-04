@@ -163,8 +163,9 @@ public class OpModeStorage {
      * start pose (garden or loading). */
     public static void beginAuto(Pose startPose) {
         if (matchState.get() != MatchState.AUTO) {
-            pose.set(startPose);
+            //pose.set(startPose);
         }
+        pose.set(startPose);
         matchState.set(MatchState.AUTO);
     }
 

@@ -308,7 +308,7 @@ public class Robot {
         if (fieldCentric) {
             this.drivePowers.fieldCentric(getHeading(), allianceColor);
         }
-        this.drivePowers.scale(!isBatteryLowPower ? Constants.Robot.Drive.SCALE : Constants.Robot.Drive.SCALE);
+        this.drivePowers.scale(Constants.Robot.Drive.SCALE);
         this.holdIfNoInput = holdIfNoInput;
         this.setTeleOpDrive = true;
     }

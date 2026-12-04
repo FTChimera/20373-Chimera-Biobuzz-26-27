@@ -106,7 +106,7 @@ public class Shooter {
         counterRoller.motor.setDirection(Direction.REVERSE.toMotor());
         counterRoller.motor.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
-        shotCalculator = ShotCalculator.ideal(); //TODO
+        shotCalculator = ShotCalculator.table();
     }
 
     /** Sets velocity of both motors in ticks per second */
