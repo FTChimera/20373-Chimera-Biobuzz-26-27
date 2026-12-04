@@ -562,8 +562,6 @@ object Constants {
     }
 
     object Lights {
-        // 24 = 12 + 6 + 6 (one 12-LED strip, two 6-LED strips).
-        const val TOTAL_LEDS = 24
         const val STRIP_12_LEDS = 12
         const val STRIP_6_LEDS = 6
 
