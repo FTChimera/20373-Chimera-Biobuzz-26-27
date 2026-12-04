@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.mechanisms;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -76,22 +75,21 @@ public class RobotLeaveZoneTest {
                 robot.update();
             }
             assertFalse("Leave path must finish", robot.follower.following());
-            // The short path finishes while the chassis is still moving, so
-            // it overshoots and the endpoint hold pulls it back: judge the
-            // pose only once it is near the target and settled, not at the
-            // turnaround point where the velocity briefly dips near zero.
-            Pose target = new Pose(11.5, 25, 0);
+            // Float mode: no endpoint hold, so the chassis coasts past the
+            // target and stops on friction. Judge it stopped and clear,
+            // not on the target pose — the leave only needs clear of the
+            // wall, and the coast carries it well past the target.
             for (int i = 0; i < 250
-                    && (robot.getPose().distance(target) > 0.5
-                    || robot.getVelocity().toVector2D().magnitude() > 2); i++) {
+                    && robot.getVelocity().toVector2D().magnitude() > 2; i++) {
                 rig.advance(0.02);
                 simulation.clock.add(20_000_000);
                 robot.update();
             }
+            assertTrue("Robot must stop after coasting",
+                    robot.getVelocity().toVector2D().magnitude() <= 2);
             assertTrue("Robot must end clear of the walls", robot.isClearOfWalls());
-            assertEquals("Leave target is the nearest clear centre (11.5, 25): " + robot.getPose(),
-                    11.5, robot.getPose().x(), 1.0);
-            assertEquals(25, robot.getPose().y(), 1.0);
+            assertTrue("Robot must have moved away from the wall: " + robot.getPose(),
+                    robot.getPose().x() > 11.5);
         }
     }
 }

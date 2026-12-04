@@ -423,13 +423,15 @@ public class Robot {
         if (!leaveZone.isTouchingWall(correctedPose)) {
             return false;
         }
-        // End of auto, like the park: hold the leave target once the path
-        // ends, instead of going idle and coasting past it. (A 2.5 in
-        // path finishes while the chassis is still moving fast, so without
-        // the hold the robot coasts well past the target.)
+        // Float mode, not the park's endpoint hold: once the leave path
+        // ends the follower goes idle and the chassis coasts to a stop
+        // instead of holding the target. The leave only needs the robot
+        // clear of the wall, not parked on a precise pose (park keeps
+        // the hold). Set explicitly: a park attempt may have left holdEnd
+        // true.
         boolean previousHoldEnd = follower.holdEnd.get();
         boolean previousBrakeAtEnd = org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.get();
-        follower.holdEnd.set(true);
+        follower.holdEnd.set(false);
         org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(false);
         Pose target = leaveZone.leaveTarget(correctedPose);
         // A straight line out from the wall, heading held: the leave target
