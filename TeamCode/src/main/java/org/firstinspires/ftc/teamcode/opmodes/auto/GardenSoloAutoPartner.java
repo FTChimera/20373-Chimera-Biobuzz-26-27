@@ -36,6 +36,7 @@ public class GardenSoloAutoPartner extends ArchitecturalOpMode {
     boolean isStopped = false;
     Command plan;
     boolean startParked;
+    boolean startLeaved;
     private boolean started;
     private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
 
@@ -78,12 +79,18 @@ public class GardenSoloAutoPartner extends ArchitecturalOpMode {
         robot.telemetry.addData("GardenSoloPartner follower mode", robot.follower.mode());
         robot.telemetry.addData("GardenSoloPartner follower path", robot.follower.pathIndex());
 
-        if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked) {
+        if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked && !startLeaved) {
             double now = robot.getOpModeTimeSeconds();
             if (now - lastParkAttemptTimeSec >= org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park.RETRY_INTERVAL_SEC) {
                 lastParkAttemptTimeSec = now;
                 cancelPlan();
                 startParked = robot.moveToParkZone();
+                // Leave is the end-of-auto fallback, only in the low-time
+                // window and only when the park path never started: the
+                // park keeps its retry chances until then.
+                if (!startParked && robot.shouldPark()) {
+                    startLeaved = robot.moveToLeaveZone();
+                }
             }
         }
         robot.telemetry.update();

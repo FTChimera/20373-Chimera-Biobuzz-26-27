@@ -20,6 +20,7 @@ import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.game.Field;
+import org.firstinspires.ftc.teamcode.util.game.LeaveZone;
 import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 
 @Autonomous(name = "Park Auto", preselectTeleOp = MainTeleOp.NAME)
@@ -41,6 +42,9 @@ public class ParkAuto extends ArchitecturalOpMode {
     private StartPose selectedPose = StartPose.RED_TIPPED;
     private Follower follower;
     private Field field;
+    private final LeaveZone leaveZone = new LeaveZone();
+    private boolean parkStarted;
+    private boolean leaveStarted;
 
     @Override
     protected void onInit() {
@@ -103,6 +107,22 @@ public class ParkAuto extends ArchitecturalOpMode {
                 && field.isRobotOverlappingLoadingZone(PoseFactory.of(follower.localizer.pose()))
                 && follower.localizer.velocity().toVector2D().magnitude() <= 2)) {
             interrupt();
+        }
+        Pose current = PoseFactory.of(follower.localizer.pose());
+        if (follower.following()) {
+            parkStarted = true;
+        }
+        // Leave is the fallback when the park follow ran and ended outside
+        // the zone: drive straight off the wall. It goes through the same
+        // follow-command mechanism as the park, so the scheduler owns the
+        // follower handoff instead of a raw follow racing the park command.
+        if (!leaveStarted && parkStarted && !follower.following()
+                && !field.isRobotOverlappingLoadingZone(current)
+                && leaveZone.isTouchingWall(current)) {
+            Pose target = leaveZone.leaveTarget(current);
+            manager.schedule(DrivetrainCommands.follow(follower,
+                    Paths.line(current, target).linear(current, target)));
+            leaveStarted = true;
         }
         telemetry.update();
     }

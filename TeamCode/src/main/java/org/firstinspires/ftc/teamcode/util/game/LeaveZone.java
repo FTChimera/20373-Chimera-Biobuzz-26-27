@@ -19,7 +19,7 @@ import com.rmsftc.utils.math.Pose;
  * clear region below.
  *
  * <p>The clear region is the field shrunk by half the robot size plus the
- * margin on every side (9.5 to 134.5 in for the 17x17 robot). {@link
+ * margin on every side (11.5 to 132.5 in for the 17x17 robot). {@link
  * #leaveTarget} is the shortest move that stops touching: it projects the
  * centre into that clear region (a clamp per axis), so a robot against one
  * wall slides straight out from it, and a robot in a corner moves
@@ -35,9 +35,9 @@ public class LeaveZone {
     /** Extra buffer (in) on top of the robot's half-width/length: the robot
      * counts as touching a wall while its footprint edge is strictly within
      * this far of the wall. Tune this if the leave call needs more or less
-     * clearance. With the 17x17 robot the touch band is 8.5 + 1.0 = 9.5 in
+     * clearance. With the 17x17 robot the touch band is 8.5 + 3.0 = 11.5 in
      * from each wall. */
-    public static final double WALL_MARGIN_IN = 1.0;
+    public static final double WALL_MARGIN_IN = 3.0;
 
     /** Default robot size (in), matching the Field(botWidth, botLength)
      * call sites. */

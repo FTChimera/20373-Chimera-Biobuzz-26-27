@@ -198,28 +198,39 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
         private final BooleanSupplier inParkZone;
         private final BooleanSupplier moveToParkZone;
         private final DoubleSupplier timeSeconds;
+        private final BooleanSupplier moveToLeaveZone;
+        private final BooleanSupplier shouldPark;
+        private final BooleanSupplier isClearOfWalls;
         private boolean handoffPending;
         private boolean parkStarted;
+        private boolean leaveStarted;
         private double lastAttemptTimeSec;
 
         public ParkNode(String name, Blackboard board, Robot robot) {
-            this(name, board, robot::inParkZone, robot::moveToParkZone, robot::getOpModeTimeSeconds);
+            this(name, board, robot::inParkZone, robot::moveToParkZone, robot::getOpModeTimeSeconds,
+                    robot::moveToLeaveZone, robot::shouldPark, robot::isClearOfWalls);
         }
 
         // Test-only constructor: public so ParkNodeTest (another package)
         // can drive the node with fake suppliers.
         public ParkNode(String name, Blackboard board, BooleanSupplier inParkZone,
-                        BooleanSupplier moveToParkZone, DoubleSupplier timeSeconds) {
+                        BooleanSupplier moveToParkZone, DoubleSupplier timeSeconds,
+                        BooleanSupplier moveToLeaveZone, BooleanSupplier shouldPark,
+                        BooleanSupplier isClearOfWalls) {
             super(name, board);
             this.inParkZone = inParkZone;
             this.moveToParkZone = moveToParkZone;
             this.timeSeconds = timeSeconds;
+            this.moveToLeaveZone = moveToLeaveZone;
+            this.shouldPark = shouldPark;
+            this.isClearOfWalls = isClearOfWalls;
         }
 
         @Override
         protected void onStart() {
             handoffPending = true;
             parkStarted = false;
+            leaveStarted = false;
             lastAttemptTimeSec = Double.NEGATIVE_INFINITY;
         }
 
@@ -234,11 +245,20 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
             if (inParkZone.getAsBoolean()) {
                 return NodeStatus.SUCCESS;
             }
-            if (!parkStarted) {
+            if (leaveStarted && isClearOfWalls.getAsBoolean()) {
+                return NodeStatus.SUCCESS;
+            }
+            if (!parkStarted && !leaveStarted) {
                 double now = timeSeconds.getAsDouble();
                 if (now - lastAttemptTimeSec >= org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park.RETRY_INTERVAL_SEC) {
                     lastAttemptTimeSec = now;
                     parkStarted = moveToParkZone.getAsBoolean();
+                    // Leave is the fallback when the park path never starts,
+                    // only in the low-time window: the park keeps its retry
+                    // chances until then.
+                    if (!parkStarted && shouldPark.getAsBoolean()) {
+                        leaveStarted = moveToLeaveZone.getAsBoolean();
+                    }
                 }
             }
             return NodeStatus.RUNNING;

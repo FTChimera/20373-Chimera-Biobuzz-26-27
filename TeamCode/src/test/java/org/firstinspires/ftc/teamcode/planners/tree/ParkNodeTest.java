@@ -26,11 +26,15 @@ public class ParkNodeTest {
         AtomicBoolean driving = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
         AtomicInteger parkAttempts = new AtomicInteger();
+        AtomicInteger leaveAttempts = new AtomicInteger();
         GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", board, () -> false, () -> {
             parkAttempts.incrementAndGet();
             driving.set(true);
             return true;
-        }, () -> 0);
+        }, () -> 0, () -> {
+            leaveAttempts.incrementAndGet();
+            return true;
+        }, () -> true, () -> false);
         BehaviorNode outgoingLeg = new BehaviorNode("Leg", board) {
             @Override protected NodeStatus onTick() {
                 driving.set(true);
@@ -61,6 +65,9 @@ public class ParkNodeTest {
         root.tick();
         assertTrue(driving.get());
         assertEquals(1, parkAttempts.get());
+        // The park succeeded on its first attempt, so the leave fallback
+        // is never tried even in the low-time window.
+        assertEquals(0, leaveAttempts.get());
     }
 
     @Test
@@ -68,7 +75,8 @@ public class ParkNodeTest {
         double[] now = {0};
         AtomicInteger attempts = new AtomicInteger();
         GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", new Blackboard(), () -> false,
-                () -> attempts.incrementAndGet() >= 2, () -> now[0]);
+                () -> attempts.incrementAndGet() >= 2, () -> now[0],
+                () -> false, () -> false, () -> false);
         park.tick();
         assertEquals(0, attempts.get());
         park.tick();
@@ -90,9 +98,108 @@ public class ParkNodeTest {
         GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", new Blackboard(), () -> true, () -> {
             attempts.incrementAndGet();
             return true;
-        }, () -> 0);
+        }, () -> 0, () -> false, () -> false, () -> false);
         assertEquals(NodeStatus.RUNNING, park.tick());
         assertEquals(NodeStatus.SUCCESS, park.tick());
         assertEquals(0, attempts.get());
+    }
+
+    @Test
+    public void leaveStartsWhenParkFailsInTheLowTimeWindow() {
+        double[] now = {0};
+        AtomicInteger parkAttempts = new AtomicInteger();
+        AtomicInteger leaveAttempts = new AtomicInteger();
+        AtomicBoolean clear = new AtomicBoolean(false);
+        GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", new Blackboard(), () -> false,
+                () -> { parkAttempts.incrementAndGet(); return false; },
+                () -> now[0],
+                () -> { leaveAttempts.incrementAndGet(); return true; },
+                () -> true,
+                clear::get);
+        assertEquals(NodeStatus.RUNNING, park.tick()); // handoff
+        assertEquals(NodeStatus.RUNNING, park.tick());
+        assertEquals(1, parkAttempts.get());
+        assertEquals(1, leaveAttempts.get());
+        // Still touching: the node keeps running, and neither the park nor
+        // the leave is re-attempted while the leave is in flight.
+        now[0] = 1;
+        assertEquals(NodeStatus.RUNNING, park.tick());
+        assertEquals(1, parkAttempts.get());
+        assertEquals(1, leaveAttempts.get());
+        // Once clear of the walls, the leave is done and the node succeeds.
+        clear.set(true);
+        assertEquals(NodeStatus.SUCCESS, park.tick());
+    }
+
+    @Test
+    public void leaveWaitsForTheLowTimeWindowWhileParkRetries() {
+        double[] now = {0};
+        AtomicInteger parkAttempts = new AtomicInteger();
+        AtomicInteger leaveAttempts = new AtomicInteger();
+        AtomicBoolean shouldPark = new AtomicBoolean(false);
+        GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", new Blackboard(), () -> false,
+                () -> { parkAttempts.incrementAndGet(); return false; },
+                () -> now[0],
+                () -> { leaveAttempts.incrementAndGet(); return true; },
+                shouldPark::get,
+                () -> false);
+        park.tick(); // handoff
+        park.tick();
+        assertEquals(1, parkAttempts.get());
+        assertEquals(0, leaveAttempts.get());
+        now[0] = 0.5;
+        park.tick();
+        assertEquals(2, parkAttempts.get());
+        assertEquals(0, leaveAttempts.get());
+        now[0] = 1.0;
+        park.tick();
+        assertEquals(3, parkAttempts.get());
+        assertEquals(0, leaveAttempts.get());
+        // Low-time window opens: the next retry tries the leave.
+        shouldPark.set(true);
+        now[0] = 1.5;
+        park.tick();
+        assertEquals(4, parkAttempts.get());
+        assertEquals(1, leaveAttempts.get());
+    }
+
+    @Test
+    public void leaveNeverStartsWhenParkSucceeds() {
+        AtomicInteger leaveAttempts = new AtomicInteger();
+        GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", new Blackboard(), () -> false,
+                () -> true,
+                () -> 0,
+                () -> { leaveAttempts.incrementAndGet(); return true; },
+                () -> true,
+                () -> false);
+        assertEquals(NodeStatus.RUNNING, park.tick()); // handoff
+        assertEquals(NodeStatus.RUNNING, park.tick());
+        assertEquals(0, leaveAttempts.get());
+        assertEquals(NodeStatus.RUNNING, park.tick());
+        assertEquals(0, leaveAttempts.get());
+    }
+
+    @Test
+    public void leaveReturningFalseKeepsTheNodeRunning() {
+        // The leave supplier returning false (already clear, or the follow
+        // failed to start) must not end the node: the park keeps retrying
+        // and the node never claims a leave it did not start.
+        double[] now = {0};
+        AtomicInteger parkAttempts = new AtomicInteger();
+        AtomicInteger leaveAttempts = new AtomicInteger();
+        GardenSoloAuto.ParkNode park = new GardenSoloAuto.ParkNode("Park", new Blackboard(), () -> false,
+                () -> { parkAttempts.incrementAndGet(); return false; },
+                () -> now[0],
+                () -> { leaveAttempts.incrementAndGet(); return false; },
+                () -> true,
+                () -> true);
+        assertEquals(NodeStatus.RUNNING, park.tick()); // handoff
+        assertEquals(NodeStatus.RUNNING, park.tick());
+        assertEquals(1, parkAttempts.get());
+        assertEquals(1, leaveAttempts.get());
+        now[0] = 1;
+        assertEquals(NodeStatus.RUNNING, park.tick());
+        assertEquals(2, parkAttempts.get());
+        assertEquals(2, leaveAttempts.get());
     }
 }

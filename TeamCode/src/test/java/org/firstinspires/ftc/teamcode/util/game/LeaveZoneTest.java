@@ -32,32 +32,32 @@ public class LeaveZoneTest {
         // Centre 8.5 in from the west wall: footprint edge on the wall.
         Pose against = new Pose(8.5, 72, 0);
         assertTrue(leave.isTouchingWall(against));
-        // Half-width 8.5 + margin 1.0 = 9.5 in from the wall.
-        assertPoseEquals(new Pose(9.5, 72, 0), leave.leaveTarget(against));
+        // Half-width 8.5 + margin 3.0 = 11.5 in from the wall.
+        assertPoseEquals(new Pose(11.5, 72, 0), leave.leaveTarget(against));
     }
 
     @Test
     public void eastWallTouchAndShortestExit() {
         Pose against = new Pose(135.5, 72, 0);
         assertTrue(leave.isTouchingWall(against));
-        assertPoseEquals(new Pose(134.5, 72, 0), leave.leaveTarget(against));
+        assertPoseEquals(new Pose(132.5, 72, 0), leave.leaveTarget(against));
     }
 
     @Test
     public void southAndNorthWallTouchAndShortestExit() {
         assertTrue(leave.isTouchingWall(new Pose(72, 8.5, 0)));
-        assertPoseEquals(new Pose(72, 9.5, 0), leave.leaveTarget(new Pose(72, 8.5, 0)));
+        assertPoseEquals(new Pose(72, 11.5, 0), leave.leaveTarget(new Pose(72, 8.5, 0)));
         assertTrue(leave.isTouchingWall(new Pose(72, 135.5, 0)));
-        assertPoseEquals(new Pose(72, 134.5, 0), leave.leaveTarget(new Pose(72, 135.5, 0)));
+        assertPoseEquals(new Pose(72, 132.5, 0), leave.leaveTarget(new Pose(72, 135.5, 0)));
     }
 
     @Test
     public void justOutsideTheBandIsNotTouching() {
-        // Footprint edge 1.1 in clear of the wall: outside the 1.0 in margin.
-        assertFalse(leave.isTouchingWall(new Pose(9.6, 72, 0)));
-        assertFalse(leave.isTouchingWall(new Pose(72, 9.6, 0)));
-        // Footprint edge 0.9 in clear: inside the margin, still touching.
-        assertTrue(leave.isTouchingWall(new Pose(9.4, 72, 0)));
+        // Footprint edge 3.1 in clear of the wall: outside the 3.0 in margin.
+        assertFalse(leave.isTouchingWall(new Pose(11.6, 72, 0)));
+        assertFalse(leave.isTouchingWall(new Pose(72, 11.6, 0)));
+        // Footprint edge 2.9 in clear: inside the margin, still touching.
+        assertTrue(leave.isTouchingWall(new Pose(11.4, 72, 0)));
     }
 
     @Test
@@ -68,19 +68,19 @@ public class LeaveZoneTest {
         Pose corner = new Pose(5, 5, 0);
         assertTrue(leave.isTouchingWall(corner));
         Pose target = leave.leaveTarget(corner);
-        assertPoseEquals(new Pose(9.5, 9.5, 0), target);
+        assertPoseEquals(new Pose(11.5, 11.5, 0), target);
         assertFalse(leave.isTouchingWall(target));
     }
 
     @Test
-    public void gardenStartPoseIsTouchingAndOnlyNeedsAHalfInch() {
-        // The garden start (9, 25) sits 0.5 in inside the touch band, so
-        // "leave" from there is a 0.5 in move — worth knowing before the
+    public void gardenStartPoseIsTouchingAndNeedsTwoAndAHalfInches() {
+        // The garden start (9, 25) sits 2.5 in inside the touch band, so
+        // "leave" from there is a 2.5 in move — worth knowing before the
         // rule is relied on: if a bigger leave is wanted, raise the margin.
         Pose start = new Pose(9, 25, 0);
         assertTrue(leave.isTouchingWall(start));
         assertEquals(0.5, leave.distanceToNearestWall(start), EPSILON);
-        assertPoseEquals(new Pose(9.5, 25, 0), leave.leaveTarget(start));
+        assertPoseEquals(new Pose(11.5, 25, 0), leave.leaveTarget(start));
     }
 
     @Test

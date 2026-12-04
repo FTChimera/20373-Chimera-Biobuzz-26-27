@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.mechanisms;
 
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.pedropathing.api.Paths;
 import com.pedropathing.localization.MotionState;
 import com.pedropathing.math.Twist;
 import com.pedropathing.math.Velocity;
@@ -26,6 +27,7 @@ import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.MatchMode;
 import com.rmsftc.utils.RobotMode;
 import org.firstinspires.ftc.teamcode.util.game.Field;
+import org.firstinspires.ftc.teamcode.util.game.LeaveZone;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.shotcalc.AutoAimerCalculator;
 
@@ -45,6 +47,7 @@ public class Robot {
     public Vision vision;
     public AutoAimerCalculator autoAimerCalculator;
     public Field field;
+    private final LeaveZone leaveZone = new LeaveZone();
     public HardwareMap.DeviceMapping<VoltageSensor> voltageSensors;
     public MultipleTelemetry telemetry;
     public List<LynxModule> allHubs;
@@ -402,6 +405,54 @@ public class Robot {
             telemetry.addData("Park path unavailable", failure.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Drives straight off the wall (leave) when the robot is not parked.
+     * Never throws. Returns true only when a leave path was started;
+     * false when the robot is already in the park zone (leave is moot),
+     * already clear of the walls (no move needed), or the follow failed
+     * to start. The path is a straight line to the nearest non-touching
+     * pose with heading held, mirroring the LeaveTest OpMode.
+     */
+    public boolean moveToLeaveZone() {
+        Pose correctedPose = getPoseCompensatedForVelocity();
+        if (inParkZone()) {
+            return false;
+        }
+        if (!leaveZone.isTouchingWall(correctedPose)) {
+            return false;
+        }
+        // End of auto, like the park: hold the leave target once the path
+        // ends, instead of going idle and coasting past it. (A 2.5 in
+        // path finishes while the chassis is still moving fast, so without
+        // the hold the robot coasts well past the target.)
+        boolean previousHoldEnd = follower.holdEnd.get();
+        boolean previousBrakeAtEnd = org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.get();
+        follower.holdEnd.set(true);
+        org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(false);
+        Pose target = leaveZone.leaveTarget(correctedPose);
+        // A straight line out from the wall, heading held: the leave target
+        // keeps the robot's heading, so linear interpolation holds it.
+        Path path = Paths.line(correctedPose, target).linear(correctedPose, target);
+        try {
+            follower.follow(path);
+        } catch (RuntimeException followFailure) {
+            // A follow was attempted: stop so a half-started path cannot run.
+            follower.stop();
+            follower.holdEnd.set(previousHoldEnd);
+            org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(previousBrakeAtEnd);
+            telemetry.addData("Leave path unavailable", followFailure.getMessage());
+            return false;
+        }
+        // Prevent the queued manual command from replacing the path this loop.
+        setTeleOpDrive = false;
+        return true;
+    }
+
+    /** True when the robot's footprint is clear of every wall. */
+    public boolean isClearOfWalls() {
+        return !leaveZone.isTouchingWall(getPoseCompensatedForVelocity());
     }
 
     public void cancelPark() {
