@@ -42,12 +42,12 @@ public class ShotCalculatorTest {
         ShotSolution solution = ShotCalculator.ideal().calculateShot(context);
 
         // Distance to the red untipped goal (60, 60) is 40 in. Fixed-angle
-        // projectile (c = 64.0 deg, h0 = 0.0 in, H = 59.55 in, r = 1.1 in):
-        // u = sqrt(g d^2 / (2 cos^2(c) (d tan(c) - (H - h0)))) = 267.499 in/s,
-        // ticks = u / (2 pi r) * 28 = 1083.695. Counter roller is the main
+        // projectile (c = 64.0 deg, h0 = 12.0 in, H = 59.55 in, r = 2.83 in):
+        // u = sqrt(g d^2 / (2 cos^2(c) (d tan(c) - (H - h0)))) = 215.961 in/s,
+        // ticks = u / (2 pi r) * 28 = 340.070. Counter roller is the main
         // speed times COUNTER_ROLLER_RATIO (0.9 until it is re-measured).
-        assertEquals(1083.6950495270942, solution.flywheelTicksPerSecond, EPSILON);
-        assertEquals(975.3255445743848, solution.counterRollerTicksPerSecond, EPSILON);
+        assertEquals(340.06961423616184, solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(306.06265281254565, solution.counterRollerTicksPerSecond, EPSILON);
     }
 
     @Test
@@ -63,10 +63,11 @@ public class ShotCalculatorTest {
         // goal. Main table at 38.5 in interpolates to 800.886 ticks/s; the
         // counter table to 919.345. Driving 30 in/s straight at the goal, the
         // ball inherits that velocity, so the wheels spin slower: the
-        // horizontal launch speed needed is Vreq - 30, giving 523.640
-        // (main) and 642.099 (counter) ticks/s at the current 64.0 deg angle.
-        assertEquals(523.6399241990654, solution.flywheelTicksPerSecond, EPSILON);
-        assertEquals(642.0993306906449, solution.counterRollerTicksPerSecond, EPSILON);
+        // horizontal launch speed needed is Vreq - 30, giving 693.122
+        // (main) and 811.582 (counter) ticks/s at the current 64.0 deg angle
+        // and 2.83 in wheel radius.
+        assertEquals(693.1222591478938, solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(811.5816656394734, solution.counterRollerTicksPerSecond, EPSILON);
     }
 
     @Test
@@ -74,13 +75,14 @@ public class ShotCalculatorTest {
         ShotContext context = pollenContext(new Pose(20, 60, 0));
         context.sotm = true;
         context.dt = 0.05;
-        context.velocity = new Velocity(100, 0, 0);
+        context.velocity = new Velocity(250, 0, 0);
 
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
-        // Release pose is (25, 60), 35 in from the goal. The table speed
-        // there (800 ticks/s) needs only ~91 in/s of horizontal launch
-        // speed, but the robot is already moving 100 in/s toward the goal —
+        // Release pose is (32.5, 60), 27.5 in from the goal. Both tables
+        // clamp there (main 800, counter 600 ticks/s); at the 2.83 in wheel
+        // radius the main table speed needs ~222.7 in/s of horizontal launch
+        // speed, but the robot is already moving 250 in/s toward the goal —
         // no wheel speed can make that shot. It degrades to 0 ticks
         // ("do not shoot") instead of throwing; the shooter's up-to-speed
         // gate is false at a zero target, so the attempt times out.

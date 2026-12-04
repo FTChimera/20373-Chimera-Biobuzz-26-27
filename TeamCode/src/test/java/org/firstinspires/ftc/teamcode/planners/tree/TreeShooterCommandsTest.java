@@ -172,7 +172,9 @@ public class TreeShooterCommandsTest {
     public void sideSwitchStalledCorridorIsBoundedAndStopsControl() {
         SwitchRig rig = new SwitchRig(Position.GARDEN_SHOOT);
         rig.enterCorridor();
-        rig.now.add(6000 * MS);
+        // Advance exactly the traverse timeout (10 s since 88afedb); read
+        // from the constant so this tracks any future timeout change.
+        rig.now.add((long) Constants.Tree.SideSwitch.SWITCH_TRAVERSE_TIMEOUT_MS * MS);
         rig.command.execute();
         assertEquals(TreeShooterCommands.SwitchOutcome.ABORTED, rig.command.outcome());
         assertTrue(rig.drive.follower.idle());

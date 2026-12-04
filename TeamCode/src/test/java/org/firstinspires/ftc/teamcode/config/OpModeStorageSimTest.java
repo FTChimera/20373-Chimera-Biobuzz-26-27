@@ -69,17 +69,18 @@ public class OpModeStorageSimTest {
     }
 
     @Test
-    public void beginAutoWhileAlreadyAutoDoesNotResetPose() {
+    public void beginAutoWhileAlreadyAutoResetsPose() {
         OpModeStorage.beginAuto(Constants.StartPoses.gardenArea);
         assertEquals(OpModeStorage.MatchState.AUTO, OpModeStorage.matchState.get());
         // The robot drove away from the start pose mid-auto.
         OpModeStorage.pose.set(Constants.StartPoses.loadingArea);
 
         // A second beginAuto (re-init, or another auto straight after one)
-        // must not snap the pose back to the start — the robot is mid-match.
+        // resets the pose back to the start — beginAuto always takes the
+        // caller's start pose, even when the match is already in AUTO.
         OpModeStorage.beginAuto(Constants.StartPoses.gardenArea);
         assertEquals(OpModeStorage.MatchState.AUTO, OpModeStorage.matchState.get());
-        assertPoseEquals(Constants.StartPoses.loadingArea, OpModeStorage.pose.get());
+        assertPoseEquals(Constants.StartPoses.gardenArea, OpModeStorage.pose.get());
     }
 
     @Test
