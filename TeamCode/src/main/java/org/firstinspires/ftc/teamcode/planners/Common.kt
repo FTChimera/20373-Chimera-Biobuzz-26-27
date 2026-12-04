@@ -557,7 +557,7 @@ object Constants {
         object SideSwitch {
             // From TreeShooterCommands.
             const val SWITCH_POSITION_TOLERANCE_IN = 1.0
-            const val SWITCH_TRAVERSE_TIMEOUT_MS = 6000.0
+            const val SWITCH_TRAVERSE_TIMEOUT_MS = 10000.0
         }
     }
 
