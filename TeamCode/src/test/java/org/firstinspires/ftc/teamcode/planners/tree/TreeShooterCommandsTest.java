@@ -26,7 +26,7 @@ public class TreeShooterCommandsTest {
     @Test
     public void unmetSwitchPrerequisiteKeepsBlindFallbackRatherThanStartingUnsafeSwitch() {
         assertTrue(TreeShooterCommands.canSwitchSides(false, 1));
-        assertFalse(TreeShooterCommands.canSwitchSides(false, 1.5));
+        assertFalse(TreeShooterCommands.canSwitchSides(false, 8));
         assertTrue(TreeShooterCommands.canSwitchSides(false, 0));
         assertFalse(TreeShooterCommands.canSwitchSides(true, 0));
         assertFalse(TreeShooterCommands.canSwitchSides(false, Double.NaN));
@@ -73,7 +73,7 @@ public class TreeShooterCommandsTest {
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
                 TreeShooterCommands.decideVisionAction(false, waitMs, false, 0));
         assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
-                TreeShooterCommands.decideVisionAction(false, waitMs, false, 1.5));
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 8));
     }
 
     @Test
@@ -144,7 +144,7 @@ public class TreeShooterCommandsTest {
 
     @Test
     public void sideSwitchRejectsUnverifiedOrNonfiniteStartWithoutClaimingArrival() {
-        for (double offset : new double[]{1.5, Double.NaN}) {
+        for (double offset : new double[]{8, Double.NaN}) {
             SwitchRig rig = new SwitchRig(Position.GARDEN_SHOOT);
             Pose start = Pose.fromPedro(rig.drive.pose);
             rig.drive.pose = new Pose(start.x() + offset, start.y(), start.heading());
