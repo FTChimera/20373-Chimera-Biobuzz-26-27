@@ -74,9 +74,9 @@ public class GardenSoloAutoPartner extends ArchitecturalOpMode {
         }
 
         robot.update();
-        telemetry.addData("GardenSoloPartner plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
-        telemetry.addData("GardenSoloPartner follower mode", robot.follower.mode());
-        telemetry.addData("GardenSoloPartner follower path", robot.follower.pathIndex());
+        robot.telemetry.addData("GardenSoloPartner plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
+        robot.telemetry.addData("GardenSoloPartner follower mode", robot.follower.mode());
+        robot.telemetry.addData("GardenSoloPartner follower path", robot.follower.pathIndex());
 
         if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked) {
             double now = robot.getOpModeTimeSeconds();
@@ -86,6 +86,7 @@ public class GardenSoloAutoPartner extends ArchitecturalOpMode {
                 startParked = robot.moveToParkZone();
             }
         }
+        robot.telemetry.update();
     }
 
     @Override

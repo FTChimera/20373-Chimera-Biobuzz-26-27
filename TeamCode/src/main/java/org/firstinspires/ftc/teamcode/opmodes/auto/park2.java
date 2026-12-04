@@ -60,9 +60,9 @@ public class park2 extends ArchitecturalOpMode {
         }
 
         robot.update();
-        telemetry.addData("Loading plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
-        telemetry.addData("Loading follower mode", robot.follower.mode());
-        telemetry.addData("Loading follower path", robot.follower.pathIndex());
+        robot.telemetry.addData("Loading plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
+        robot.telemetry.addData("Loading follower mode", robot.follower.mode());
+        robot.telemetry.addData("Loading follower path", robot.follower.pathIndex());
 
         if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked) {
             double now = robot.getOpModeTimeSeconds();
@@ -72,6 +72,7 @@ public class park2 extends ArchitecturalOpMode {
                 startParked = robot.moveToParkZone();
             }
         }
+        robot.telemetry.update();
     }
 
     @Override

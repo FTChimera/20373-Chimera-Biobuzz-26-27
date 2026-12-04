@@ -142,23 +142,23 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
         }
 
         robot.update();
-        telemetry.addData("GardenSolo smart shooter enabled", robot.smartShooterControl);
-        telemetry.addData("GardenSolo shooter panicking", robot.shooter.panicking());
-        telemetry.addData("GardenSolo shooter reversing", robot.shooter.reversing());
-        telemetry.addData("GardenSolo shooter SOTM", Shooter.useSotm.get());
-        telemetry.addData("GardenSolo tree position", state.position());
-        telemetry.addData("GardenSolo tree hypothetical hive", state.predictedHiveState());
-        telemetry.addData("GardenSolo tree attempted batches", state.attemptedBatches());
-        telemetry.addData("GardenSolo tree score confirmation", "UNAVAILABLE (timed feeds only)");
-        telemetry.addData("GardenSolo tree prediction uncertain", state.predictionUncertain());
-        telemetry.addData("GardenSolo tree last batch outcome", state.lastShotOutcome());
-        telemetry.addData("GardenSolo tree last pose settled", state.lastShotSettled());
-        telemetry.addData("GardenSolo tree last tag seen", state.lastShotTagConfirmed());
-        telemetry.addData("GardenSolo tree control-path failure", state.controlPathFailure());
-        telemetry.addData("GardenSolo tree intakes done", state.intakesDone());
-        telemetry.addData("GardenSolo tree next", state.selectLeg());
-        telemetry.addData("GardenSolo follower mode", robot.follower.mode());
-        telemetry.addData("GardenSolo follower path", robot.follower.pathIndex());
+        robot.telemetry.addData("GardenSolo smart shooter enabled", robot.smartShooterControl);
+        robot.telemetry.addData("GardenSolo shooter panicking", robot.shooter.panicking());
+        robot.telemetry.addData("GardenSolo shooter reversing", robot.shooter.reversing());
+        robot.telemetry.addData("GardenSolo shooter SOTM", Shooter.useSotm.get());
+        robot.telemetry.addData("GardenSolo tree position", state.position());
+        robot.telemetry.addData("GardenSolo tree hypothetical hive", state.predictedHiveState());
+        robot.telemetry.addData("GardenSolo tree attempted batches", state.attemptedBatches());
+        robot.telemetry.addData("GardenSolo tree score confirmation", "UNAVAILABLE (timed feeds only)");
+        robot.telemetry.addData("GardenSolo tree prediction uncertain", state.predictionUncertain());
+        robot.telemetry.addData("GardenSolo tree last batch outcome", state.lastShotOutcome());
+        robot.telemetry.addData("GardenSolo tree last pose settled", state.lastShotSettled());
+        robot.telemetry.addData("GardenSolo tree last tag seen", state.lastShotTagConfirmed());
+        robot.telemetry.addData("GardenSolo tree control-path failure", state.controlPathFailure());
+        robot.telemetry.addData("GardenSolo tree intakes done", state.intakesDone());
+        robot.telemetry.addData("GardenSolo tree next", state.selectLeg());
+        robot.telemetry.addData("GardenSolo follower mode", robot.follower.mode());
+        robot.telemetry.addData("GardenSolo follower path", robot.follower.pathIndex());
         robot.telemetry.update();
     }
 

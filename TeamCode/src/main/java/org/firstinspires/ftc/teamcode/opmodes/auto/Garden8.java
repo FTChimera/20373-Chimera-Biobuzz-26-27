@@ -61,9 +61,9 @@ public class Garden8 extends ArchitecturalOpMode {
         }
 
         robot.update();
-        telemetry.addData("Garden plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
-        telemetry.addData("Garden follower mode", robot.follower.mode());
-        telemetry.addData("Garden follower path", robot.follower.pathIndex());
+        robot.telemetry.addData("Garden plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
+        robot.telemetry.addData("Garden follower mode", robot.follower.mode());
+        robot.telemetry.addData("Garden follower path", robot.follower.pathIndex());
 
         if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked) {
             double now = robot.getOpModeTimeSeconds();
@@ -73,6 +73,7 @@ public class Garden8 extends ArchitecturalOpMode {
                 startParked = robot.moveToParkZone();
             }
         }
+        robot.telemetry.update();
     }
 
     @Override

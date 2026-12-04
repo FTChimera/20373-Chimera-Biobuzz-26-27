@@ -99,6 +99,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
         robot.telemetry.addData("Parking", "requested=%s started=%s auto cancelled=%s",
                 parkingRequested, parkingInitiated, automaticParkingCancelled);
         robot.update();
+        robot.telemetry.update();
     }
 
     private void intakeLoop() {

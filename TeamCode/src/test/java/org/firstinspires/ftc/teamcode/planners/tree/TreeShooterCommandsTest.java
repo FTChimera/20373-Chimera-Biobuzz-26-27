@@ -25,53 +25,55 @@ public class TreeShooterCommandsTest {
 
     @Test
     public void unmetSwitchPrerequisiteKeepsBlindFallbackRatherThanStartingUnsafeSwitch() {
-        assertTrue(TreeShooterCommands.canSwitchSides(true, false, 1));
-        assertFalse(TreeShooterCommands.canSwitchSides(true, false, 1.5));
-        assertFalse(TreeShooterCommands.canSwitchSides(false, false, 0));
-        assertFalse(TreeShooterCommands.canSwitchSides(true, true, 0));
-        assertFalse(TreeShooterCommands.canSwitchSides(true, false, Double.NaN));
+        assertTrue(TreeShooterCommands.canSwitchSides(false, 1));
+        assertFalse(TreeShooterCommands.canSwitchSides(false, 1.5));
+        assertTrue(TreeShooterCommands.canSwitchSides(false, 0));
+        assertFalse(TreeShooterCommands.canSwitchSides(true, 0));
+        assertFalse(TreeShooterCommands.canSwitchSides(false, Double.NaN));
     }
 
     @Test
     public void plainRuleTagSeenShootsWithoutWaiting() {
         assertEquals(TreeShooterCommands.VisionDecision.SHOOT,
-                TreeShooterCommands.decideVisionAction(true, 0, false, false, 99));
+                TreeShooterCommands.decideVisionAction(true, 0, false, 99));
         assertEquals(TreeShooterCommands.VisionDecision.SHOOT,
-                TreeShooterCommands.decideVisionAction(true, 5000, true, true, 0));
+                TreeShooterCommands.decideVisionAction(true, 5000, true, 0));
     }
 
     @Test
     public void plainRuleNoTagWaitsBoundedTimeBeforeDeciding() {
         double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
         assertEquals(TreeShooterCommands.VisionDecision.WAIT,
-                TreeShooterCommands.decideVisionAction(false, 0, true, false, 0));
+                TreeShooterCommands.decideVisionAction(false, 0, false, 0));
         assertEquals(TreeShooterCommands.VisionDecision.WAIT,
-                TreeShooterCommands.decideVisionAction(false, waitMs - 1, true, false, 0));
+                TreeShooterCommands.decideVisionAction(false, waitMs - 1, false, 0));
     }
 
     @Test
     public void plainRuleNoTagAfterWaitSwitchesOnceWhenSafe() {
         double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
-                TreeShooterCommands.decideVisionAction(false, waitMs, true, false, 0));
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 0));
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
-                TreeShooterCommands.decideVisionAction(false, waitMs + 3000, true, false, 1));
+                TreeShooterCommands.decideVisionAction(false, waitMs + 3000, false, 1));
     }
 
     @Test
     public void plainRuleNoTagAfterSwitchFeedsBlindInsteadOfSwitchingAgain() {
         double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
         assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
-                TreeShooterCommands.decideVisionAction(false, waitMs, true, true, 0));
+                TreeShooterCommands.decideVisionAction(false, waitMs, true, 0));
     }
 
     @Test
     public void plainRuleNoTagWithoutSafeSwitchFeedsBlind() {
         double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
+        // Unsettled no longer blocks the switch (settled gate removed):
+        // no tag + in-tolerance position now switches instead of blind-feeding.
+        assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 0));
         assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
-                TreeShooterCommands.decideVisionAction(false, waitMs, false, false, 0));
-        assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
-                TreeShooterCommands.decideVisionAction(false, waitMs, true, false, 1.5));
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 1.5));
     }
 
     @Test

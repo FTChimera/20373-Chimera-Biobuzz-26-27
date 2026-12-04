@@ -70,9 +70,9 @@ public class EvergreenTechAuto extends ArchitecturalOpMode {
         }
 
         robot.update();
-        telemetry.addData("Garden12 plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
-        telemetry.addData("Garden12 follower mode", robot.follower.mode());
-        telemetry.addData("Garden12 follower path", robot.follower.pathIndex());
+        robot.telemetry.addData("Garden12 plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
+        robot.telemetry.addData("Garden12 follower mode", robot.follower.mode());
+        robot.telemetry.addData("Garden12 follower path", robot.follower.pathIndex());
 
         if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked) {
             double now = robot.getOpModeTimeSeconds();
@@ -82,6 +82,7 @@ public class EvergreenTechAuto extends ArchitecturalOpMode {
                 startParked = robot.moveToParkZone();
             }
         }
+        robot.telemetry.update();
     }
 
     @Override

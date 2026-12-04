@@ -104,6 +104,7 @@ public class ParkAuto extends ArchitecturalOpMode {
                 && follower.localizer.velocity().toVector2D().magnitude() <= 2)) {
             interrupt();
         }
+        telemetry.update();
     }
 
     @Override

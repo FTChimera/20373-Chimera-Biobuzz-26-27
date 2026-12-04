@@ -146,20 +146,21 @@ public class PlannerTest extends ArchitecturalOpMode {
         }
         prevA = a;
 
-        telemetry.addData("PlannerTest step", tourIndex + " / " + tour.size());
+        robot.telemetry.addData("PlannerTest step", tourIndex + " / " + tour.size());
         if (tourIndex < tour.size()) {
-            telemetry.addData("PlannerTest next", tour.get(tourIndex).name);
-            telemetry.addData("PlannerTest", "Press A to run it");
+            robot.telemetry.addData("PlannerTest next", tour.get(tourIndex).name);
+            robot.telemetry.addData("PlannerTest", "Press A to run it");
         } else {
-            telemetry.addData("PlannerTest", "TOUR COMPLETE - stop, re-place the robot at the garden start, and re-init to run again");
+            robot.telemetry.addData("PlannerTest", "TOUR COMPLETE - stop, re-place the robot at the garden start, and re-init to run again");
         }
         if (currentPlanner != null) {
-            telemetry.addData("PlannerTest running", currentPlanner.toString());
+            robot.telemetry.addData("PlannerTest running", currentPlanner.toString());
         }
-        telemetry.addData("PlannerTest plan running", currentPlan == null ? "none" : manager.scheduler().isScheduled(currentPlan));
-        telemetry.addData("PlannerTest follower mode", robot.follower.mode());
-        telemetry.addData("PlannerTest follower path", robot.follower.pathIndex());
-        telemetry.addData("PlannerTest pose", robot.getPose());
+        robot.telemetry.addData("PlannerTest plan running", currentPlan == null ? "none" : manager.scheduler().isScheduled(currentPlan));
+        robot.telemetry.addData("PlannerTest follower mode", robot.follower.mode());
+        robot.telemetry.addData("PlannerTest follower path", robot.follower.pathIndex());
+        robot.telemetry.addData("PlannerTest pose", robot.getPose());
+        robot.telemetry.update();
     }
 
     @Override

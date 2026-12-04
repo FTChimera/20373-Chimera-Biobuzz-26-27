@@ -2,13 +2,13 @@ package org.firstinspires.ftc.teamcode.planners.tree;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
-import com.pedropathing.paths.interpolator.Interpolator;
 import com.rmsftc.cmdlib.EndCondition;
 import com.rmsftc.cmdlib.Status;
 import com.rmsftc.cmdlib.cmd.Command;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
+import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
@@ -80,8 +80,8 @@ public final class TreeShooterCommands {
         return pedroPose(intended);
     }
 
-    static boolean canSwitchSides(boolean poseSettled, boolean alreadySwitched, double positionError) {
-        return poseSettled && !alreadySwitched && positionError <= Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN;
+    static boolean canSwitchSides(boolean alreadySwitched, double positionError) {
+        return !alreadySwitched && positionError <= Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN;
     }
 
     private static boolean settledAt(Follower follower, Pose pose, double positionTolerance) {
@@ -114,17 +114,17 @@ public final class TreeShooterCommands {
      * the VISION phase so far.
      */
     static VisionDecision decideVisionAction(boolean tagSeen, double visionElapsedMs,
-                                             boolean poseSettled, boolean switched,
+                                             boolean switched,
                                              double positionError) {
-        return decideVisionAction(tagSeen, visionElapsedMs, poseSettled, switched, positionError, true);
+        return decideVisionAction(tagSeen, visionElapsedMs, switched, positionError, true);
     }
 
     static VisionDecision decideVisionAction(boolean tagSeen, double visionElapsedMs,
-                                             boolean poseSettled, boolean switched,
+                                             boolean switched,
                                              double positionError, boolean allowSideSwitch) {
         if (tagSeen) return VisionDecision.SHOOT;
         if (visionElapsedMs < Constants.Timings.hiveLineupTimeoutTime * 1000.0) return VisionDecision.WAIT;
-        if (allowSideSwitch && canSwitchSides(poseSettled, switched, positionError)) return VisionDecision.SWITCH;
+        if (allowSideSwitch && canSwitchSides(switched, positionError)) return VisionDecision.SWITCH;
         return VisionDecision.BLIND_FEED;
     }
 
@@ -213,7 +213,7 @@ public final class TreeShooterCommands {
                     tagSeen = robot.vision.anyAllianceFiducialLatest();
                     robot.telemetry.addData("Tree shooting tag seen", tagSeen);
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
-                            poseSettled, switched,
+                            switched,
                             robot.getPose().distance(TreeState.poseFor(shotSide)), allowSideSwitch);
                     if (decision == VisionDecision.WAIT) return;
                     if (decision == VisionDecision.SWITCH) {
@@ -331,7 +331,6 @@ public final class TreeShooterCommands {
         private final Clock clock;
         private final Pose fromPose;
         private final Pose toPose;
-        private final double corridorHeading;
         private final Path path;
         private SwitchOutcome outcome = SwitchOutcome.NOT_STARTED;
         private String failure = "";
@@ -348,9 +347,15 @@ public final class TreeShooterCommands {
             toPose = pedroPose(TreeState.poseFor(TreeState.otherShootPosition(fromSide)));
             Pose wpFrom = fromSide == Position.GARDEN_SHOOT ? Constants.PathPoses.underHiveSouth : Constants.PathPoses.underHiveNorth;
             Pose wpTo = fromSide == Position.GARDEN_SHOOT ? Constants.PathPoses.underHiveNorth : Constants.PathPoses.underHiveSouth;
-            corridorHeading = Math.atan2(wpTo.y() - wpFrom.y(), wpTo.x() - wpFrom.x());
+            // Reverse tangential: the robot turns to face the destination
+            // shoot heading, then backs up the corridor (nose opposite the
+            // direction of travel). The interpolator latches reversed from
+            // the initial tangent, so it follows the reversed tangent along
+            // the corridor and ends facing the destination heading.
             path = Paths.through(fromPose, wpFrom, wpTo, toPose)
-                    .heading(Interpolator.constant(corridorHeading));
+                    .heading(CommonKt.reversingTangent(toPose.heading(), toPose.heading(),
+                            Constants.Values.fastInterpolationStartTValue,
+                            Constants.Values.fastInterpolationEndTValue));
             addRequirements(follower);
         }
 
@@ -366,7 +371,7 @@ public final class TreeShooterCommands {
                 abort("Side switch start pose not reached");
                 return;
             }
-            turnPose = fromPose.withHeading(corridorHeading);
+            turnPose = fromPose.withHeading(toPose.heading());
             follower.hold(turnPose);
             settle = new SettleWindow(clock.nowNanos(), Constants.Timings.flowerTurnTimeoutMs);
         }
@@ -393,7 +398,7 @@ public final class TreeShooterCommands {
                         abort("Side switch parametric end without measured destination arrival");
                         return;
                     }
-                    follower.hold(toPose.withHeading(corridorHeading));
+                    follower.hold(toPose);
                     stage = 2;
                     settle = new SettleWindow(now, Constants.Tree.Shoot.SHOOT_SETTLE_MS);
                 } else if (settle.timedOut(now)) {
@@ -401,8 +406,7 @@ public final class TreeShooterCommands {
                 }
                 return;
             }
-            Pose target = stage == 0 ? turnPose
-                    : stage == 2 ? toPose.withHeading(corridorHeading) : toPose;
+            Pose target = stage == 0 ? turnPose : toPose;
             if (settle.settled(settledAt(follower, target, Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN), now)) {
                 if (stage == 0) {
                     follower.follow(path);
