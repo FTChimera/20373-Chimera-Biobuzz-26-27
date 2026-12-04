@@ -52,12 +52,12 @@ public class AutoAimerCalculatorTest {
 
         // Raw bearing to the goal is 0. Driving 30 in/s sideways (+y), the
         // ball inherits that velocity, so the aim heading rotates AGAINST
-        // the drift by atan2(-30, Vreq) with Vreq = 267.499 * cos(64.0 deg)
-        // = 117.26 in/s: -0.25046 rad (-14.35 deg). A + sign here aims with
+        // the drift by atan2(-30, Vreq) with Vreq = 215.961 * cos(64.0 deg)
+        // = 94.67 in/s: -0.30688 rad (-17.58 deg). A + sign here aims with
         // the drift and doubles the miss (see ProjectileShotCalc).
         // updatePedro wraps the heading with Angle.normalize to [0, 2pi),
-        // so the equivalent value here is 2pi - 0.25046 = 6.03272 rad.
-        assertEquals(6.032723722873551, calculator.getTargetHeading(), EPSILON);
+        // so the equivalent value here is 2pi - 0.30688 = 5.97631 rad.
+        assertEquals(5.976309564347502, calculator.getTargetHeading(), EPSILON);
     }
 
     @Test
@@ -97,7 +97,7 @@ public class AutoAimerCalculatorTest {
                 new com.pedropathing.math.Velocity(0.0, -30.0, 0.0),
                 0.0, true);
 
-        // Same geometry, drift the other way: the offset mirrors to +14.35 deg.
-        assertEquals(0.2504615843060355, calculator.getTargetHeading(), EPSILON);
+        // Same geometry, drift the other way: the offset mirrors to +17.58 deg.
+        assertEquals(0.30687574283208485, calculator.getTargetHeading(), EPSILON);
     }
 }

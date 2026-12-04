@@ -48,11 +48,11 @@ public class ProjectileShotCalcTest {
 
     @Test
     public void compensateTicksUsesFullLaunchVectorMagnitude() {
-        // Sideways 30 in/s: |L| = hypot(87.39, 30) = 92.39 in/s at the
-        // current 64.0 deg angle, so the wheel must spin FASTER than the
-        // stationary 807.6 ticks/s — the parallel-only formula gave 807.6
-        // (5% slow, a short shot).
-        assertEquals(853.8610356436049,
+        // Sideways 30 in/s: |L| = hypot(224.83, 30) = 226.82 in/s at the
+        // current 64.0 deg angle and 2.83 in wheel radius, so the wheel must
+        // spin FASTER than the stationary 807.6 ticks/s — the parallel-only
+        // formula gave 807.6 (0.9% slow, a short shot).
+        assertEquals(814.7554499799778,
                 ProjectileShotCalc.compensateTicks(TICKS_40IN, 0.0, 30.0, 1.0, 0.0),
                 EPSILON);
     }
@@ -60,15 +60,19 @@ public class ProjectileShotCalcTest {
     @Test
     public void compensateTicksHeadOnMatchesParallelOnlyCase() {
         // No perpendicular component: |L| is just the parallel remainder.
-        assertEquals(530.3516976004046,
+        assertEquals(699.8340325492331,
                 ProjectileShotCalc.compensateTicks(TICKS_40IN, 30.0, 0.0, 1.0, 0.0),
                 EPSILON);
     }
 
     @Test
     public void compensateTicksReturnsZeroWhenOverSpeed() {
+        // 807.6 ticks/s at the 2.83 in wheel radius is a 512.87 in/s launch
+        // speed, 224.83 in/s horizontal — driving 250 in/s straight at the
+        // goal is already faster than the ball needs to go, so the shot is
+        // infeasible and degrades to 0 ticks ("do not shoot").
         assertEquals(0.0,
-                ProjectileShotCalc.compensateTicks(TICKS_40IN, 100.0, 0.0, 1.0, 0.0),
+                ProjectileShotCalc.compensateTicks(TICKS_40IN, 250.0, 0.0, 1.0, 0.0),
                 EPSILON);
     }
 }

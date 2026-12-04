@@ -23,6 +23,7 @@ import org.firstinspires.ftc.teamcode.testing.RecordingTelemetry;
 import org.firstinspires.ftc.teamcode.testing.RobotTestRig;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.shotcalc.IdealShotCalc;
+import org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc;
 import org.junit.Rule;
 import org.junit.Test;
 
@@ -87,7 +88,7 @@ public class GardenSoloAutoSimulationTest {
             TreeState state = treeState(runner.opMode());
             assertEquals("Driver STOP, not the safety tick cap", OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
             assertTrue("Actual GardenToLoading intake route must begin", observations.nextLegStarted);
-            assertTrue(rig.robot.shooter.shotCalculator instanceof IdealShotCalc);
+            assertTrue(rig.robot.shooter.shotCalculator instanceof TableShotCalc);
             assertTrue("Both wheels must have real power and measured velocity before feeding: "
                     + observations.spinningPhases, observations.spinningPhases.contains("APPROACH"));
             assertTrue(observations.spinningPhases.contains("SETTLE"));
@@ -213,6 +214,11 @@ public class GardenSoloAutoSimulationTest {
             // context, while the real follower holds garden. Do not replace solver/readiness
             // or write measured motor signals; disable automatic context replacement only.
             robot.setSmartShooterControl(false);
+            // The live shooter is the table now, and the table clamps a
+            // zero-distance shot to 800 ticks instead of degrading to 0 —
+            // this test is about the ideal model's infeasible target, so it
+            // installs the ideal calculator explicitly.
+            robot.shooter.shotCalculator = new IdealShotCalc();
             robot.shooter.solveAndSetVelocity(Field.HiveState.UNTIPPED.goalPose(AllianceColor.BLUE),
                     Velocity.zero(), Field.HiveState.UNTIPPED, STEP_SEC);
             assertTrue(robot.shooter.shotCalculator instanceof IdealShotCalc);
