@@ -30,6 +30,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import static org.junit.Assert.*;
 
@@ -58,6 +59,14 @@ public class MatchOpModeSimulationTest {
     public static final class LoadingExample extends Loading8 {
         private final RobotTestRig rig;
         public LoadingExample(RobotTestRig rig) { this.rig = rig; }
+        @Override protected Robot createRobot() {
+            return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+                    RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
+        }
+    }
+    public static final class LoadingPreloadsExample extends LoadingPreloads {
+        private final RobotTestRig rig;
+        public LoadingPreloadsExample(RobotTestRig rig) { this.rig = rig; }
         @Override protected Robot createRobot() {
             return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
                     RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
@@ -123,23 +132,28 @@ public class MatchOpModeSimulationTest {
     }
 
     @Test public void gardenRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
-        runAutonomous(false, false);
+        runAutonomous(rig -> new GardenExample(rig), false, 4, 2, 2);
     }
 
     @Test public void loadingRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
-        runAutonomous(true, false);
+        runAutonomous(rig -> new LoadingExample(rig), false, 4, 2, 2);
+    }
+
+    @Test public void loadingPreloadsRunsPreloadsAndParksAtParkStop() throws Exception {
+        runAutonomous(rig -> new LoadingPreloadsExample(rig), false, 2, 1, 1);
     }
 
     @Test public void stalledGardenDoesNotInventPathOrShotSuccessAndStillStopsAtDeadline() throws Exception {
-        runAutonomous(false, true);
+        runAutonomous(rig -> new GardenExample(rig), true, 4, 2, 2);
     }
 
-    private void runAutonomous(boolean loading, boolean stalled) throws Exception {
+    private void runAutonomous(Function<RobotTestRig, OpMode> modeFactory, boolean stalled,
+            int minPathRuns, int minFeeds, int expectedShots) throws Exception {
         configureMatch();
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             rig.setDriveStalled(stalled);
             RecordingTelemetry telemetry = new RecordingTelemetry();
-            OpMode mode = loading ? new LoadingExample(rig) : new GardenExample(rig);
+            OpMode mode = modeFactory.apply(rig);
             OpModeRunner<OpMode> runner = runner(mode, rig, telemetry);
             ArchitectureManager manager = (ArchitectureManager) readField(
                     ArchitecturalOpMode.class, runner.opMode(), "manager");
@@ -168,18 +182,13 @@ public class MatchOpModeSimulationTest {
             assertTrue(OpModeStorage.initialized.get());
             assertStopped(rig);
             assertStoredPose(rig);
-            Command plan;
-            if (loading) {
-                Loading8 actual = (Loading8) runner.opMode();
-                plan = actual.plan;
-                assertTrue(actual.isStopped);
-                assertTrue("Parking must be attempted", actual.startParked);
-            } else {
-                Garden8 actual = (Garden8) runner.opMode();
-                plan = actual.plan;
-                assertTrue(actual.isStopped);
-                assertTrue("Parking must be attempted", actual.startParked);
-            }
+            // The plan autos all declare the same end-of-auto fields on
+            // their concrete class; read them instead of casting so a new
+            // auto variant needs no new branch here.
+            Command plan = (Command) readField(runner.opMode().getClass(), runner.opMode(), "plan");
+            assertTrue((Boolean) readField(runner.opMode().getClass(), runner.opMode(), "isStopped"));
+            assertTrue("Parking must be attempted",
+                    (Boolean) readField(runner.opMode().getClass(), runner.opMode(), "startParked"));
             assertTrue("The actual match plan must be scheduled", events.scheduled.contains(plan));
             assertFalse("Deadline/parking must unschedule the real plan", manager.scheduler().isScheduled(plan));
             assertTrue("Shutdown must leave no commands running", manager.scheduler().runningCommands().isEmpty());
@@ -196,15 +205,15 @@ public class MatchOpModeSimulationTest {
                 assertTrue("Parking must cancel the blocked real plan", events.cancelled.contains(plan));
                 assertFalse("Stall must not report natural plan completion", events.finished.contains(plan));
             } else {
-                assertTrue("Preloads, intake, return and park must create distinct path runs: "
-                        + rig.pathProgress(), rig.pathProgress().size() >= 4);
+                assertTrue("Planned legs and park must create distinct path runs: "
+                        + rig.pathProgress(), rig.pathProgress().size() >= minPathRuns);
                 assertTrue("Real Foresight must advance paths, not merely start them",
                         rig.pathProgress().values().stream().anyMatch(p -> p > 0.8));
                 assertTrue("Measured drive motion must cover planned legs", rig.distanceTravelled() > 40);
                 List<Double> feeds = completedFeedDurations(rig);
-                assertTrue("Two real attempted batches must feed then stop: " + feeds, feeds.size() >= 2);
-                assertEquals("Both planned batch commands must exist", 2, shots.size());
-                assertTrue("Both real planner legs must finish before parking", events.finished.contains(plan));
+                assertTrue("Real attempted batches must feed then stop: " + feeds, feeds.size() >= minFeeds);
+                assertEquals("Planned batch commands must exist", expectedShots, shots.size());
+                assertTrue("Real planner legs must finish before parking", events.finished.contains(plan));
                 for (ShooterCommands.ShotCommand shot : shots) {
                     assertTrue("Real shot lifecycle must classify a timed feed as attempted: "
                             + shot.outcome(), shot.attempted());
@@ -239,11 +248,22 @@ public class MatchOpModeSimulationTest {
         }
     }
 
+    // The plan autos are run through Example subclasses that add no
+    // fields of their own, so walk up to the declaring class instead of
+    // requiring the exact owner.
     private static Object readField(Class<?> owner, Object instance, String name)
             throws ReflectiveOperationException {
-        java.lang.reflect.Field field = owner.getDeclaredField(name);
-        field.setAccessible(true);
-        return field.get(instance);
+        Class<?> cls = owner;
+        while (cls != null) {
+            try {
+                java.lang.reflect.Field field = cls.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(instance);
+            } catch (NoSuchFieldException e) {
+                cls = cls.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     private static List<Double> completedFeedDurations(RobotTestRig rig) {

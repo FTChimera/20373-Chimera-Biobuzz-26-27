@@ -65,7 +65,7 @@ tasks.named('run', JavaExec) {
         ].collect { 'org.firstinspires.ftc.teamcode.robotDev.sim.' + it }
         def competitionModes = [
                 'GardenSoloAuto', 'Garden8', 'Garden12', 'GardenSoloAutoPartner',
-                'Loading8', 'LoadingSoloAuto', 'ParkAuto'
+                'Loading8', 'LoadingPreloads', 'LoadingSoloAuto', 'ParkAuto'
         ].collect { 'org.firstinspires.ftc.teamcode.opmodes.auto.' + it }
         // Dev-test OpModes (manual drive + on-demand move): parking and leave.
         def devModes = [
