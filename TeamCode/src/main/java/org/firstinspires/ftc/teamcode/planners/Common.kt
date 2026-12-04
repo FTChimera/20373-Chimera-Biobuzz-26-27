@@ -534,7 +534,7 @@ object Constants {
             // hivePitchCheckTolDeg 10.0) are likewise NOT moved: HypParams is
             // a @Config holder of mutable tunables. They stay in CamTransform.
             // From the inline `tagCount >= 2` in CamTransform.isReliable().
-            const val MIN_TAGS_FOR_RELIABLE = 2
+            const val MIN_TAGS_FOR_RELIABLE = 1
         }
     }
 
@@ -556,7 +556,7 @@ object Constants {
 
         object SideSwitch {
             // From TreeShooterCommands.
-            const val SWITCH_POSITION_TOLERANCE_IN = 1.0
+            const val SWITCH_POSITION_TOLERANCE_IN = 7.0
             const val SWITCH_TRAVERSE_TIMEOUT_MS = 10000.0
         }
     }

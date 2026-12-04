@@ -34,7 +34,7 @@ public class PrismConfig extends LinearOpMode {
                 prism.insertAndUpdateAnimation(GoBildaPrismDriver.LayerHeight.LAYER_0, PrismAnimations.sineWave().primaryColor(Color.TEAM_COLOR_BLUE).secondaryColor(Color.TEAM_COLOR_BLUE.dimColor(4.0F)).direction(Direction.FORWARD).speed(0.4F).period(1000).build());
                 break;
             case ARTBOARD_1:
-                prism.insertAndUpdateAnimation(GoBildaPrismDriver.LayerHeight.LAYER_0, PrismAnimations.rainbow().brightness(30).build());
+                prism.insertAndUpdateAnimation(GoBildaPrismDriver.LayerHeight.LAYER_0, PrismAnimations.rainbow().brightness(20).build());
                 break;
             case ARTBOARD_2:
                 prism.insertAndUpdateAnimation(GoBildaPrismDriver.LayerHeight.LAYER_0, PrismAnimations.solid().primaryColor(Color.GREEN).build());

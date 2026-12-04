@@ -159,6 +159,7 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
         telemetry.addData("GardenSolo tree next", state.selectLeg());
         telemetry.addData("GardenSolo follower mode", robot.follower.mode());
         telemetry.addData("GardenSolo follower path", robot.follower.pathIndex());
+        robot.telemetry.update();
     }
 
     @Override
