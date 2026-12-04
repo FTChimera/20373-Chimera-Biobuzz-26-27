@@ -636,7 +636,7 @@ object Constants {
         object Battery {
             // From Robot: low-power threshold/tolerance, and the 300 ms
             // cached-voltage refresh (cur - lastBatteryTime < 300).
-            const val LOW_POWER_VOLTAGE_THRESHOLD = 11.5
+            const val LOW_POWER_VOLTAGE_THRESHOLD = 11.0
             const val LOW_POWER_VOLTAGE_TOLERANCE = 0.25
             const val CACHE_MS = 300
         }
