@@ -32,7 +32,7 @@ public class ConfigOpMode extends LinearOpMode {
                         1,
                         Select.a("Yes"),
                         Select.a("No")
-                )),
+                )),//problem: after alliance sets the poses don't init alliance color so garden pose is stale and outdated.
                 new Question("Alliance", new Choices(
                         storedColor == AllianceColor.BLUE ? 1 : 0,
                         Select.a("Red"), Select.a("Blue"))),
