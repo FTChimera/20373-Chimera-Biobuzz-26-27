@@ -132,11 +132,17 @@ public class MatchOpModeSimulationTest {
     }
 
     @Test public void gardenRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
-        runAutonomous(rig -> new GardenExample(rig), false, 4, 2, 2);
+        // One feed, not two: with the 10 s no-tag lineup wait each shoot
+        // burns 10 s before feeding blind, so a 30 s no-tag auto only
+        // completes one feed before the park-stop. (On the real robot a
+        // seen tag ends the wait early, so both shots feed.)
+        runAutonomous(rig -> new GardenExample(rig), false, 4, 1, 2);
     }
 
     @Test public void loadingRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
-        runAutonomous(rig -> new LoadingExample(rig), false, 4, 2, 2);
+        // One feed, not two: same 10 s no-tag lineup wait as garden — a
+        // 30 s no-tag auto only completes one feed before the park-stop.
+        runAutonomous(rig -> new LoadingExample(rig), false, 4, 1, 2);
     }
 
     @Test public void loadingPreloadsRunsPreloadsAndParksAtParkStop() throws Exception {
@@ -213,12 +219,28 @@ public class MatchOpModeSimulationTest {
                 List<Double> feeds = completedFeedDurations(rig);
                 assertTrue("Real attempted batches must feed then stop: " + feeds, feeds.size() >= minFeeds);
                 assertEquals("Planned batch commands must exist", expectedShots, shots.size());
-                assertTrue("Real planner legs must finish before parking", events.finished.contains(plan));
+                // With the 10 s no-tag lineup wait, a 30 s auto only feeds
+                // some of its shots before the park-stop: the plan finishes
+                // when every shot fed (LoadingPreloads), and is cancelled
+                // mid-shot when the park-stop cuts it short (Garden/Loading).
+                // Either way the plan must be done, not left running.
+                if (feeds.size() >= expectedShots) {
+                    assertTrue("Real planner legs must finish before parking",
+                            events.finished.contains(plan));
+                } else {
+                    assertTrue("Park-stop must cancel the unfinished plan, not leave it running",
+                            events.cancelled.contains(plan));
+                }
+                long attempted = shots.stream().filter(ShooterCommands.ShotCommand::attempted).count();
+                assertEquals("Attempted shots must match completed feeds",
+                        (long) feeds.size(), attempted);
                 for (ShooterCommands.ShotCommand shot : shots) {
-                    assertTrue("Real shot lifecycle must classify a timed feed as attempted: "
-                            + shot.outcome(), shot.attempted());
-                    assertTrue(shot.outcome() == ShooterCommands.ShotOutcome.ATTEMPTED
-                            || shot.outcome() == ShooterCommands.ShotOutcome.ATTEMPTED_SPINUP_TIMEOUT);
+                    if (shot.attempted()) {
+                        assertTrue("Real shot lifecycle must classify a timed feed as attempted: "
+                                + shot.outcome(),
+                                shot.outcome() == ShooterCommands.ShotOutcome.ATTEMPTED
+                                        || shot.outcome() == ShooterCommands.ShotOutcome.ATTEMPTED_SPINUP_TIMEOUT);
+                    }
                 }
                 for (double duration : feeds) {
                     assertTrue("A completed feed is an attempt, not proof of a score",

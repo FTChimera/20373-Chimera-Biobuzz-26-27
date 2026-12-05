@@ -307,7 +307,10 @@ public class RobotUpdateTest {
         robot.update();
         verify(rig.battery, times(2)).getVoltage();
         assertEquals(low, robot.lastVolt, 0);
-        assertEquals(Intake.Mode.LOW_POWER, robot.intake.mode());
+        // Low-power mode is disabled in production (f0dad30: "We never want
+        // to be on low power mode"), so the intake stays FULL_POWER even at
+        // low voltage. The cache refresh above is what this test pins.
+        assertEquals(Intake.Mode.FULL_POWER, robot.intake.mode());
         robot.intake.forceEject();
         robot.update();
         assertEquals(Intake.Mode.EJECTING, robot.intake.mode());

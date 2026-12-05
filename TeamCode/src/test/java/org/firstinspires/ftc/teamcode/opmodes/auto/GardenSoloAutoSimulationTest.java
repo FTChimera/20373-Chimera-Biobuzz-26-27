@@ -169,7 +169,10 @@ public class GardenSoloAutoSimulationTest {
             Status status = Status.RUNNING;
             Pose firstFeedPose = null;
             boolean switchObserved = false;
-            for (int tick = 0; tick < 1000 && status == Status.RUNNING; tick++) {
+            // Cap is 40 s: the normal no-tag shot waits out the full 10 s
+            // lineup timeout, then switches sides and traverses before it
+            // can feed, so it needs more than the old 20 s cap.
+            for (int tick = 0; tick < 2000 && status == Status.RUNNING; tick++) {
                 simulation.clock.add(STEP_NS);
                 rig.advance(STEP_SEC);
                 robot.update();
@@ -227,7 +230,9 @@ public class GardenSoloAutoSimulationTest {
             state.initialize();
             TreeShooterCommands.ShootCommand shot = TreeShooterCommands.shootPreloads(robot, state);
             Status status = Status.RUNNING;
-            for (int tick = 0; tick < 500 && status == Status.RUNNING; tick++) {
+            // Cap is 20 s: the infeasible skip waits out the full 10 s
+            // no-tag lineup timeout before the shared ShotCommand skips.
+            for (int tick = 0; tick < 1000 && status == Status.RUNNING; tick++) {
                 simulation.clock.add(STEP_NS);
                 rig.advance(STEP_SEC);
                 robot.update();
