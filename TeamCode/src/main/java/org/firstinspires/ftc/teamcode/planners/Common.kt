@@ -353,7 +353,7 @@ object Constants {
     object Field {
         // Field size, inches. Unifies AStarPathfinder.FIELD_SIZE_IN (144.0)
         // and the bare 144 / 144.0 literals in Field.java.
-        const val SIZE_IN = 144.0
+        const val SIZE_IN = 141.5
         // From Field.TRANSIT_CLEARANCE_INCHES.
         const val TRANSIT_CLEARANCE_INCHES = 1.0
 
