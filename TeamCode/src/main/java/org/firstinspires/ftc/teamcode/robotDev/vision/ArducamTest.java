@@ -28,7 +28,7 @@ public class ArducamTest extends LinearOpMode {
         // = "not calibrated yet"; Arducam skips the override and the
         // processor uses the camera/SDK defaults). Replace with the
         // calibrated fx, fy, cx, cy at 640x480 once calibrated.
-        CameraIntrinsics intrinsics = new CameraIntrinsics(0.0F, 0.0F, 0.0F, 0.0F, new float[8]);
+        CameraIntrinsics intrinsics = new CameraIntrinsics(6483.28F, 6473.28F, 723.549F, 822.405F, new float[8]);
         Arducam arducam = new Arducam(
                 intrinsics,
                 (c) -> {
@@ -38,7 +38,7 @@ public class ArducamTest extends LinearOpMode {
                 },
                 (c) -> {
                     c.setCamera(hardwareMap.get(WebcamName.class, "Arducam"));
-                    c.setCameraResolution(new Size(640, 480));
+                    c.setCameraResolution(new Size(2362, 1574));
                     return Unit.INSTANCE;
                 }
         );
