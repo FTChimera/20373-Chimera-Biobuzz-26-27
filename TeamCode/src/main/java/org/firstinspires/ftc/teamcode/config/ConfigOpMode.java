@@ -68,9 +68,6 @@ public class ConfigOpMode extends LinearOpMode {
                 requestOpModeStop();
                 return;
             }
-            if ("Yes".equals(answers.get(3).name)) {
-                OpModeStorage.resetPose();
-            }
             AllianceColor color = "Blue".equals(answers.get(1).name)
                     ? AllianceColor.BLUE : AllianceColor.RED;
             MatchMode matchMode = "Playoffs".equals(answers.get(2).name)
@@ -79,6 +76,9 @@ public class ConfigOpMode extends LinearOpMode {
             OpModeStorage.allianceColor.set(color);
             CommonKt.init(color);
             OpModeStorage.matchMode.set(matchMode);
+            if ("Yes".equals(answers.get(3).name)) {
+                OpModeStorage.resetPose();
+            }
 
             telemetry.addData("Saved Alliance Color", color);
             telemetry.addData("Saved Match Mode", matchMode);

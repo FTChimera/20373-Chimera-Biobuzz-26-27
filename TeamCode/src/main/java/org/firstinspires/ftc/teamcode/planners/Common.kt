@@ -405,7 +405,7 @@ object Constants {
             // them here removes that mutability; nothing writes them today).
             const val GROUND_POSITION = 0.20313725590705872
             const val TRANSLATION_FACTOR = -0.043725488781929
-            const val DEPLOYED_POSITION = 0.23
+            const val DEPLOYED_POSITION = 0.22
             const val STOWED_POSITION = 0.6666666680574418
         }
     }

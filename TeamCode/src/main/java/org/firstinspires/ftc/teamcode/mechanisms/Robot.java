@@ -238,7 +238,7 @@ public class Robot {
                 result = Math.min(result, voltage);
             }
         }
-        if (result <= Constants.Robot.Battery.LOW_POWER_VOLTAGE_THRESHOLD-Constants.Robot.Battery.LOW_POWER_VOLTAGE_TOLERANCE) isBatteryLowPower=true;
+        if (result <= Constants.Robot.Battery.LOW_POWER_VOLTAGE_THRESHOLD-Constants.Robot.Battery.LOW_POWER_VOLTAGE_TOLERANCE) isBatteryLowPower=false; //TODO: We never want to be on low power mode
         else if (result >= Constants.Robot.Battery.LOW_POWER_VOLTAGE_THRESHOLD+Constants.Robot.Battery.LOW_POWER_VOLTAGE_TOLERANCE) isBatteryLowPower=false;
         lastVolt = result;
         return result;
