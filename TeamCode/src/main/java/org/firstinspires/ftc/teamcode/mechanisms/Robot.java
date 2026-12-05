@@ -114,7 +114,12 @@ public class Robot {
         this.robotMode = robotMode;
         voltageSensors = hardwareMap.voltageSensor;
 
-        drivePowers = DriveVector.ZERO;
+        // A private zero, never the shared DriveVector.ZERO: setAutoAlign
+        // edits drivePowers in place (turn()), and mutating the shared
+        // zero would leak a stale turn power into every later
+        // stopEverything() (which drives DriveVector.ZERO) and every other
+        // robot in the same process.
+        drivePowers = new DriveVector();
         holdIfNoInput = false;
         setTeleOpDrive = false;
 

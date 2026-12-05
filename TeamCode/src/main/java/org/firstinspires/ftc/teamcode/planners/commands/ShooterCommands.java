@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.planners.commands;
 
+import com.pedropathing.utils.Angle;
 import com.rmsftc.cmdlib.EndCondition;
 import com.rmsftc.cmdlib.Status;
 import com.rmsftc.cmdlib.cmd.Command;
@@ -152,6 +153,9 @@ public class ShooterCommands {
         private final Robot robot;
         private final ShotLifecycle lifecycle = new ShotLifecycle();
         private Timer timer;
+        private Timer alignTimer;
+        private boolean aligning;
+        private long alignedSinceNanos;
 
         private ShotCommand(Robot robot) {
             this.robot = robot;
@@ -177,10 +181,47 @@ public class ShooterCommands {
             // exceptions from start(). A zero target simply never reaches
             // up-to-speed, so loop() below times out without feeding.
             timer = new Timer(TimeUnit.MILLISECONDS, robot.clock);
+            // Auto-align first: turn to face the aim heading before the
+            // spin-up wait, so the shot leaves from a measured aim rather
+            // than wherever the approach path left the heading. A zero
+            // velocity target is an infeasible shot that will be skipped,
+            // so there is nothing to aim at.
+            aligning = robot.shooter.hasNonzeroVelocityTarget();
+            alignedSinceNanos = 0;
+            if (aligning) {
+                alignTimer = new Timer(TimeUnit.SECONDS, robot.clock);
+            }
         }
 
         @Override
         public void loop() {
+            if (aligning) {
+                // setAutoAlign must be called every tick: Robot.update()
+                // drops the heading override when it is not requested.
+                robot.setAutoAlign();
+                double error = Angle.normalizeSigned(
+                        robot.autoAimerCalculator.getTargetHeading() - robot.getHeading());
+                long now = robot.clock.nowNanos();
+                if (Math.abs(error) <= Math.toRadians(Constants.Tree.Shoot.HEADING_TOLERANCE_DEG)) {
+                    if (alignedSinceNanos == 0) alignedSinceNanos = now;
+                    if ((now - alignedSinceNanos) / 1e6 >= Constants.Tree.Shoot.SETTLE_DWELL_MS) {
+                        aligning = false;
+                        // The spin-up wait starts after aiming, not at
+                        // command start: the wheels were chasing a moving
+                        // target while the robot turned.
+                        timer = new Timer(TimeUnit.MILLISECONDS, robot.clock);
+                    }
+                } else {
+                    alignedSinceNanos = 0;
+                }
+                if (aligning && alignTimer.past(Constants.Timings.autoAlignTimeoutTime)) {
+                    robot.telemetry.addData("Shooter auto-align timeout",
+                            "WARNING: feeding without confirmed aim");
+                    aligning = false;
+                    timer = new Timer(TimeUnit.MILLISECONDS, robot.clock);
+                }
+                if (aligning) return;
+            }
             if (outcome() == ShotOutcome.FEEDING) {
                 if (timer.past(Constants.Timings.shootingTimeMs)) {
                     lifecycle.end(false);

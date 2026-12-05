@@ -40,6 +40,10 @@ public class ShootOnMoveSimulationTest {
         final Robot robot;
 
         RobotRig() {
+            this(0);
+        }
+
+        RobotRig(double startHeading) {
             hardware.register("mainShooter", main);
             hardware.register("counterShooter", counter);
             hardware.register("intake", intake);
@@ -47,7 +51,7 @@ public class ShootOnMoveSimulationTest {
             hardware.register("deployer", new FakeServo());
             hardware.register("battery", new FakeVoltageSensor(12));
             Pose goal = Field.HiveState.UNTIPPED.goalPose(AllianceColor.RED);
-            Pose pose = new Pose(goal.x() - 40, goal.y(), 0);
+            Pose pose = new Pose(goal.x() - 40, goal.y(), startHeading);
             robot = new Robot(new RecordingTelemetry(), hardware, AllianceColor.RED,
                     RobotMode.AUTONOMOUS, pose, simulation.clock, ignored -> localization.follower);
             ShootOnMoveSimulationTest.this.rig = this;
@@ -215,5 +219,38 @@ public class ShootOnMoveSimulationTest {
         rig.step(10);
         assertEquals(0, rig.intake.getPower(), 0);
         assertEquals(0, rig.transfer.getPower(), 0);
+    }
+
+    @Test public void misalignedShotRequestsAimHoldAndFeedsOnlyAfterAlignTimeout() {
+        Shooter.useSotm.set(false);
+        // Facing north (90 deg) while the goal is due east: the aim heading
+        // is 0, so the shot starts 90 deg misaligned. The stub localizer
+        // never moves, so the align can never converge here — the point is
+        // that it is attempted, holds the feed, and degrades on timeout.
+        rig = new RobotRig(Math.PI / 2);
+        rig.step(1);
+        assertEquals(0, rig.robot.autoAimerCalculator.getTargetHeading(), 1e-12);
+        ShooterCommands.ShotCommand command = ShooterCommands.shootAllPollen(rig.robot);
+        command.start();
+        command.loop();
+        assertEquals(WAITING_FOR_SPEED, command.outcome());
+        rig.assertNoFeed();
+        for (int i = 0; i < 50; i++) {
+            rig.step(1);
+            command.loop();
+            assertEquals(WAITING_FOR_SPEED, command.outcome());
+            rig.assertNoFeed();
+        }
+        assertTrue("auto-align must request a hold turn toward the aim heading",
+                rig.localization.holdCalls > 0);
+        // Past the 2 s align timeout the shot degrades to feeding without
+        // confirmed aim; the wheels are up to speed by now, so it feeds.
+        for (int i = 0; i < 60; i++) {
+            rig.step(1);
+            command.loop();
+            if (command.outcome() == FEEDING) break;
+        }
+        assertEquals(FEEDING, command.outcome());
+        command.end(EndCondition.NATURALLY);
     }
 }
