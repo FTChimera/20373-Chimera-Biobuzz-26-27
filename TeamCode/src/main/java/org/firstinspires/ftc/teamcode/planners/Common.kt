@@ -131,7 +131,7 @@ object Constants {
         const val flowerTurnTimeoutMs = 2500
         const val shootingTimeMs = 900
         const val upToSpeedShooterTimeoutTimeMs = 1500
-        const val hiveLineupTimeoutTime = 2
+        const val hiveLineupTimeoutTime = 10
         // Cut 10 -> 3 (2026-11-21): if no alliance tag is ever seen (wrong
         // alliance saved, camera pipeline, tag IDs), a 10 s wait burns a third
         // of auto before shooting blind anyway. Tags normally appear in <1 s.
@@ -405,7 +405,7 @@ object Constants {
             // them here removes that mutability; nothing writes them today).
             const val GROUND_POSITION = 0.20313725590705872
             const val TRANSLATION_FACTOR = -0.043725488781929
-            const val DEPLOYED_POSITION = 0.25
+            const val DEPLOYED_POSITION = 0.23
             const val STOWED_POSITION = 0.6666666680574418
         }
     }
