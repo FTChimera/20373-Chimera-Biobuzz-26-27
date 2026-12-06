@@ -159,7 +159,10 @@ object Constants {
         @JvmField val gardenArea = red(pose(9.0, 25.0, 0.0))
         @JvmField val loadingArea = red(pose(64.0, 128.0, -90.0))
         @JvmField val visionAnchorGarden = red(pose(66.0, 27.0, 190.0))
-        @JvmField val visionAnchorLoading = red(pose(60.0, 105.0, 142.0))
+        // Vision anchor on the loading shoot pose's x-line (58.75, the
+        // hive-goal x): the drive from the loading shoot pose to here runs
+        // straight south. y stays: the loading zone's y-range is unchanged.
+        @JvmField val visionAnchorLoading = red(pose(58.75, 105.0, 142.0))
 
         fun init(color: AllianceColor) {
             gardenArea.setAllianceColor(color)
@@ -176,8 +179,15 @@ object Constants {
         // Flower intake poses: the robot center sits 1 in + half the robot
         // length (17.008 / 2 = 8.504, so 9.504 in) from the flower ring center,
         // facing the flower head-on - the ramp ends up under the pollen. West
-        // ring center (2.54, 48), north ring center (48, 141.46). Blue sides
-        // are auto-mirrored (east / south flowers).
+        // ring center (2.54, 48), north ring center (48, 138.96) -- 2.54 in
+        // from the north wall on the 141.5 field. Blue sides are auto-mirrored
+        // (east / south flowers).
+        // NOTE (141.5 migration): the 9.504 in derivation above does NOT
+        // reproduce these two poses (north (44, 121) is 20.46 in south of
+        // the ring center, not 9.504 in), so the poses' anchoring could not
+        // be determined from the code and they are left unchanged -- open
+        // question for Shlok whether the north pose should track the north
+        // flower -2.5 in in y.
         @JvmField val westFlower = red(pose(16.044, 40.0, 180.0))
         @JvmField val northFlower = red(pose(44.0, 121.0, 90.0))
 
@@ -191,7 +201,10 @@ object Constants {
 
     object ShootPoses {
         @JvmField val garden = red(pose(40.0, 10.0, 65.0))
-        @JvmField val loading = red(pose(60.0, 120.0, -90.0))
+        // Loading shoot pose sits on the hive-goal x-line (58.75, the goals
+        // share that x) so the shot is due south (heading -90); y = 120 is
+        // the red loading zone's north edge (zone unchanged).
+        @JvmField val loading = red(pose(58.75, 120.0, -90.0))
 
         fun init(color: AllianceColor) {
             garden.setAllianceColor(color)
@@ -208,18 +221,23 @@ object Constants {
         @JvmField val westFlowerFromGarden = red(pose(36.0, 36.0))
         @JvmField val westFlowerFromLoading = red(pose(22.0, 118.0))
         @JvmField val westFlowerReturn = red(pose(36.0, 30.0))
-        @JvmField val northFlowerFromGarden = red(pose(78.0, 72.0))
-        @JvmField val northFlowerFromLoading = red(pose(50.0, 100.0))
+        @JvmField val northFlowerFromGarden = red(pose(76.75, 70.75))
+        // Short hop north from the loading shoot pose: 1 in west of the
+        // west hive base's east edge (49.75), 6 in north of its north edge
+        // (94) -- tracks the hive in x, y unchanged with the hive's y.
+        @JvmField val northFlowerFromLoading = red(pose(48.75, 100.0))
         // Cross-field return controls (to the shoot poses):
         @JvmField val gardenToLoading = red(pose(35.0, 125.0))
         @JvmField val loadingToGarden = red(pose(50.0, 30.0))
         // Under-hive corridor waypoints for the tree auto's side switch: a
         // straight line between them passes under the west hive base
-        // (x 45..51, y 50..94) with ~2 in of body clearance and stays west
-        // of the x=72 midpoint. Used with a constant corridor heading
+        // (x 43.75..49.75, y 50..94) with ~2 in of body clearance and stays west
+        // of the x=70.75 midpoint. x tracks the hive base's east edge (10 in
+        // east of it); y stays, 18 in clear of the base's south/north edges.
+        // Used with a constant corridor heading
         // (90 deg red / -90 deg blue, derived from the waypoint direction).
-        @JvmField val underHiveSouth = red(pose(61.0, 32.0))
-        @JvmField val underHiveNorth = red(pose(61.0, 112.0))
+        @JvmField val underHiveSouth = red(pose(59.75, 32.0))
+        @JvmField val underHiveNorth = red(pose(59.75, 112.0))
         // Loading-zone preload intake (no-show partner): centre 9.5 in from
         // the west wall (1 in + half the robot length), facing the wall.
         @JvmField val loadingIntakeApproach = red(pose(30.0, 115.0))
@@ -279,12 +297,27 @@ object Constants {
     }
 
     object ParkAutoStartPoses {
-        private val redUntippedStart = pose(60.0, 10.0, 0.0)
-        private val redTippedStart = pose(32.0, 134.0, 0.0)
-        private val blueUntippedStart = pose(84.0, 130.0, 180.0)
-        private val blueTippedStart = pose(112.0, 10.0, 180.0)
+        // Park-auto test starts. x follows the hive-goal x-line (58.75 red /
+        // 82.75 blue -- the goals share that x); y is wall-anchored.
+        // redTippedStart was (32, 134): 10 in from the north wall, but on
+        // the 141.5 field the 17 in body would overhang the wall
+        // (134 + 8.5 = 142.5 > 141.5), so it keeps its 10 in wall distance
+        // at y = 131.5. blueTippedStart mirrors it (32 in from the east
+        // wall). blueUntippedStart's y = 130 is left as-is: its anchoring
+        // (14 in from the north wall vs 46 in north of its goal) could not
+        // be determined, and the pose still fits on the field.
+        private val redUntippedStart = pose(58.75, 10.0, 0.0)
+        private val redTippedStart = pose(32.0, 131.5, 0.0)
+        private val blueUntippedStart = pose(82.75, 130.0, 180.0)
+        private val blueTippedStart = pose(109.5, 10.0, 180.0)
         private val redDestination = pose(9.0, 104.0, 0.0)
-        private val blueDestination = pose(135.0, 38.0, 180.0)
+        // Blue destination was (135, 38): 9 in from the east wall -- half
+        // the robot width (8.5) + 0.5 in clearance. On the 141.5 field the
+        // same wall distance is x = 132.5 (at 135 the body would overhang
+        // the real east wall by 2 in); it is also the exact point-mirror of
+        // the red destination's x (141.5 - 9). y stays 38, inside the blue
+        // zone (21.5-45.5).
+        private val blueDestination = pose(132.5, 38.0, 180.0)
 
         @JvmStatic fun redUntippedStart(): Pose = Pose.fromPedro(redUntippedStart)
         @JvmStatic fun redTippedStart(): Pose = Pose.fromPedro(redTippedStart)
@@ -295,10 +328,13 @@ object Constants {
     }
 
     object FieldPoses {
-        private val redTippedHiveGoal = pose(60.0, 84.0)
-        private val redUntippedHiveGoal = pose(60.0, 60.0)
-        private val blueTippedHiveGoal = pose(84.0, 60.0)
-        private val blueUntippedHiveGoal = pose(84.0, 84.0)
+        // Hive goals move with the hive bases: the bases shifted -1.25 in
+        // in x (centre-based, 70.75 +/- 24) and did not move in y (50-94),
+        // so the goal x values shift -1.25 and the y values stay.
+        private val redTippedHiveGoal = pose(58.75, 84.0)
+        private val redUntippedHiveGoal = pose(58.75, 60.0)
+        private val blueTippedHiveGoal = pose(82.75, 60.0)
+        private val blueUntippedHiveGoal = pose(82.75, 84.0)
 
         @JvmStatic fun redTippedHiveGoal(): Pose = Pose.fromPedro(redTippedHiveGoal)
         @JvmStatic fun redUntippedHiveGoal(): Pose = Pose.fromPedro(redUntippedHiveGoal)
@@ -312,21 +348,21 @@ object Constants {
             Coordinate(0.0, 96.0), Coordinate(0.0, 120.0)
         )
 
-        // Point-mirror of red (144-x, 144-y), matching the official field:
-        // red is x 0-12, y 96-120 (12x24), so blue is x 132-144, y 24-48.
+        // Point-mirror of red (141.5-x, 141.5-y), matching the official field:
+        // red is x 0-12, y 96-120 (12x24), so blue is x 129.5-141.5, y 21.5-45.5.
         @JvmStatic fun blueLoadingZone(): Array<Coordinate> = arrayOf(
-            Coordinate(Field.SIZE_IN, 24.0), Coordinate(132.0, 24.0), Coordinate(132.0, 48.0),
-            Coordinate(Field.SIZE_IN, 48.0), Coordinate(Field.SIZE_IN, 24.0)
+            Coordinate(Field.SIZE_IN, 21.5), Coordinate(129.5, 21.5), Coordinate(129.5, 45.5),
+            Coordinate(Field.SIZE_IN, 45.5), Coordinate(Field.SIZE_IN, 21.5)
         )
 
         @JvmStatic fun westHiveBase(): Array<Coordinate> = arrayOf(
-            Coordinate(45.0, 50.0), Coordinate(51.0, 50.0), Coordinate(51.0, 94.0),
-            Coordinate(45.0, 94.0), Coordinate(45.0, 50.0)
+            Coordinate(43.75, 50.0), Coordinate(49.75, 50.0), Coordinate(49.75, 94.0),
+            Coordinate(43.75, 94.0), Coordinate(43.75, 50.0)
         )
 
         @JvmStatic fun eastHiveBase(): Array<Coordinate> = arrayOf(
-            Coordinate(99.0, 94.0), Coordinate(93.0, 94.0), Coordinate(93.0, 50.0),
-            Coordinate(99.0, 50.0), Coordinate(99.0, 94.0)
+            Coordinate(97.75, 94.0), Coordinate(91.75, 94.0), Coordinate(91.75, 50.0),
+            Coordinate(97.75, 50.0), Coordinate(97.75, 94.0)
         )
 
         @JvmStatic fun westFlower(): Array<Coordinate> = arrayOf(
@@ -335,13 +371,13 @@ object Constants {
         )
 
         @JvmStatic fun northFlower(): Array<Coordinate> = arrayOf(
-            Coordinate(45.0, 139.1), Coordinate(51.0, 139.1), Coordinate(51.0, 144.0),
-            Coordinate(45.0, 144.0), Coordinate(45.0, 139.1)
+            Coordinate(45.0, 136.6), Coordinate(51.0, 136.6), Coordinate(51.0, Field.SIZE_IN),
+            Coordinate(45.0, Field.SIZE_IN), Coordinate(45.0, 136.6)
         )
 
         @JvmStatic fun eastFlower(): Array<Coordinate> = arrayOf(
-            Coordinate(139.1, 93.0), Coordinate(144.0, 93.0), Coordinate(144.0, 99.0),
-            Coordinate(139.1, 99.0), Coordinate(139.1, 93.0)
+            Coordinate(136.6, 93.0), Coordinate(Field.SIZE_IN, 93.0), Coordinate(Field.SIZE_IN, 99.0),
+            Coordinate(136.6, 99.0), Coordinate(136.6, 93.0)
         )
 
         @JvmStatic fun southFlower(): Array<Coordinate> = arrayOf(
@@ -351,22 +387,26 @@ object Constants {
     }
 
     object Field {
-        // Field size, inches. Unifies AStarPathfinder.FIELD_SIZE_IN (144.0)
-        // and the bare 144 / 144.0 literals in Field.java.
+        // Field size, inches: the real BIOBUZZ field is 141.5x141.5 (the
+        // manual's 144 minus 1.25 in of boundary per side). Unifies
+        // AStarPathfinder.FIELD_SIZE_IN (was 144.0) and the bare 144 /
+        // 144.0 literals in Field.java.
         const val SIZE_IN = 141.5
         // From Field.TRANSIT_CLEARANCE_INCHES.
         const val TRANSIT_CLEARANCE_INCHES = 1.0
 
         object AStar {
-            // From AStarPathfinder.
-            const val CELL_SIZE_IN = 6.0
+            // From AStarPathfinder. The grid tiles the real field: 24 cells
+            // per side, so each cell is SIZE_IN / 24 = 141.5 / 24 (~5.90 in),
+            // not 6.0 in cells overhanging the field by 2.5 in.
+            // Computed, so plain vals (not const vals). @JvmField so Java
+            // call sites can use Constants.Field.AStar.CELLS_PER_SIDE etc.
+            // directly instead of going through INSTANCE getters.
+            const val CELLS_PER_SIDE = 24
+            @JvmField val CELL_SIZE_IN = Field.SIZE_IN / CELLS_PER_SIDE
             const val EPSILON = 1e-9
             // Initial capacity of the open-set PriorityQueue.
             const val OPEN_SET_INITIAL_CAPACITY = 64
-            // Computed, so plain val (not const val). @JvmField so Java
-            // call sites can use Constants.Field.AStar.CELLS_PER_SIDE etc.
-            // directly instead of going through INSTANCE getters.
-            @JvmField val CELLS_PER_SIDE = (Field.SIZE_IN / CELL_SIZE_IN).roundToInt()
             @JvmField val DIAGONAL_COST = CELL_SIZE_IN * sqrt(2.0)
             @JvmField val SQRT2_MINUS_1 = sqrt(2.0) - 1.0
         }

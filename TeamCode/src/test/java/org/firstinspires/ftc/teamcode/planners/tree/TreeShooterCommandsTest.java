@@ -79,7 +79,7 @@ public class TreeShooterCommandsTest {
     @Test
     public void gardenShootPoseHasNonzeroFlywheelSolutionForBothMotors() {
         // Garden shoot pose (40, 10, 65 deg), mirroring Constants.ShootPoses.garden
-        // for RED, to the red untipped hive goal (60, 60): ~53.85 in.
+        // for RED, to the red untipped hive goal (58.75, 60): ~53.40 in.
         // The table must return a real spin-up target for both motors, not 0.
         ShotContext ctx = new ShotContext();
         ctx.robotPose = new Pose(40, 10, Math.toRadians(65));
@@ -87,7 +87,7 @@ public class TreeShooterCommandsTest {
         ctx.allianceColor = AllianceColor.RED;
         ctx.sotm = false;
         ctx.dt = 0;
-        assertEquals(53.85, ctx.distanceToTarget(), 0.01);
+        assertEquals(53.40, ctx.distanceToTarget(), 0.01);
         ShotSolution solution = ShotCalculator.table().calculateShot(ctx);
         assertTrue(solution.flywheelTicksPerSecond > 0);
         assertTrue(solution.counterRollerTicksPerSecond > 0);

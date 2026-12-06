@@ -66,7 +66,7 @@ public class Field {
     private Geometry obstacles;
     private Geometry flowerObstacles;
 
-    // Defined loading zones using 24x24 inch floor tiles corners on standard 144x144 field layout
+    // Defined loading zones using 24x24 inch floor tiles corners on standard 141.5x141.5 field layout
     public static final Coordinate[] RED_LOADING_ZONE = Constants.FieldCoordinates.redLoadingZone();
     public static final Coordinate[] BLUE_LOADING_ZONE = Constants.FieldCoordinates.blueLoadingZone();
 

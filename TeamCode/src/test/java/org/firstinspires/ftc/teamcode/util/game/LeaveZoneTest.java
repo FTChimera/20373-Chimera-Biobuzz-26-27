@@ -20,9 +20,9 @@ public class LeaveZoneTest {
     @Test
     public void midFieldIsNotTouchingAndTargetIsUnchanged() {
         // The trap the check must not fall into: every pose is inside the
-        // 144x144 rectangle, so a bare "inside the rectangle" test would
+        // 141.5x141.5 rectangle, so a bare "inside the rectangle" test would
         // call everything touching.
-        Pose mid = new Pose(72, 72, 0);
+        Pose mid = new Pose(70.75, 70.75, 0);
         assertFalse(leave.isTouchingWall(mid));
         assertPoseEquals(mid, leave.leaveTarget(mid));
     }
@@ -30,34 +30,35 @@ public class LeaveZoneTest {
     @Test
     public void westWallTouchAndShortestExit() {
         // Centre 8.5 in from the west wall: footprint edge on the wall.
-        Pose against = new Pose(8.5, 72, 0);
+        Pose against = new Pose(8.5, 70.75, 0);
         assertTrue(leave.isTouchingWall(against));
         // Half-width 8.5 + margin 3.0 = 11.5 in from the wall.
-        assertPoseEquals(new Pose(11.5, 72, 0), leave.leaveTarget(against));
+        assertPoseEquals(new Pose(11.5, 70.75, 0), leave.leaveTarget(against));
     }
 
     @Test
     public void eastWallTouchAndShortestExit() {
-        Pose against = new Pose(135.5, 72, 0);
+        Pose against = new Pose(135.5, 70.75, 0);
         assertTrue(leave.isTouchingWall(against));
-        assertPoseEquals(new Pose(132.5, 72, 0), leave.leaveTarget(against));
+        // East clear edge is 141.5 - 8.5 - 3.0 = 130.0 in.
+        assertPoseEquals(new Pose(130.0, 70.75, 0), leave.leaveTarget(against));
     }
 
     @Test
     public void southAndNorthWallTouchAndShortestExit() {
-        assertTrue(leave.isTouchingWall(new Pose(72, 8.5, 0)));
-        assertPoseEquals(new Pose(72, 11.5, 0), leave.leaveTarget(new Pose(72, 8.5, 0)));
-        assertTrue(leave.isTouchingWall(new Pose(72, 135.5, 0)));
-        assertPoseEquals(new Pose(72, 132.5, 0), leave.leaveTarget(new Pose(72, 135.5, 0)));
+        assertTrue(leave.isTouchingWall(new Pose(70.75, 8.5, 0)));
+        assertPoseEquals(new Pose(70.75, 11.5, 0), leave.leaveTarget(new Pose(70.75, 8.5, 0)));
+        assertTrue(leave.isTouchingWall(new Pose(70.75, 135.5, 0)));
+        assertPoseEquals(new Pose(70.75, 130.0, 0), leave.leaveTarget(new Pose(70.75, 135.5, 0)));
     }
 
     @Test
     public void justOutsideTheBandIsNotTouching() {
         // Footprint edge 3.1 in clear of the wall: outside the 3.0 in margin.
-        assertFalse(leave.isTouchingWall(new Pose(11.6, 72, 0)));
-        assertFalse(leave.isTouchingWall(new Pose(72, 11.6, 0)));
+        assertFalse(leave.isTouchingWall(new Pose(11.6, 70.75, 0)));
+        assertFalse(leave.isTouchingWall(new Pose(70.75, 11.6, 0)));
         // Footprint edge 2.9 in clear: inside the margin, still touching.
-        assertTrue(leave.isTouchingWall(new Pose(11.4, 72, 0)));
+        assertTrue(leave.isTouchingWall(new Pose(11.4, 70.75, 0)));
     }
 
     @Test
@@ -88,9 +89,9 @@ public class LeaveZoneTest {
         // Every exit point sits exactly MARGIN clear, which counts as not
         // touching (the test is strictly within the margin).
         Pose[] starts = {
-                new Pose(0, 72, 0), new Pose(144, 72, 0),
-                new Pose(72, 0, 0), new Pose(72, 144, 0),
-                new Pose(0, 0, 0), new Pose(144, 144, 0)
+                new Pose(0, 70.75, 0), new Pose(141.5, 70.75, 0),
+                new Pose(70.75, 0, 0), new Pose(70.75, 141.5, 0),
+                new Pose(0, 0, 0), new Pose(141.5, 141.5, 0)
         };
         for (Pose start : starts) {
             assertFalse("exit from " + start + " still touching",

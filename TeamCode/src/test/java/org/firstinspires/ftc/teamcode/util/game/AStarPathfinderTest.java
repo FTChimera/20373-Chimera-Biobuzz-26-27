@@ -63,7 +63,7 @@ public class AStarPathfinderTest {
     @Test
     public void startCellBlockedButExactStartLegalRoutes() {
         // The exact start (60.5, 60.5) is outside the box, but its cell center
-        // (63, 63) is inside it. The old code returned empty here even though
+        // (61.91, 61.91) is inside it. The old code returned empty here even though
         // the pose is legal; the search must start from the nearest free cell
         // visible from the exact start instead.
         Polygon box = box(61, 61, 67, 67);
@@ -85,7 +85,7 @@ public class AStarPathfinderTest {
     @Test
     public void goalCellBlockedButExactGoalLegalRoutes() {
         // Mirror of the start case: the exact goal (60.5, 60.5) is outside the
-        // box, but its cell center (63, 63) is inside it. The search must end
+        // box, but its cell center (61.91, 61.91) is inside it. The search must end
         // at the nearest free cell visible from the exact goal instead.
         Polygon box = box(61, 61, 67, 67);
         Pose start = new Pose(20, 20, 0);
@@ -105,7 +105,7 @@ public class AStarPathfinderTest {
 
     @Test
     public void returnsEmptyWhenWallSpansField() {
-        Polygon wall = box(60, 0, 66, 144);
+        Polygon wall = box(60, 0, 66, 141.5);
         List<Pose> path = new AStarPathfinder().findPath(
                 new Pose(20, 72), new Pose(120, 72), wall);
         assertTrue(path.isEmpty());
@@ -113,9 +113,10 @@ public class AStarPathfinderTest {
 
     @Test
     public void neverCutsDiagonalThroughSharedCornerOfBlockedCells() {
-        // Two diagonally adjacent blocked cells share the corner (12, 12).
-        // Without the no-corner-cutting rule the cheapest route steps
-        // diagonally from cell (1, 1) to cell (2, 2) straight through it.
+        // Two diagonally adjacent blocked cells share the corner
+        // (11.79, 11.79) (2 cells of 141.5 / 24 in). Without the
+        // no-corner-cutting rule the cheapest route steps diagonally from
+        // cell (1, 1) to cell (2, 2) straight through it.
         Geometry forbidden = box(12, 6, 18, 12).union(box(6, 12, 12, 18));
         Pose start = new Pose(3, 9, 0);
         Pose goal = new Pose(21, 21, 0);
@@ -129,8 +130,8 @@ public class AStarPathfinderTest {
         for (int i = 0; i < path.size() - 1; i++) {
             Pose a = path.get(i);
             Pose b = path.get(i + 1);
-            assertTrue("Segment " + a + " -> " + b + " cuts through the shared blocked corner (12, 12)",
-                    pointSegmentDistance(12, 12, a.x(), a.y(), b.x(), b.y()) > 1e-6);
+            assertTrue("Segment " + a + " -> " + b + " cuts through the shared blocked corner (11.79, 11.79)",
+                    pointSegmentDistance(11.791666666666666, 11.791666666666666, a.x(), a.y(), b.x(), b.y()) > 1e-6);
         }
     }
 
@@ -174,7 +175,7 @@ public class AStarPathfinderTest {
     @Test
     public void sameCellBlockedLineOfSightDetoursThroughNeighbor() {
         // Start (49, 49) and goal (53, 51) share cell (8, 8), whose center
-        // (51, 51) is free, but the box (51.5, 49)-(53.5, 50.5) sits on the
+        // (50.11, 50.11) is free, but the box (51.5, 49)-(53.5, 50.5) sits on the
         // direct segment. The path must detour through a neighboring cell
         // visible from both endpoints instead of giving up.
         Polygon box = box(51.5, 49, 53.5, 50.5);
@@ -206,7 +207,7 @@ public class AStarPathfinderTest {
 
     @Test
     public void legalPoseWithNoVisibleFreeCellReturnsEmpty() {
-        // The start (49, 49) is legal, but its own cell center (51, 51) is
+        // The start (49, 49) is legal, but its own cell center (50.11, 50.11) is
         // inside the box and the frame walls block the line of sight to
         // every other cell center, so no search cell is reachable.
         Geometry forbidden = frameWalls().union(box(50, 50, 53, 52));
@@ -218,8 +219,8 @@ public class AStarPathfinderTest {
     }
 
     /**
-     * Four thin walls forming a closed frame around cell (8, 8) (x 48-54,
-     * y 48-54). The interior is open, but any line of sight from inside the
+     * Four thin walls forming a closed frame around cell (8, 8) (x 47.17-53.06,
+     * y 47.17-53.06 on the 141.5 / 24 in grid). The interior is open, but any line of sight from inside the
      * frame to a cell center outside it crosses a wall.
      */
     private static Geometry frameWalls() {

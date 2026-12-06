@@ -2,24 +2,26 @@ package org.firstinspires.ftc.teamcode.util.game;
 
 import com.rmsftc.utils.math.Pose;
 
+import org.firstinspires.ftc.teamcode.planners.Constants;
+
 /**
  * "Leave" (3 points when the robot does not park): the robot scores by
  * moving away from the field wall it started against.
  *
- * <p>The field is the 144x144 in square (0,0)-(144,144). The robot counts
+ * <p>The field is the 141.5x141.5 in square (0,0)-(141.5,141.5). The robot counts
  * as touching a wall when its footprint comes within {@link #WALL_MARGIN_IN}
  * of that wall. The footprint is the axis-aligned botWidth x botLength
  * rectangle centred on the pose — the same footprint {@link Field} uses —
  * so a robot whose centre is less than half its width from a wall is
  * touching it. The margin is a small extra buffer on top of the half
  * size: the check is on the robot's EXTERIOR (the footprint edge), not on
- * the field rectangle itself. Testing the centre against the bare 144x144
+ * the field rectangle itself. Testing the centre against the bare 141.5x141.5
  * rectangle would call everything touching, since every pose is inside it.
  * The four touch bands are the four strips between each wall and the
  * clear region below.
  *
  * <p>The clear region is the field shrunk by half the robot size plus the
- * margin on every side (11.5 to 132.5 in for the 17x17 robot). {@link
+ * margin on every side (11.5 to 130.0 in for the 17x17 robot). {@link
  * #leaveTarget} is the shortest move that stops touching: it projects the
  * centre into that clear region (a clamp per axis), so a robot against one
  * wall slides straight out from it, and a robot in a corner moves
@@ -29,8 +31,8 @@ import com.rmsftc.utils.math.Pose;
  */
 public class LeaveZone {
 
-    /** Field size (in). */
-    public static final double FIELD_SIZE_IN = 144.0;
+    /** Field size (in) — the single source of truth, Constants.Field.SIZE_IN. */
+    public static final double FIELD_SIZE_IN = Constants.Field.SIZE_IN;
 
     /** Extra buffer (in) on top of the robot's half-width/length: the robot
      * counts as touching a wall while its footprint edge is strictly within

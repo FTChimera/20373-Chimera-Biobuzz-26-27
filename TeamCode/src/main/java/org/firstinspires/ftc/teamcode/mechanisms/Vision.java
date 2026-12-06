@@ -10,6 +10,7 @@ import com.rmsftc.utils.Clock;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import com.rmsftc.utils.AllianceColor;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.localization.CamTransform;
 import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMath;
 import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTags;
@@ -31,8 +32,13 @@ public class Vision {
     public static double MAX_LOCALIZATION_AMBIGUITY_M = 2.0;
 
     public static boolean USE_HIVE_CORRECTED_POSE = true;
-    public static double FIELD_X_OFFSET_IN = -72.0;
-    public static double FIELD_Y_OFFSET_IN = -72.0;
+    // Limelight field-frame translation into team coordinates: the offset
+    // magnitude is half the field (SIZE_IN / 2 = 70.75 on the 141.5 field).
+    // NOTE: only the magnitude is migrated here -- the sign/frame convention
+    // (no axis inversion, -90 deg heading offset) is pre-existing and
+    // unverified on the real field; see the 141.5 migration notes.
+    public static double FIELD_X_OFFSET_IN = -Constants.Field.SIZE_IN / 2.0;
+    public static double FIELD_Y_OFFSET_IN = -Constants.Field.SIZE_IN / 2.0;
     public static double FIELD_HEADING_OFFSET_DEG = -90.0;
     public static boolean INVERT_POSE_X = false;
     public static boolean INVERT_POSE_Y = false;

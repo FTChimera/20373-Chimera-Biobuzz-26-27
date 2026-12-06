@@ -147,7 +147,7 @@ public class FromShootGardenPose {
             super.buildPaths();
             // Up the west side past the hive, then across the top to the
             // loading shoot pose. Single smooth curve; rect clearance to
-            // the west hive base stays west of x=45 until above y=94
+            // the west hive base stays west of x=43.75 until above y=94
             // (curve passes (14.4, 51.5) at t=0.25, (25.8, 86) at t=0.5,
             // (40.9, 108.5) at t=0.75). Reverse tangential interpolation
             // so the robot backs up the west side instead of spinning

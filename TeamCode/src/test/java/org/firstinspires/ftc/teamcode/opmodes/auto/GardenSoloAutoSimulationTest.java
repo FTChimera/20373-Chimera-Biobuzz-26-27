@@ -279,8 +279,13 @@ public class GardenSoloAutoSimulationTest {
             if (transition.power > 0 && !Double.isFinite(start)) {
                 start = transition.seconds;
             } else if (transition.power <= 0 && Double.isFinite(start)) {
+                // The batch is nominally exactly shootingTimeMs (900 ms =
+                // 45 ticks); the transition timestamps are accumulated
+                // 20 ms doubles, so an exactly-900 ms feed can compute to
+                // 0.8999999999999986 s. Allow 1e-9 of float slack -- the
+                // check is "full batch, not a pulse", not "over 900 ms".
                 assertTrue("Full timed batch attempt, not merely a feed pulse",
-                        transition.seconds - start >= Constants.Timings.shootingTimeMs / 1000.0);
+                        transition.seconds - start >= Constants.Timings.shootingTimeMs / 1000.0 - 1e-9);
                 return;
             }
         }

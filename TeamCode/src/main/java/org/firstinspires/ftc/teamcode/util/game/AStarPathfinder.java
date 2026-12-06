@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.PriorityQueue;
 
 /**
- * A* pathfinder over a uniform cell grid of the whole 144x144 in field.
+ * A* pathfinder over a uniform cell grid of the whole 141.5x141.5 in field.
  *
  * <p>Replaces {@code DijkstraPathfinder} (visibility graph over a 3x3 lattice).
  * The grid covers the field in {@code Constants.Field.AStar.CELL_SIZE_IN} cells; a cell is blocked
@@ -51,8 +51,8 @@ import java.util.PriorityQueue;
  */
 public class AStarPathfinder {
 
-    // Cell geometry lives in Constants.Field.AStar (cell edge 6 in, so the
-    // grid is Constants.Field.SIZE_IN / Constants.Field.AStar.CELL_SIZE_IN = 24 cells per side, 24x24 = 576 cells).
+    // Cell geometry lives in Constants.Field.AStar (cell edge 141.5 / 24,
+    // so the grid is Constants.Field.SIZE_IN / Constants.Field.AStar.CELL_SIZE_IN = 24 cells per side, 24x24 = 576 cells).
 
     private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
 

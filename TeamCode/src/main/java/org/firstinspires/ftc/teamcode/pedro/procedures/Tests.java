@@ -469,7 +469,7 @@ class TestsOdometry extends TuningOpMode<Boolean> {
                         telemetry.addData("xPod Direction", "Flipped");
                     else if (pose.x() < 2)
                         telemetry.addData("xPod Resolution", "Too high");
-                    else if (pose.x() > 144)
+                    else if (pose.x() > org.firstinspires.ftc.teamcode.planners.Constants.Field.SIZE_IN)
                         telemetry.addData("xPod Resolution", "Too low");
                     else {
                         telemetry.addData("xPod", "Good");
@@ -480,7 +480,7 @@ class TestsOdometry extends TuningOpMode<Boolean> {
                         telemetry.addData("yPod Direction", "Flipped");
                     else if (pose.y() < 2)
                         telemetry.addData("yPod Resolution", "Too high");
-                    else if (pose.y() > 144)
+                    else if (pose.y() > org.firstinspires.ftc.teamcode.planners.Constants.Field.SIZE_IN)
                         telemetry.addData("yPod Resolution", "Too low");
                     else {
                         telemetry.addData("yPod", "Good");

@@ -10,8 +10,8 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 public class SimAStarParkingTest extends SimPathPinpointTest {
     @Override
     protected Path buildPath(Pose start) {
-        if (Constants.Field.AStar.CELL_SIZE_IN != 6.0) {
-            throw new IllegalStateException("Diagnostic requires production A* 6-in cells");
+        if (Constants.Field.AStar.CELL_SIZE_IN != Constants.Field.SIZE_IN / Constants.Field.AStar.CELLS_PER_SIDE) {
+            throw new IllegalStateException("Diagnostic requires production A* cells (141.5 / 24 in)");
         }
         // Same Field/AStarPathfinder and 3-in inward target as Robot.moveToParkZone.
         // Follow this very Path, not moveToParkZone(), which would generate a second route.

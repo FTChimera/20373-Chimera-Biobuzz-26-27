@@ -31,10 +31,10 @@ public class FieldTransitTest {
             Field field = new Field(color, 17, 17);
             Pose garden = color == AllianceColor.RED
                     ? new Pose(40, 10, Math.toRadians(65))
-                    : new Pose(104, 134, Math.toRadians(245));
+                    : new Pose(101.5, 131.5, Math.toRadians(245));
             Pose loading = color == AllianceColor.RED
-                    ? new Pose(60, 120, -Math.PI / 2)
-                    : new Pose(84, 24, Math.PI / 2);
+                    ? new Pose(58.75, 120, -Math.PI / 2)
+                    : new Pose(82.75, 21.5, Math.PI / 2);
             assertClear(field.generateTransitPath(garden, loading));
             assertClear(field.generateTransitPath(loading, garden));
         }
@@ -47,7 +47,7 @@ public class FieldTransitTest {
         assertEquals(true, red.isRobotOverlappingLoadingZone(Pose.fromPedro(redPath.endPose())));
         assertParkClear(redPath);
         Field blue = new Field(AllianceColor.BLUE, 17, 17);
-        Path bluePath = blue.generatePathToLoadingZoneShortest(new Pose(80, 16, Math.PI / 2), 3);
+        Path bluePath = blue.generatePathToLoadingZoneShortest(new Pose(77.5, 13.5, Math.PI / 2), 3);
         assertEquals(true, blue.isRobotOverlappingLoadingZone(Pose.fromPedro(bluePath.endPose())));
         assertParkClear(bluePath);
     }
@@ -64,9 +64,19 @@ public class FieldTransitTest {
         // inflated hive footprint) but their cell centers are blocked, so the
         // old code returned empty. The nearest-free-cell fallback must route
         // them now.
+        // 141.5 migration: the first start was (31.5, 72) -- 13.5 in from
+        // the old hive west face (45), just outside the 13.02 in inflation.
+        // The hive moved 1.25 in west (43.75), so (31.5, 72) is now 12.25 in
+        // from the face -- INSIDE the inflated footprint, and no route can
+        // exist from it. (30.0, 72) restores the repro: 13.75 in clear, but
+        // its cell center (32.43, 73.70) is still inside the inflation.
+        // Same for the second start: (31, 41) sat 14 in west of the old
+        // face, outside the mitre-joined inflation (west edge 31.98); the
+        // new west edge is 30.73, so (31, 41) is inside it too. (30, 41)
+        // restores it: 13.75 in clear, cell center (32.43, 38.32) blocked.
         Field red = new Field(AllianceColor.RED, 17, 17);
-        assertClear(red.generateTransitPath(new Pose(31.5, 72, 0), new Pose(120, 72, 0)));
-        assertClear(red.generateTransitPath(new Pose(31, 41, 0), new Pose(120, 72, 0)));
+        assertClear(red.generateTransitPath(new Pose(30.0, 72, 0), new Pose(120, 72, 0)));
+        assertClear(red.generateTransitPath(new Pose(30, 41, 0), new Pose(120, 72, 0)));
     }
 
     @Test(expected = Field.NoRouteException.class)
@@ -89,15 +99,15 @@ public class FieldTransitTest {
         // (they route around the west hive base), so a chain would show
         // several segments here.
         Path aroundHive = new Field(AllianceColor.RED, 17, 17).generateTransitPath(
-                new Pose(40, 10, Math.toRadians(65)), new Pose(60, 120, -Math.PI / 2));
+                new Pose(40, 10, Math.toRadians(65)), new Pose(58.75, 120, -Math.PI / 2));
         assertEquals(1, aroundHive.getSegments().size());
         Path acrossField = new Field(AllianceColor.RED, 17, 17).generateTransitPath(
-                new Pose(31.5, 72, 0), new Pose(120, 72, 0));
+                new Pose(30.0, 72, 0), new Pose(120, 72, 0));
         assertEquals(1, acrossField.getSegments().size());
         // The single curve still starts and ends exactly on the endpoints.
         assertEquals(40.0, aroundHive.get(0).x(), 1e-9);
         assertEquals(10.0, aroundHive.get(0).y(), 1e-9);
-        assertEquals(60.0, aroundHive.endPose().x(), 1e-9);
+        assertEquals(58.75, aroundHive.endPose().x(), 1e-9);
         assertEquals(120.0, aroundHive.endPose().y(), 1e-9);
     }
 
@@ -137,8 +147,8 @@ public class FieldTransitTest {
                         pose.y() + x * sin + y * cos);
                 if (checkWalls) {
                     org.junit.Assert.assertTrue("Body crosses a field wall at " + i / 1000.0,
-                            corners[j].x >= -1e-6 && corners[j].x <= 144 + 1e-6
-                                    && corners[j].y >= -1e-6 && corners[j].y <= 144 + 1e-6);
+                            corners[j].x >= -1e-6 && corners[j].x <= 141.5 + 1e-6
+                                    && corners[j].y >= -1e-6 && corners[j].y <= 141.5 + 1e-6);
                 }
             }
             corners[4] = new Coordinate(corners[0]);

@@ -152,7 +152,7 @@ public class FromShootLoadingPose {
                     .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.loadingIntake.heading(), Constants.Values.gardenIntakeConstantTValue, false));
             // Back to the garden shoot pose: down the west side past the
             // hive, then east along the bottom. Rect clearance to the
-            // west hive base stays west of x=45 until below y=50
+            // west hive base stays west of x=43.75 until below y=50
             // (curve passes (26.4, 48.3) at t=0.5, (41.1, 32.1) at
             // t=0.75). Reverse tangential interpolation, as on the
             // other return legs.
