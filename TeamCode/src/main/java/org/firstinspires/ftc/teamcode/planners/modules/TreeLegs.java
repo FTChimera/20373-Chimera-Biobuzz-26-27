@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.planners.modules;
 
 import androidx.annotation.NonNull;
 
+import com.pedropathing.paths.Path;
 import com.rmsftc.cmdlib.cmd.Command;
 import com.rmsftc.cmdlib.cmd.Commands;
 
@@ -12,6 +13,8 @@ import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
+
+import java.util.function.Supplier;
 
 /**
  * Tree-auto versions of the shared planner legs. Each subclass reuses its
@@ -49,6 +52,36 @@ public final class TreeLegs {
         }
     }
 
+    /** Shared garden-intake leg: intake on the way out, return, then the tree shoot. */
+    private static Command gardenIntake(Robot robot, TreeState state, Supplier<Path> toGarden,
+                                        Supplier<Path> back, Position shootSide) {
+        return Commands.sequence(
+                Commands.runOnce(robot.intake::setFullPower),
+                DrivetrainCommands.followForIntake(robot.follower, toGarden, Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
+                DrivetrainCommands.followWithTimeout(robot.follower, back, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
+                TreeShooterCommands.shoot(robot, state, shootSide, TreeState.IntakeArea.GARDEN));
+    }
+
+    /**
+     * Shared flower leg: turn to the flower, intake out and back, align
+     * to the shoot heading, then the tree shoot. The final align turn
+     * mirrors the fixed leg: the return leg ends facing the flower, so
+     * turn to the shoot heading before shooting instead of shooting
+     * while still rotating.
+     */
+    private static Command flowerIntake(Robot robot, TreeState state, Supplier<Path> toFlower,
+                                        Supplier<Path> back, double flowerHeading, double shootHeading,
+                                        Position shootSide, TreeState.IntakeArea intakeArea) {
+        return Commands.sequence(
+                Commands.runOnce(robot.intake::setFullPower),
+                DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, flowerHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                TreeShooterCommands.shoot(robot, state, shootSide, intakeArea))
+                .finallyDo(() -> robot.intake.setDeployed(false));
+    }
+
     public static class ShootPreloads extends FromStartGardenPose.ShootPreloads {
         private final TreeState state;
 
@@ -81,11 +114,7 @@ public final class TreeLegs {
 
         @Override
         protected Command buildCommand() {
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.followForIntake(robot.follower, () -> toGarden, Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
-                    TreeShooterCommands.shoot(robot, state, Position.LOADING_SHOOT, TreeState.IntakeArea.GARDEN));
+            return gardenIntake(robot, state, () -> toGarden, () -> back, Position.LOADING_SHOOT);
         }
 
         @NonNull
@@ -105,11 +134,7 @@ public final class TreeLegs {
 
         @Override
         protected Command buildCommand() {
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.followForIntake(robot.follower, () -> toGarden, Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
-                    TreeShooterCommands.shoot(robot, state, Position.GARDEN_SHOOT, TreeState.IntakeArea.GARDEN));
+            return gardenIntake(robot, state, () -> toGarden, () -> back, Position.GARDEN_SHOOT);
         }
 
         @NonNull
@@ -129,18 +154,9 @@ public final class TreeLegs {
 
         @Override
         protected Command buildCommand() {
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.westFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    // Final align turn, mirroring the fixed leg: the return
-                    // leg ends facing the flower, so turn to the shoot
-                    // heading before shooting instead of shooting while
-                    // still rotating.
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.ShootPoses.garden.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    TreeShooterCommands.shoot(robot, state, Position.GARDEN_SHOOT, TreeState.IntakeArea.WEST_FLOWER))
-                    .finallyDo(() -> robot.intake.setDeployed(false));
+            return flowerIntake(robot, state, () -> toFlower, () -> back,
+                    Constants.IntakePoses.westFlower.heading(), Constants.ShootPoses.garden.heading(),
+                    Position.GARDEN_SHOOT, TreeState.IntakeArea.WEST_FLOWER);
         }
 
         @NonNull
@@ -160,18 +176,9 @@ public final class TreeLegs {
 
         @Override
         protected Command buildCommand() {
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.northFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    // Final align turn, mirroring the fixed leg: the return
-                    // leg ends facing north (90 deg), so turn to the loading
-                    // shoot heading (-90 deg) before shooting instead of
-                    // shooting while still rotating.
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.ShootPoses.loading.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    TreeShooterCommands.shoot(robot, state, Position.LOADING_SHOOT, TreeState.IntakeArea.NORTH_FLOWER))
-                    .finallyDo(() -> robot.intake.setDeployed(false));
+            return flowerIntake(robot, state, () -> toFlower, () -> back,
+                    Constants.IntakePoses.northFlower.heading(), Constants.ShootPoses.loading.heading(),
+                    Position.LOADING_SHOOT, TreeState.IntakeArea.NORTH_FLOWER);
         }
 
         @NonNull
@@ -215,18 +222,9 @@ public final class TreeLegs {
 
         @Override
         protected Command buildCommand() {
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.westFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    // Final align turn, mirroring the fixed leg (which turns
-                    // to the garden shoot heading before shooting): the
-                    // return leg ends facing the flower, so turn before
-                    // shooting instead of shooting while still rotating.
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.ShootPoses.garden.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    TreeShooterCommands.shoot(robot, state, Position.GARDEN_SHOOT, TreeState.IntakeArea.WEST_FLOWER))
-                    .finallyDo(() -> robot.intake.setDeployed(false));
+            return flowerIntake(robot, state, () -> toFlower, () -> back,
+                    Constants.IntakePoses.westFlower.heading(), Constants.ShootPoses.garden.heading(),
+                    Position.GARDEN_SHOOT, TreeState.IntakeArea.WEST_FLOWER);
         }
 
         @NonNull

@@ -10,9 +10,10 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The tree auto's state as plain fields, plus the pure logic the tree is
- * built on: the hive tip model and the leg-selection policy. One instance
- * owns the sequence; there is no shared blackboard behind it.
+ * The GardenSolo cycle's state as plain fields, plus the pure logic the
+ * cycle is built on: the hive tip model and the leg-selection policy.
+ * One instance owns the sequence; there is no shared blackboard behind
+ * it.
  *
  * <p>State:
  * <ul>
@@ -179,11 +180,6 @@ public final class TreeState {
         this.position = position;
     }
 
-    /** Compatibility name: these are completed timed attempts, not scored batches. */
-    public int cyclesCompleted() {
-        return attemptedBatches();
-    }
-
     public int attemptedBatches() {
         return cyclesCompleted;
     }
@@ -235,7 +231,7 @@ public final class TreeState {
 
     /** True once a batch was attempted and all four intakes were visited. */
     public boolean sequenceComplete() {
-        return cyclesCompleted() > 0 && intakesDone().size() == IntakeArea.values().length;
+        return attemptedBatches() > 0 && intakesDone().size() == IntakeArea.values().length;
     }
 
     /**
@@ -283,12 +279,6 @@ public final class TreeState {
         } else {
             abortControlPath("Skipped shot without verified arrival at " + shotFrom);
         }
-    }
-
-    /** The leg (or reposition/none) the tree should run next. */
-    public Selection selectLeg() {
-        if (controlPathAborted()) return Selection.NONE;
-        return selectLeg(position(), cyclesCompleted(), intakesDone());
     }
 
     // ---- Pure logic (unit-tested) ----

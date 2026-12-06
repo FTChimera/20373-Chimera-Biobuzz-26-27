@@ -25,11 +25,17 @@ public class TreeStateTest {
 
     private final TreeState state = new TreeState();
 
+    // Selection is pure: read it through the static form from the live
+    // state. An abort is a separate flag (controlPathAborted) the cycle
+    // reads at a leg boundary; it never changes what selection returns.
+    private TreeState.Selection next() {
+        return TreeState.selectLeg(state.position(), state.attemptedBatches(), state.intakesDone());
+    }
+
     @Test
     public void freshStateDefaultsDoNotInventAttemptsOrConfirmation() {
         assertEquals(Position.GARDEN_START, state.position());
         assertEquals(0, state.attemptedBatches());
-        assertEquals(0, state.cyclesCompleted());
         assertEquals(Field.HiveState.UNTIPPED, state.predictedHiveState());
         assertEquals(ShotOutcome.NOT_STARTED, state.lastShotOutcome());
         assertFalse(state.lastShotSettled());
@@ -39,7 +45,7 @@ public class TreeStateTest {
         assertEquals("", state.controlPathFailure());
         assertTrue(state.intakesDone().isEmpty());
         assertFalse(state.sequenceComplete());
-        assertEquals(TreeState.Selection.SHOOT_PRELOADS, state.selectLeg());
+        assertEquals(TreeState.Selection.SHOOT_PRELOADS, next());
     }
 
     @Test
@@ -48,7 +54,6 @@ public class TreeStateTest {
         state.recordAttempt(Position.GARDEN_SHOOT, ShotOutcome.ATTEMPTED, true, true, true);
 
         assertEquals(1, state.attemptedBatches());
-        assertEquals(state.attemptedBatches(), state.cyclesCompleted());
         assertEquals(ShotOutcome.ATTEMPTED, state.lastShotOutcome());
         assertTrue(state.lastShotSettled());
         assertTrue(state.lastShotTagConfirmed());
@@ -59,7 +64,7 @@ public class TreeStateTest {
         assertTrue(state.intakesDone().isEmpty());
         assertFalse(state.sequenceComplete());
         assertFalse(state.controlPathAborted());
-        assertEquals(TreeState.Selection.GARDEN_TO_LOADING, state.selectLeg());
+        assertEquals(TreeState.Selection.GARDEN_TO_LOADING, next());
     }
 
     @Test
@@ -72,7 +77,6 @@ public class TreeStateTest {
                     state.recordAttempt(Position.LOADING_SHOOT, outcome, settled, tagSeen, true);
 
                     assertEquals(1, state.attemptedBatches());
-                    assertEquals(1, state.cyclesCompleted());
                     assertEquals(outcome, state.lastShotOutcome());
                     assertEquals(settled, state.lastShotSettled());
                     assertEquals(tagSeen, state.lastShotTagConfirmed());
@@ -80,7 +84,7 @@ public class TreeStateTest {
                     assertEquals(Field.HiveState.TIPPED, state.predictedHiveState());
                     assertEquals(Position.LOADING_SHOOT, state.position());
                     assertFalse(state.controlPathAborted());
-                    assertEquals(TreeState.Selection.NORTH_FLOWER, state.selectLeg());
+                    assertEquals(TreeState.Selection.NORTH_FLOWER, next());
                 }
             }
         }
@@ -97,7 +101,6 @@ public class TreeStateTest {
             state.recordAttempt(side, outcome, ready, ready, true);
 
             assertEquals(attempt, state.attemptedBatches());
-            assertEquals(attempt, state.cyclesCompleted());
             assertEquals(TreeState.predictHiveState(attempt), state.predictedHiveState());
             assertEquals(outcome, state.lastShotOutcome());
             assertEquals(ready, state.lastShotSettled());
@@ -153,7 +156,10 @@ public class TreeStateTest {
         assertEquals(Position.GARDEN_SHOOT, state.position());
         assertTrue(state.controlPathAborted());
         assertFalse(state.controlPathFailure().isEmpty());
-        assertEquals(TreeState.Selection.NONE, state.selectLeg());
+        // Selection stays pure after an abort: it still names the next
+        // leg. The cycle stops because it reads the abort flag at the
+        // leg boundary, not because selection says NONE.
+        assertEquals(TreeState.Selection.GARDEN_TO_LOADING, next());
         assertFalse(state.sequenceComplete());
     }
 
@@ -170,7 +176,9 @@ public class TreeStateTest {
         assertTrue(state.predictionUncertain());
         assertEquals(Position.GARDEN_START, state.position());
         assertTrue(state.controlPathAborted());
-        assertEquals(TreeState.Selection.NONE, state.selectLeg());
+        // From the start with one batch attempted, the preload leg can
+        // never re-run, so the pure policy also yields NONE here.
+        assertEquals(TreeState.Selection.NONE, next());
     }
 
     @Test
@@ -180,7 +188,6 @@ public class TreeStateTest {
         state.recordSkippedShot(Position.GARDEN_SHOOT, true, true, true);
 
         assertEquals(0, state.attemptedBatches());
-        assertEquals(0, state.cyclesCompleted());
         assertEquals(ShotOutcome.SKIPPED, state.lastShotOutcome());
         assertTrue(state.lastShotSettled());
         assertTrue(state.lastShotTagConfirmed());
@@ -205,7 +212,7 @@ public class TreeStateTest {
 
         assertEquals(0, state.attemptedBatches());
         assertEquals(ShotOutcome.SKIPPED, state.lastShotOutcome());
-        assertEquals(TreeState.Selection.GARDEN, state.selectLeg());
+        assertEquals(TreeState.Selection.GARDEN, next());
     }
 
     @Test
@@ -219,7 +226,10 @@ public class TreeStateTest {
         assertEquals(Position.GARDEN_SHOOT, state.position());
         assertTrue(state.controlPathAborted());
         assertFalse(state.controlPathFailure().isEmpty());
-        assertEquals(TreeState.Selection.NONE, state.selectLeg());
+        // Selection stays pure: from garden with no batch attempted, the
+        // next leg is still WEST_FLOWER. The abort flag, not selection,
+        // is what stops the cycle.
+        assertEquals(TreeState.Selection.WEST_FLOWER, next());
     }
 
     @Test
@@ -234,7 +244,7 @@ public class TreeStateTest {
     }
 
     @Test
-    public void abortPreventsPreloadWithoutPretendingSequenceCompleted() {
+    public void abortFlagIsRecordedWithoutPretendingSequenceCompleted() {
         state.initialize();
         state.abortControlPath("unsafe switch");
 
@@ -242,22 +252,25 @@ public class TreeStateTest {
         assertEquals(ShotOutcome.NOT_STARTED, state.lastShotOutcome());
         assertEquals(Position.GARDEN_START, state.position());
         assertFalse(state.sequenceComplete());
-        assertEquals(TreeState.Selection.NONE, state.selectLeg());
+        assertTrue(state.controlPathAborted());
+        // Selection stays pure: the preload leg is still the policy's
+        // answer. The cycle stops because it reads the abort flag.
+        assertEquals(TreeState.Selection.SHOOT_PRELOADS, next());
     }
 
     @Test
-    public void abortRemainsLatchedAcrossPositionAndIntakeChanges() {
+    public void abortFlagPersistsAcrossPositionAndIntakeChanges() {
         state.initialize();
         state.recordAttempt(Position.GARDEN_SHOOT, ShotOutcome.ATTEMPTED, true, false, true);
-        assertNotEquals(TreeState.Selection.NONE, state.selectLeg());
+        assertNotEquals(TreeState.Selection.NONE, next());
         state.abortControlPath("interrupted side switch");
 
         for (Position position : new Position[]{Position.GARDEN_SHOOT, Position.LOADING_SHOOT}) {
             state.setPosition(position);
             state.markIntakeDone(TreeState.IntakeArea.GARDEN);
             assertNotEquals(TreeState.Selection.NONE,
-                    TreeState.selectLeg(position, state.cyclesCompleted(), state.intakesDone()));
-            assertEquals(TreeState.Selection.NONE, state.selectLeg());
+                    TreeState.selectLeg(position, state.attemptedBatches(), state.intakesDone()));
+            assertTrue(state.controlPathAborted());
             assertEquals("interrupted side switch", state.controlPathFailure());
         }
     }
@@ -284,7 +297,6 @@ public class TreeStateTest {
 
         assertEquals(Position.GARDEN_START, state.position());
         assertEquals(0, state.attemptedBatches());
-        assertEquals(0, state.cyclesCompleted());
         assertEquals(Field.HiveState.UNTIPPED, state.predictedHiveState());
         assertEquals(ShotOutcome.NOT_STARTED, state.lastShotOutcome());
         assertFalse(state.lastShotSettled());
@@ -296,7 +308,7 @@ public class TreeStateTest {
         oldIntakes.add(TreeState.IntakeArea.NORTH_FLOWER);
         assertTrue(state.intakesDone().isEmpty());
         assertFalse(state.sequenceComplete());
-        assertEquals(TreeState.Selection.SHOOT_PRELOADS, state.selectLeg());
+        assertEquals(TreeState.Selection.SHOOT_PRELOADS, next());
     }
 
     @Test
@@ -317,14 +329,14 @@ public class TreeStateTest {
         assertTrue(state.predictionUncertain());
         assertEquals(1, state.attemptedBatches());
         assertFalse(state.lastShotTagConfirmed());
-        assertEquals(TreeState.Selection.NONE, state.selectLeg());
+        assertEquals(TreeState.Selection.NONE, next());
         assertFalse(state.controlPathAborted());
     }
 
     private Map<String, Object> snapshot() {
         Map<String, Object> values = new HashMap<>();
         values.put("position", state.position());
-        values.put("cyclesCompleted", state.cyclesCompleted());
+        values.put("attemptedBatches", state.attemptedBatches());
         values.put("predictedHiveState", state.predictedHiveState());
         values.put("intakesDone", EnumSet.copyOf(state.intakesDone()));
         values.put("lastShotOutcome", state.lastShotOutcome());

@@ -90,10 +90,6 @@ public final class TreeShooterCommands {
                 Math.toRadians(Constants.Tree.Shoot.HEADING_TOLERANCE_DEG), Constants.Tree.Shoot.LINEAR_SPEED_TOLERANCE_IN_PER_SEC, Math.toRadians(Constants.Tree.Shoot.ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC));
     }
 
-    public static ShootCommand shoot(Robot robot, TreeState state, Position intendedSide) {
-        return shoot(robot, state, intendedSide, null);
-    }
-
     public static ShootCommand shoot(Robot robot, TreeState state, Position intendedSide,
                                      TreeState.IntakeArea intakeArea) {
         return new ShootCommand(robot, state, intendedSide, intakeArea, true);
