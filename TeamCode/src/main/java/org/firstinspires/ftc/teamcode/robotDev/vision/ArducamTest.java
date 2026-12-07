@@ -38,7 +38,7 @@ public class ArducamTest extends LinearOpMode {
                 },
                 (c) -> {
                     c.setCamera(hardwareMap.get(WebcamName.class, "Arducam"));
-                    c.setCameraResolution(new Size(2362, 1574));
+                    c.setCameraResolution(new Size(640, 480));
                     return Unit.INSTANCE;
                 }
         );
