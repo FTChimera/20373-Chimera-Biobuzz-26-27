@@ -560,22 +560,16 @@ object Constants {
     }
 
     object Vision {
-        // Vision.java's numeric statics (RED/BLUE_PIPELINE_INDEX,
-        // MIN_TAGS_FOR_LOCALIZATION, MAX_RESULT_STALENESS_MS,
-        // MAX_LOCALIZATION_AMBIGUITY_M, FIELD_X/Y_OFFSET_IN,
-        // FIELD_HEADING_OFFSET_DEG, MIN_HIVE_TAG_AREA,
-        // HIVE_CLUSTER_AREA_MARGIN) are NOT moved here: Vision.java is
-        // @Config, so those are live Dashboard tunables, and freezing them
+        // Vision.java's numeric statics (DETECTOR_PIPELINE_INDEX,
+        // MAX_RESULT_STALENESS_MS, MIN_HIVE_TAG_AREA,
+        // HIVE_CLUSTER_AREA_MARGIN, and the ARDUCAM_* intrinsics /
+        // resolution / detector class names) are NOT moved here: Vision.java
+        // is @Config, so those are live Dashboard tunables, and freezing them
         // as const val would remove that tunability. They stay in Vision.java.
-
-        object Cam {
-            // CamTransform.HypParams values (hivePivotHeightIn 43.95,
-            // hiveCellDownAngleDeg 23.0, hiveCellUpAngleDeg 35.0,
-            // hivePitchCheckTolDeg 10.0) are likewise NOT moved: HypParams is
-            // a @Config holder of mutable tunables. They stay in CamTransform.
-            // From the inline `tagCount >= 2` in CamTransform.isReliable().
-            const val MIN_TAGS_FOR_RELIABLE = 1
-        }
+        //
+        // Localization is deleted (2026-12-06): no CamTransform, no field
+        // pose estimate, no reliability/ambiguity. Vision is ArduCam tags
+        // (hive state, tag-seen, tx) plus the Limelight detector (balls).
     }
 
     object Tree {

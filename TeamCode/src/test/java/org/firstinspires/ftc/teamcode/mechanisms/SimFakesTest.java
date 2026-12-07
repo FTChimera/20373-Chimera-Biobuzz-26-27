@@ -11,9 +11,13 @@ import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.fakeHw.FakeHardwareMap;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
 import org.firstinspires.ftc.teamcode.util.game.BallCol;
+import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.junit.After;
 import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Sim-only fakes: detection, stub Vision (no Limelight), stub Lights (no Prism). */
 public class SimFakesTest {
@@ -57,14 +61,17 @@ public class SimFakesTest {
     @Test
     public void stubVisionConstructsWithNoHardware() {
         // Null map: the stub ignores the map entirely. Fake map: mirrors a
-        // real HardwareMap that has no Limelight entry (get() would throw).
+        // real HardwareMap that has no Limelight entry and no Arducam
+        // webcam (get() would throw).
         Vision red = Vision.stub(null, AllianceColor.RED);
         Vision redFakeMap = Vision.stub(new FakeHardwareMap(null, null), AllianceColor.RED);
         Vision blue = Vision.stub(new FakeHardwareMap(null, null), AllianceColor.BLUE);
         assertNull(red.limelight3A);
-        assertNull(red.camTransform);
+        assertNull(red.arducam);
         assertNull(redFakeMap.limelight3A);
+        assertNull(redFakeMap.arducam);
         assertNull(blue.limelight3A);
+        assertNull(blue.arducam);
     }
 
     @Test
@@ -75,8 +82,8 @@ public class SimFakesTest {
         assertFalse(vision.anyAllianceFiducialAfter(System.nanoTime()));
         assertFalse(vision.anyAllianceFiducialLatest());
         assertEquals("none", vision.visibleTagIds());
-        assertTrue(vision.fiducials().isEmpty());
-        assertFalse(vision.hasReliableLocalization());
+        assertTrue(vision.detections().isEmpty());
+        assertTrue(vision.getBallDetections().isEmpty());
         assertEquals(-1.0, vision.getDistance(), 0.0);
         assertTrue(Double.isNaN(vision.getBestTx(Field.HiveState.UNTIPPED)));
         assertFalse(vision.isLineupWithinTolerance(Field.HiveState.UNTIPPED, 5.0));
@@ -87,16 +94,10 @@ public class SimFakesTest {
     public void stubVisionLifecycleAndDebugAreSafe() {
         Vision vision = Vision.stub(null, AllianceColor.RED);
         vision.start();
-        vision.update(Math.PI / 4);
         vision.update();
-        Pose fieldPose = vision.getFieldPoseEstimate();
-        assertEquals(0.0, fieldPose.x(), 0.0);
-        assertEquals(0.0, fieldPose.y(), 0.0);
-        assertEquals(0.0, fieldPose.heading(), 0.0);
-        assertEquals(Vision.RED_PIPELINE_INDEX, vision.getDesiredPipelineIndex());
+        assertEquals(Vision.DETECTOR_PIPELINE_INDEX, vision.getDesiredPipelineIndex());
         assertEquals(-1, vision.getActivePipelineIndex());
         assertNull(vision.getLatestResult());
-        assertNull(vision.getBotposeRaw());
         assertNull(vision.getInferredHiveState());
         assertTrue(vision.getDebugString().contains("SIM stub vision"));
         assertTrue(vision.getDebugString().contains("Alliance=RED"));
@@ -104,10 +105,24 @@ public class SimFakesTest {
     }
 
     @Test
-    public void stubVisionBlueReportsBluePipeline() {
-        Vision vision = Vision.stub(null, AllianceColor.BLUE);
-        assertEquals(Vision.BLUE_PIPELINE_INDEX, vision.getDesiredPipelineIndex());
-        assertTrue(vision.getDebugString().contains("Alliance=BLUE"));
+    public void stubVisionReportsDetectorPipeline() {
+        Vision red = Vision.stub(null, AllianceColor.RED);
+        Vision blue = Vision.stub(null, AllianceColor.BLUE);
+        assertEquals(Vision.DETECTOR_PIPELINE_INDEX, red.getDesiredPipelineIndex());
+        assertEquals(Vision.DETECTOR_PIPELINE_INDEX, blue.getDesiredPipelineIndex());
+        assertTrue(blue.getDebugString().contains("Alliance=BLUE"));
+    }
+
+    @Test
+    public void stubVisionBallDetectionsInjection() {
+        Vision.StubVision vision = Vision.stub(null, AllianceColor.RED);
+        assertTrue(vision.getBallDetections().isEmpty());
+        List<BallDetection> injected = new ArrayList<>();
+        injected.add(new BallDetection(87.0, 22.5, -4.0, 9.0, Vision.POLLEN_CLASS));
+        vision.setBallDetections(injected);
+        assertEquals(injected, vision.getBallDetections());
+        vision.setBallDetections(null);
+        assertTrue(vision.getBallDetections().isEmpty());
     }
 
     @Test

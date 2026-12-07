@@ -82,7 +82,7 @@ public class RobotUpdateTest {
         void assertOneTick(boolean smartIntake, boolean smartShooter, boolean debug) {
             verify(robot.follower).update(anyDouble());
             verify(robot.follower, never()).update();
-            verify(robot.vision).update(anyDouble());
+            verify(robot.vision).update();
             verify(robot.field).setHiveState(any(Field.HiveState.class));
             verify(robot.autoAimerCalculator).setHiveState(any(Field.HiveState.class));
             verify(robot.autoAimerCalculator).updatePedro(any(), any(), anyDouble(), anyBoolean());
@@ -116,7 +116,7 @@ public class RobotUpdateTest {
             assertSame(caller, Thread.currentThread());
             return call.callRealMethod();
         };
-        doAnswer(synchronous).when(robot.vision).update(anyDouble());
+        doAnswer(synchronous).when(robot.vision).update();
         doAnswer(synchronous).when(robot.field).setHiveState(any());
         doAnswer(synchronous).when(robot.autoAimerCalculator).setHiveState(any());
         doAnswer(synchronous).when(robot.autoAimerCalculator)
@@ -148,7 +148,7 @@ public class RobotUpdateTest {
         InOrder order = inOrder(rig.observed());
         order.verify(robot).getBatteryVoltage();
         order.verify(robot.follower).manual(same(robot.drivePowers));
-        order.verify(robot.vision).update(pose.heading());
+        order.verify(robot.vision).update();
         order.verify(robot.field).setHiveState(Field.HiveState.TIPPED);
         order.verify(robot.autoAimerCalculator).setHiveState(Field.HiveState.TIPPED);
         order.verify(robot.autoAimerCalculator).updatePedro(argThat(actual ->

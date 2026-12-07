@@ -104,8 +104,9 @@ public class Robot {
         // Idempotent (DashboardVars tracks uploaded vars) and the var is
         // static, so repeated Robot constructions re-upload the same entry.
         DashboardVars.upload(Shooter.useSotm);
-        // ftcsim provides no Limelight or Prism device, so in sim both are
-        // replaced with no-hardware stubs; on the robot this is unchanged.
+        // ftcsim provides no Limelight, ArduCam, or Prism device, so in sim
+        // all three are replaced with no-hardware stubs; on the robot this is
+        // unchanged.
         lights = SimEnvironment.isSimulation()
                 ? Lights.stub(hardwareMap, color) : new Lights(hardwareMap, color);
         vision = SimEnvironment.isSimulation()
@@ -169,7 +170,7 @@ public class Robot {
             setTeleOpDrive = false;
         }
 
-        vision.update(getHeading());
+        vision.update();
         updateHiveStateFromClosestHivePose();
 
         autoAimerCalculator.setHiveState(field.getHiveState());
@@ -583,10 +584,14 @@ public class Robot {
     }
 
     /* VISION
-     * Vision runs every loop (Limelight pipeline, tag detection, hive lineup)
-     * but it never moves the robot's pose: there is no vision relocalization,
-     * automatic or manual. The pose comes only from the Pinpoint localizer
-     * (plus the driver's manual corner re-zeros, which set fixed poses, not
-     * vision estimates). The hive state likewise comes from the robot's pose
-     * (updateHiveStateFromClosestHivePose), not from vision. */
+     * Vision runs every loop: the ArduCam reports AprilTags (inferred hive
+     * state, whether an alliance tag is seen, tx lineup estimates) and the
+     * Limelight on detector pipeline 1 reports ball/pollen detections.
+     * Vision never moves the robot's pose: there is no vision
+     * relocalization, automatic or manual. The pose comes only from the
+     * Pinpoint localizer (plus the driver's manual corner re-zeros, which
+     * set fixed poses, not vision estimates). The hive state likewise comes
+     * from the robot's pose (updateHiveStateFromClosestHivePose), not from
+     * vision — applyInferredHiveState is the only vision write to it, in
+     * the hive-lineup command. */
 }

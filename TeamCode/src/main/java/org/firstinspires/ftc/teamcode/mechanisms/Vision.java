@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.mechanisms;
 
+import android.util.Size;
+
 import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
@@ -7,58 +9,90 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import com.rmsftc.utils.Clock;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import com.rmsftc.utils.AllianceColor;
-import org.firstinspires.ftc.teamcode.planners.Constants;
-import org.firstinspires.ftc.teamcode.util.localization.CamTransform;
-import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMath;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraIntrinsics;
+import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTags;
 import org.firstinspires.ftc.teamcode.util.game.Field;
-import com.rmsftc.utils.math.Pose;
+import org.firstinspires.ftc.teamcode.util.hardware.sensors.Arducam;
+import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMath;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
+import org.opencv.core.Point;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
+import kotlin.Unit;
+
+/**
+ * Two-camera vision.
+ *
+ * <p>AprilTags come from the ArduCam (VisionPortal + AprilTagProcessor): the inferred hive
+ * state, whether any alliance tag is seen, and the tx (bearing) lineup estimates. The
+ * Limelight runs the neural-detector pipeline (pipeline 1) and reports ball/pollen
+ * detections only.
+ *
+ * <p>There is deliberately no localization here: no relocalization, no field-pose estimate,
+ * no reliability/ambiguity. The robot's pose comes only from the Pinpoint localizer
+ * (see Robot), and the hive state the shooter aims at comes from the robot's pose
+ * (updateHiveStateFromClosestHivePose) unless applyInferredHiveState() overwrites it
+ * from the ArduCam's tag clusters.
+ */
 @Config
 public class Vision {
     public static String LIMELIGHT_NAME = "limelight";
-    public static int RED_PIPELINE_INDEX = 0;
-    public static int BLUE_PIPELINE_INDEX = 0;
-    public static boolean USE_MEGATAG2_ORIENTATION = false;
+    public static String ARDUCAM_NAME = "Arducam";
 
-    public static int MIN_TAGS_FOR_LOCALIZATION = 1;
+    /** Limelight neural-detector pipeline. The AprilTag pipelines (old 0) are gone. */
+    public static int DETECTOR_PIPELINE_INDEX = 1;
+
     public static double MAX_RESULT_STALENESS_MS = 300;
-    public static double MAX_LOCALIZATION_AMBIGUITY_M = 2.0;
-
-    public static boolean USE_HIVE_CORRECTED_POSE = true;
-    // Limelight field-frame translation into team coordinates: the offset
-    // magnitude is half the field (SIZE_IN / 2 = 70.75 on the 141.5 field).
-    // NOTE: only the magnitude is migrated here -- the sign/frame convention
-    // (no axis inversion, -90 deg heading offset) is pre-existing and
-    // unverified on the real field; see the 141.5 migration notes.
-    public static double FIELD_X_OFFSET_IN = -Constants.Field.SIZE_IN / 2.0;
-    public static double FIELD_Y_OFFSET_IN = -Constants.Field.SIZE_IN / 2.0;
-    public static double FIELD_HEADING_OFFSET_DEG = -90.0;
-    public static boolean INVERT_POSE_X = false;
-    public static boolean INVERT_POSE_Y = false;
-    public static boolean INVERT_POSE_HEADING = false;
 
     public static boolean AUTO_UPDATE_FIELD_HIVE_STATE = true;
     public static double MIN_HIVE_TAG_AREA = 0.0;
     public static double HIVE_CLUSTER_AREA_MARGIN = 0.05;
 
+    // ArduCam lens intrinsics. Calibrated with 3DF Zephyr at 2362x1574
+    // (fx 6483.28, fy 6473.28, cx 723.549, cy 822.405) and scaled linearly
+    // to the running 640x480 mode:
+    //   fx = 6483.28 * 640/2362 = 1756.69, fy = 6473.28 * 480/1574 = 1974.06
+    //   cx = 723.549 * 640/2362 = 196.05,  cy = 822.405 * 480/1574 = 250.80
+    // WARNING: this assumes the 640x480 mode is a full-frame scale of the
+    // calibrated readout. 2362x1574 (aspect 1.50) and 640x480 (aspect 1.33)
+    // differ, so if 640x480 is a CROP rather than a scale, the scaled cx/cy
+    // are wrong and every tx will be biased. Recalibrate at 640x480 to
+    // settle it; these scaled values are the interim. These are read at
+    // construction (ArduCam build) and at every tx call, so a Dashboard
+    // tweak to cx moves the reported bearing live.
+    public static double ARDUCAM_FX = 1756.69;
+    public static double ARDUCAM_FY = 1974.06;
+    public static double ARDUCAM_CX = 196.05;
+    public static double ARDUCAM_CY = 250.80;
+    public static int ARDUCAM_IMAGE_WIDTH = 640;
+    public static int ARDUCAM_IMAGE_HEIGHT = 480;
+
+    /** Limelight neural-detector class names (pipeline 1). */
+    public static String POLLEN_CLASS = "yellow_pollen";
+    public static String RED_NECTAR_CLASS = "red_nectar";
+    public static String BLUE_NECTAR_CLASS = "blue_nectar";
+
     public Limelight3A limelight3A;
-    public final CamTransform camTransform;
+    public Arducam arducam;
     public final BiobuzzAprilTags tags;
     public final AllianceColor allianceColor;
 
     private double lastTxAvgIndicator;
     private LLResult latestResult;
+    private List<AprilTagDetection> latestDetections = Collections.emptyList();
     private final FrameFreshness frameFreshness = new FrameFreshness();
-    private Pose fieldPoseEstimate = Pose.zero();
     private Field.HiveState inferredHiveState;
-    private String localizationReliabilityReason = "Vision update has not run yet.";
 
     public Vision(HardwareMap hardwareMap, AllianceColor allianceColor) {
         this(allianceColor, hardwareMap);
@@ -66,9 +100,9 @@ public class Vision {
 
     /**
      * No-hardware path, for {@link StubVision} in the simulator: ftcsim has no
-     * Limelight3A device, so there is nothing to look up. Leaves
-     * {@code limelight3A} and {@code camTransform} null; StubVision overrides
-     * every method that would touch them.
+     * Limelight3A device and no ArduCam webcam, so there is nothing to look
+     * up. Leaves {@code limelight3A} and {@code arducam} null; StubVision
+     * overrides every method that would touch them.
      */
     protected Vision(AllianceColor allianceColor) {
         this(allianceColor, null);
@@ -82,7 +116,7 @@ public class Vision {
         tags = new BiobuzzAprilTags(allianceColor);
         if (hardwareMap == null) {
             limelight3A = null;
-            camTransform = null;
+            arducam = null;
             return;
         }
         try {
@@ -93,7 +127,32 @@ public class Vision {
                     runtimeException
             );
         }
-        camTransform = new CamTransform(limelight3A, allianceColor);
+        arducam = buildArducam(hardwareMap);
+    }
+
+    /** Builds the ArduCam exactly as ArducamTest does (same intrinsics, tag family, units, camera, resolution). */
+    private static Arducam buildArducam(HardwareMap hardwareMap) {
+        CameraIntrinsics intrinsics = new CameraIntrinsics(
+                (float) ARDUCAM_FX, (float) ARDUCAM_FY,
+                (float) ARDUCAM_CX, (float) ARDUCAM_CY, new float[8]);
+        try {
+            return new Arducam(intrinsics,
+                    c -> {
+                        c.setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS);
+                        c.setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11);
+                        return Unit.INSTANCE;
+                    },
+                    c -> {
+                        c.setCamera(hardwareMap.get(WebcamName.class, ARDUCAM_NAME));
+                        c.setCameraResolution(new Size(ARDUCAM_IMAGE_WIDTH, ARDUCAM_IMAGE_HEIGHT));
+                        return Unit.INSTANCE;
+                    });
+        } catch (RuntimeException runtimeException) {
+            throw new IllegalStateException(
+                    "Vision requires Arducam webcam named '" + ARDUCAM_NAME + "' in Robot Configuration.",
+                    runtimeException
+            );
+        }
     }
 
     // USUAL
@@ -101,99 +160,97 @@ public class Vision {
     public void start() {
         limelight3A.start();
         if (!limelight3A.pipelineSwitch(getDesiredPipelineIndex())) {
-            throw new IllegalStateException("Unable to switch Limelight pipeline to alliance pipeline.");
+            throw new IllegalStateException("Unable to switch Limelight pipeline to the detector pipeline.");
         }
+        arducam.resumeStreaming();
     }
 
     public void stop() {
         limelight3A.stop();
+        arducam.stopStreaming();
     }
 
+    /** Latest Limelight result (detector pipeline). Null until the first poll. */
     public LLResult getLatestResult() {
         return latestResult;
     }
 
     public void update() {
-        update(0.0);
-    }
-    public void update(double robotHeadingRadians) {
-        if (USE_MEGATAG2_ORIENTATION) {
-            limelight3A.updateRobotOrientation(AngleUnit.DEGREES.fromRadians(robotHeadingRadians));
-        }
-        camTransform.update();
         latestResult = limelight3A.getLatestResult();
-        if (latestResult == null) {
+        ArrayList<AprilTagDetection> detections = arducam.getDetections();
+        if (detections == null) {
+            latestDetections = Collections.emptyList();
             frameFreshness.invalidate();
         } else {
-            // Read wall-clock staleness after sampling the monotonic clock, conservatively.
-            long observedNanos = Clock.SYSTEM.nowNanos();
-            frameFreshness.observe(
-                    latestResult.isValid(), latestResult.getPipelineIndex(), latestResult.getTimestamp(),
-                    latestResult.getStaleness(), latestResult.getCaptureLatency(),
-                    latestResult.getTargetingLatency(), latestResult.getParseLatency(), observedNanos
-            );
+            latestDetections = Collections.unmodifiableList(new ArrayList<>(detections));
+            frameFreshness.observe(Clock.SYSTEM.nowNanos());
         }
         inferredHiveState = inferFieldHiveStateFromTags(inferredHiveState);
-        refreshFieldPoseEstimate();
-        localizationReliabilityReason = evaluateLocalizationReliability();
     }
 
-    public Pose getFieldPoseEstimate() {
-        return fieldPoseEstimate;
-    }
-
-    public boolean hasReliableLocalization() {
-        return "OK".equals(localizationReliabilityReason);
-    }
-
-    public String getLocalizationReliabilityReason() {
-        return localizationReliabilityReason;
+    /** Test seam: pretend the ArduCam just observed these detections at {@code observedNanos}. */
+    void injectDetections(List<AprilTagDetection> detections, long observedNanos) {
+        latestDetections = detections == null
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(detections));
+        frameFreshness.observe(observedNanos);
+        inferredHiveState = inferFieldHiveStateFromTags(inferredHiveState);
     }
 
     public Field.HiveState getInferredHiveState() {
         return inferredHiveState;
     }
+
+    /** Single-tag detections from the latest ArduCam poll (cluster detections carry no tag id and are skipped). */
+    public List<AprilTagSingleDetection> detections() {
+        List<AprilTagSingleDetection> singles = new ArrayList<>();
+        for (AprilTagDetection detection : latestDetections) {
+            if (detection instanceof AprilTagSingleDetection) {
+                singles.add((AprilTagSingleDetection) detection);
+            }
+        }
+        return Collections.unmodifiableList(singles);
+    }
+
     public boolean anyFiducial() {
-        return !fiducials().isEmpty();
+        return !detections().isEmpty();
     }
 
     /**
-     * True when a valid, current-pipeline frame within {@link #MAX_RESULT_STALENESS_MS}
-     * of estimated capture contains any AprilTag from OUR alliance's hive. The hive
-     * carries two tag clusters (one per face), and which face the camera
-     * sees depends on whether the hive is tipped, so both clusters count.
-     * Tags from the other alliance's hive do not count: the far hive is
-     * visible from some shoot poses and must not end the lineup wait.
+     * True when a frame observed within {@link #MAX_RESULT_STALENESS_MS}
+     * contains any AprilTag from OUR alliance's hive. The hive carries two
+     * tag clusters (one per face), and which face the camera sees depends on
+     * whether the hive is tipped, so both clusters count. Tags from the
+     * other alliance's hive do not count: the far hive is visible from some
+     * shoot poses and must not end the lineup wait.
      */
     public boolean anyAllianceFiducial() {
-        if (!frameFreshness.isFresh(
-                getDesiredPipelineIndex(), Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS)) {
+        if (!frameFreshness.isFresh(Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS)) {
             return false;
         }
         return containsAllianceFiducial();
     }
 
     /**
-     * As {@link #anyAllianceFiducial()}, additionally requiring estimated capture strictly
-     * after {@code notBeforeNanos}, sampled with {@link System#nanoTime()} at settle end.
-     * Call {@link #update()} as usual before querying; this method does not poll the camera.
+     * As {@link #anyAllianceFiducial()}, additionally requiring the latest
+     * observation strictly after {@code notBeforeNanos}, sampled with
+     * {@link System#nanoTime()} at settle end. Call {@link #update()} as
+     * usual before querying; this method does not poll the camera.
      *
-     * Capture is conservatively estimated at first observation minus SDK staleness,
-     * capture, targeting and parse latencies, plus a 1 ms wall-clock quantization guard.
-     * Repeated camera timestamps never advance that estimate. Unreported network latency
-     * cannot be recovered from the SDK, so this is not a synchronized exposure timestamp.
+     * The ArduCam reports no SDK staleness or capture/targeting/parse
+     * latencies, so the poll time is the capture estimate: an observation
+     * counts when Vision polled the processor after the boundary.
      */
     public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
         if (!frameFreshness.isFreshAfter(
-                getDesiredPipelineIndex(), Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS,
-                notBeforeNanos)) {
+                Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS, notBeforeNanos)) {
             return false;
         }
         return containsAllianceFiducial();
     }
 
     /**
-     * True when the latest Limelight result contains any AprilTag from OUR
+     * True when the latest ArduCam poll contains any AprilTag from OUR
      * alliance's hive, with no freshness or capture-time requirement. Both
      * hive clusters count, as in {@link #anyAllianceFiducial()}; tags from
      * the other alliance's hive do not count.
@@ -209,8 +266,8 @@ public class Vision {
     }
 
     private boolean containsAllianceFiducial() {
-        for (LLResultTypes.FiducialResult fiducialResult : fiducials()) {
-            int id = fiducialResult.getFiducialId();
+        for (AprilTagSingleDetection detection : detections()) {
+            int id = detection.id;
             if (contains(tags.alliance, id) || contains(tags.opposite, id)) {
                 return true;
             }
@@ -218,68 +275,50 @@ public class Vision {
         return false;
     }
 
-    /** Monotonic freshness bookkeeping, kept independent of SDK hardware for unit tests. */
+    /**
+     * Monotonic freshness bookkeeping for the ArduCam tag stream, kept
+     * independent of SDK hardware for unit tests. The ArduCam reports no
+     * SDK staleness or latencies, so the poll time is the capture estimate:
+     * a frame is fresh when it was observed within the staleness window.
+     */
     static final class FrameFreshness {
         private boolean observed;
-        private boolean valid;
-        private int pipeline;
-        private double timestamp;
         private long observedNanos;
-        private double captureAgeMs;
 
         void invalidate() {
-            valid = false;
+            observed = false;
         }
 
-        void observe(boolean frameValid, int framePipeline, double frameTimestamp,
-                     long stalenessMs, double captureMs, double targetingMs, double parseMs,
-                     long nowNanos) {
-            valid = false;
-            if (!frameValid || !Double.isFinite(frameTimestamp) || frameTimestamp <= 0
-                    || stalenessMs < 0 || !nonnegativeFinite(captureMs)
-                    || !nonnegativeFinite(targetingMs) || !nonnegativeFinite(parseMs)) {
-                return;
-            }
-            double ageMs = stalenessMs + captureMs + targetingMs + parseMs + 1.0;
-            if (!Double.isFinite(ageMs)) {
-                return;
-            }
-            if (!observed || frameTimestamp != timestamp) {
-                observed = true;
-                timestamp = frameTimestamp;
-                observedNanos = nowNanos;
-                captureAgeMs = ageMs;
-            } else {
-                // Later receipts may make the estimate older, never newer.
-                captureAgeMs = Math.max(captureAgeMs, ageMs - (nowNanos - observedNanos) / 1e6);
-            }
-            pipeline = framePipeline;
-            valid = true;
+        void observe(long nowNanos) {
+            observed = true;
+            observedNanos = nowNanos;
         }
 
-        boolean isFresh(int desiredPipeline, long nowNanos, double maxAgeMs) {
+        boolean isFresh(long nowNanos, double maxAgeMs) {
             long elapsedNanos = nowNanos - observedNanos;
-            return valid && pipeline == desiredPipeline && nonnegativeFinite(maxAgeMs)
-                    && elapsedNanos >= 0
-                    && captureAgeMs + elapsedNanos / 1e6 <= maxAgeMs;
+            // Elapsed is computed by subtraction, so it stays correct across
+            // the nanoTime wraparound (about 292 years); a negative elapsed
+            // means the clock went backwards, which never counts as fresh.
+            return observed && elapsedNanos >= 0 && nonnegativeFinite(maxAgeMs)
+                    && elapsedNanos / 1e6 <= maxAgeMs;
         }
 
         /** Estimated age (ms) of the newest observed frame, or -1 when none is valid. */
         double estimatedAgeMs(long nowNanos) {
-            if (!valid) return -1;
-            return captureAgeMs + (nowNanos - observedNanos) / 1e6;
+            if (!observed) return -1;
+            return (nowNanos - observedNanos) / 1e6;
         }
 
-        boolean isFreshAfter(int desiredPipeline, long nowNanos, double maxAgeMs,
-                             long notBeforeNanos) {
-            return isFresh(desiredPipeline, nowNanos, maxAgeMs)
-                    && (observedNanos - notBeforeNanos) / 1e6 > captureAgeMs;
+        boolean isFreshAfter(long nowNanos, double maxAgeMs, long notBeforeNanos) {
+            // Strictly after, in nanoTime arithmetic (wraparound-safe).
+            return isFresh(nowNanos, maxAgeMs) && observedNanos - notBeforeNanos > 0;
         }
 
         private static boolean nonnegativeFinite(double value) {
             return Double.isFinite(value) && value >= 0;
         }
     }
+
     public void applyInferredHiveState(Field field) {
         if (field == null) {
             throw new IllegalArgumentException("Field is required to apply inferred hive state.");
@@ -290,11 +329,7 @@ public class Vision {
     }
 
     public int getDesiredPipelineIndex() {
-        int pipeline = allianceColor.isBlue() ? BLUE_PIPELINE_INDEX : RED_PIPELINE_INDEX;
-        if (pipeline < 0) {
-            throw new IllegalStateException("Limelight pipeline index must be nonnegative.");
-        }
-        return pipeline;
+        return DETECTOR_PIPELINE_INDEX;
     }
 
     public int getActivePipelineIndex() {
@@ -305,42 +340,107 @@ public class Vision {
         return "Alliance=" + allianceColor
                 + " Pipeline=" + getActivePipelineIndex()
                 + " DesiredPipeline=" + getDesiredPipelineIndex()
-                + " TagCount=" + camTransform.getTagCount()
+                + " TagCount=" + detections().size()
                 + " VisibleTagIds=" + visibleTagIds()
                 + " AnyAllianceTag=" + anyAllianceFiducial()
-                + " Fresh=" + frameFreshness.isFresh(getDesiredPipelineIndex(), Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS)
+                + " Fresh=" + frameFreshness.isFresh(Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS)
                 + " FrameAge(ms)=" + String.format("%.0f", frameFreshness.estimatedAgeMs(Clock.SYSTEM.nowNanos()))
-                + " Ambiguity(m)=" + camTransform.getAmbiguity()
-                + " Staleness(ms)=" + (latestResult == null ? -1 : latestResult.getStaleness())
                 + " Hive=" + inferredHiveState
-                + " Reliability=" + localizationReliabilityReason
-                + " FieldPose=" + fieldPoseEstimate;
+                + " Balls=" + getBallDetections().size();
     }
 
-    // RELOCALIZATION
+    // BALL DETECTION (Limelight detector pipeline)
 
-    public Pose getBotposeMt1() {
-        return getFieldPoseEstimate();
+    /**
+     * Ball/pollen detections from the Limelight neural detector (pipeline 1),
+     * if it is reporting any. Each detection carries the detector's class name
+     * as its label ({@link #POLLEN_CLASS}, {@link #RED_NECTAR_CLASS},
+     * {@link #BLUE_NECTAR_CLASS}). Callers must treat an empty list as
+     * "no balls seen", never as an error.
+     */
+    public List<BallDetection> getBallDetections() {
+        if (latestResult == null || latestResult.getDetectorResults() == null) {
+            return Collections.emptyList();
+        }
+        List<BallDetection> out = new ArrayList<>();
+        for (LLResultTypes.DetectorResult result : latestResult.getDetectorResults()) {
+            out.add(fromDetectorResult(result));
+        }
+        return out;
     }
-    public Pose3D getBotposeRaw() {
-        return camTransform.getBotpose();
+
+    /**
+     * Maps one Limelight detector result onto a BallDetection. Confidence and
+     * target area are already percentages (0–100) in the Limelight JSON, so
+     * they pass through unchanged — the same mapping the intake planner's
+     * adapter uses. Package-private for tests.
+     */
+    static BallDetection fromDetectorResult(LLResultTypes.DetectorResult result) {
+        Objects.requireNonNull(result, "result");
+        return new BallDetection(
+                result.getConfidence(),
+                result.getTargetArea(),
+                result.getTargetXDegrees(),
+                result.getTargetYDegrees(),
+                result.getClassName()
+        );
     }
 
-    // AUTOMATED INTAKE DETECTION AND FOLLOWING
+    // SHOOTER (ArduCam tags)
 
+    /**
+     * Bearing (degrees, + = to the camera's right) of a tag from its center
+     * pixel and the ArduCam intrinsics. Computed from the pixel alone — never
+     * from ftcPose, which is null when the tag has no library metadata.
+     * Package-private for tests.
+     */
+    static double bearingDegFromCenter(double centerXPixel, double fx, double cx) {
+        return Math.toDegrees(Math.atan2(centerXPixel - cx, fx));
+    }
 
-    // SHOOTER
+    /**
+     * Pixel area of a tag quad via the shoelace formula; corners must be in
+     * boundary order (the AprilTag detector returns them that way). Returns 0
+     * when the corners are unusable. Package-private for tests.
+     */
+    static double quadAreaPixels(Point[] corners) {
+        if (corners == null || corners.length != 4) {
+            return 0.0;
+        }
+        for (Point p : corners) {
+            if (p == null || !Double.isFinite(p.x) || !Double.isFinite(p.y)) {
+                return 0.0;
+            }
+        }
+        double sum = 0.0;
+        for (int i = 0; i < 4; i++) {
+            Point a = corners[i];
+            Point b = corners[(i + 1) % 4];
+            sum += a.x * b.y - b.x * a.y;
+        }
+        return Math.abs(sum) / 2.0;
+    }
+
+    /**
+     * Tag area as percent of the ArduCam frame (0–100), the same units as the
+     * Limelight's ta, so MIN_HIVE_TAG_AREA and HIVE_CLUSTER_AREA_MARGIN keep
+     * their meaning. Package-private for tests.
+     */
+    static double normalizedTagAreaPercent(AprilTagSingleDetection detection) {
+        if (detection == null) {
+            return 0.0;
+        }
+        return quadAreaPixels(detection.corners)
+                / (ARDUCAM_IMAGE_WIDTH * ARDUCAM_IMAGE_HEIGHT) * 100.0;
+    }
 
     public double getDistance() {
         Field.HiveState hiveState = inferredHiveState == null ? Field.HiveState.UNTIPPED : inferredHiveState;
-        LLResultTypes.FiducialResult bestTag = getBestCenterTag(hiveState);
-        if (bestTag == null || bestTag.getTargetPoseRobotSpace() == null) {
+        AprilTagDetection bestTag = getBestCenterTag(hiveState);
+        if (bestTag == null || bestTag.ftcPose == null || !Double.isFinite(bestTag.ftcPose.range)) {
             return -1;
         }
-        Pose3D tagPoseRobotSpace = bestTag.getTargetPoseRobotSpace();
-        double x = tagPoseRobotSpace.getPosition().unit.toInches(tagPoseRobotSpace.getPosition().x);
-        double y = tagPoseRobotSpace.getPosition().unit.toInches(tagPoseRobotSpace.getPosition().y);
-        return Math.hypot(x, y);
+        return bestTag.ftcPose.range;
     }
 
     private int[] getCenterTagIds(Field.HiveState hiveState) {
@@ -353,60 +453,44 @@ public class Vision {
                 : tags.opposite;
     }
 
-    public LLResultTypes.FiducialResult getBestCenterTag(
-            Field.HiveState hiveState
-    ) {
-        LLResult result = latestResult;
-
-        if (result == null || !result.isValid()) {
-            return null;
-        }
-        List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
-        if (fiducials == null || fiducials.isEmpty()) {
-            return null;
-        }
-
+    /**
+     * Nearest of the cluster's mid-two tag ids, or null when neither is
+     * visible. Ranks by ftcPose.range when any candidate has one (nearest
+     * wins); without ftcPose, the biggest tag (largest quad area) is nearest.
+     */
+    public AprilTagDetection getBestCenterTag(Field.HiveState hiveState) {
         int[] centerTagIds = getCenterTagIds(hiveState);
-
-        LLResultTypes.FiducialResult best = null;
-        double bestDistanceSquared = Double.POSITIVE_INFINITY;
-
-        for (LLResultTypes.FiducialResult tag : fiducials) {
-
-            int id = tag.getFiducialId();
-
-            if (id != centerTagIds[0] && id != centerTagIds[1]) {
+        AprilTagSingleDetection bestRanged = null;
+        double bestRange = Double.POSITIVE_INFINITY;
+        AprilTagSingleDetection bestArea = null;
+        double bestAreaValue = -1.0;
+        for (AprilTagSingleDetection detection : detections()) {
+            if (detection.id != centerTagIds[0] && detection.id != centerTagIds[1]) {
                 continue;
             }
-
-            Pose3D pose = tag.getTargetPoseCameraSpace();
-
-            if (pose == null) {
-                continue;
+            if (detection.ftcPose != null && Double.isFinite(detection.ftcPose.range)) {
+                if (detection.ftcPose.range < bestRange) {
+                    bestRange = detection.ftcPose.range;
+                    bestRanged = detection;
+                }
             }
-
-            double x = pose.getPosition().x;
-            double y = pose.getPosition().y;
-            double z = pose.getPosition().z;
-
-            double distanceSquared = x * x + y * y + z * z;
-
-            if (Double.isFinite(distanceSquared)
-                    && distanceSquared < bestDistanceSquared) {
-                bestDistanceSquared = distanceSquared;
-                best = tag;
+            double area = normalizedTagAreaPercent(detection);
+            if (area > bestAreaValue) {
+                bestAreaValue = area;
+                bestArea = detection;
             }
         }
-
-        return best;
+        return bestRanged != null ? bestRanged : bestArea;
     }
 
     public double getBestTx(Field.HiveState hiveState) {
-        LLResultTypes.FiducialResult best = getBestCenterTag(hiveState);
-        if (best == null) {
+        AprilTagDetection best = getBestCenterTag(hiveState);
+        if (!(best instanceof AprilTagSingleDetection)
+                || ((AprilTagSingleDetection) best).center == null) {
             return Double.NaN;
         }
-        return best.getTargetXDegrees();
+        return bearingDegFromCenter(
+                ((AprilTagSingleDetection) best).center.x, ARDUCAM_FX, ARDUCAM_CX);
     }
 
     public boolean isLineupWithinTolerance(Field.HiveState hiveState, double txToleranceDeg) {
@@ -415,52 +499,47 @@ public class Vision {
     }
 
     public double getAveragedTx(Field.HiveState hiveState) {
-        LLResult result = latestResult;
-
-        if (result != null && result.isValid() && result.getFiducialResults() != null) {
-            int[] tids = getCluster(hiveState).getTags();
-            lastTxAvgIndicator =  result.getFiducialResults().stream()
-                    .filter(tag -> tag.getTargetArea()>=0 && (tag.getFiducialId() == tids[0] || tag.getFiducialId() == tids[1] || tag.getFiducialId() == tids[2] || tag.getFiducialId() == tids[3]))
-                    .mapToDouble(LLResultTypes.FiducialResult::getTargetXDegrees)
-                    .average().orElse(lastTxAvgIndicator);
+        int[] tids = getCluster(hiveState).getTags();
+        double sum = 0.0;
+        int count = 0;
+        for (AprilTagSingleDetection detection : detections()) {
+            if (detection.center == null) {
+                continue;
+            }
+            if (detection.id == tids[0] || detection.id == tids[1]
+                    || detection.id == tids[2] || detection.id == tids[3]) {
+                sum += bearingDegFromCenter(detection.center.x, ARDUCAM_FX, ARDUCAM_CX);
+                count++;
+            }
+        }
+        if (count > 0) {
+            lastTxAvgIndicator = sum / count;
         }
         return lastTxAvgIndicator;
     }
 
-
-    /** Comma-separated IDs of every fiducial in the latest frame, for pit debugging. */
+    /** Comma-separated IDs of every tag in the latest ArduCam poll, for pit debugging. */
     public String visibleTagIds() {
         StringBuilder ids = new StringBuilder();
-        for (LLResultTypes.FiducialResult fiducial : fiducials()) {
+        for (AprilTagSingleDetection detection : detections()) {
             if (ids.length() > 0) ids.append(",");
-            ids.append(fiducial.getFiducialId());
+            ids.append(detection.id);
         }
         return ids.length() == 0 ? "none" : ids.toString();
     }
 
-    public List<LLResultTypes.FiducialResult> fiducials() {
-        if (latestResult == null || latestResult.getFiducialResults() == null) {
-            return Collections.emptyList();
-        }
-        return latestResult.getFiducialResults();
-    }
-
     private Field.HiveState inferFieldHiveStateFromTags(Field.HiveState previousState) {
-        if (latestResult == null || !latestResult.isValid() || latestResult.getFiducialResults() == null) {
-            return null;
-        }
         double allianceArea = 0.0;
         double oppositeArea = 0.0;
-        for (LLResultTypes.FiducialResult fiducial : latestResult.getFiducialResults()) {
-            double area = fiducial.getTargetArea();
+        for (AprilTagSingleDetection detection : detections()) {
+            double area = normalizedTagAreaPercent(detection);
             if (!Double.isFinite(area) || area < MIN_HIVE_TAG_AREA) {
                 continue;
             }
-            int id = fiducial.getFiducialId();
-            if (contains(tags.alliance, id)) {
+            if (contains(tags.alliance, detection.id)) {
                 allianceArea += area;
             }
-            if (contains(tags.opposite, id)) {
+            if (contains(tags.opposite, detection.id)) {
                 oppositeArea += area;
             }
         }
@@ -485,57 +564,36 @@ public class Vision {
         return false;
     }
 
-    private void refreshFieldPoseEstimate() {
-        if (!camTransform.isValid()) {
-            return;
-        }
-        Pose limelightPose = USE_HIVE_CORRECTED_POSE ? camTransform.getPose() : camTransform.getRawPose();
-        fieldPoseEstimate = VisionLocalizationMath.toFieldPose(
-                limelightPose,
-                FIELD_X_OFFSET_IN,
-                FIELD_Y_OFFSET_IN,
-                FIELD_HEADING_OFFSET_DEG,
-                INVERT_POSE_X,
-                INVERT_POSE_Y,
-                INVERT_POSE_HEADING
-        );
-    }
-
-    private String evaluateLocalizationReliability() {
-        if (latestResult == null) {
-            return "No Limelight frame available.";
-        }
-        if (!latestResult.isValid() || !camTransform.isValid()) {
-            return "Limelight frame is invalid.";
-        }
-        if (latestResult.getStaleness() > MAX_RESULT_STALENESS_MS) {
-            return "Limelight frame is stale (" + latestResult.getStaleness() + "ms).";
-        }
-        if (camTransform.getTagCount() < MIN_TAGS_FOR_LOCALIZATION) {
-            return "Not enough tags for localization (" + camTransform.getTagCount() + ").";
-        }
-        if (MAX_LOCALIZATION_AMBIGUITY_M > 0
-                && Double.isFinite(MAX_LOCALIZATION_AMBIGUITY_M)
-                && camTransform.getAmbiguity() > MAX_LOCALIZATION_AMBIGUITY_M) {
-            return "Pose ambiguity too high (" + camTransform.getAmbiguity() + ").";
-        }
-        return "OK";
-    }
-
     public static StubVision stub(HardwareMap hardwareMap, AllianceColor allianceColor) {
         return new StubVision(hardwareMap, allianceColor);
     }
 
     /**
-     * Sim-only Vision: no Limelight hardware, so no tags are ever visible.
-     * Hive lineup therefore always runs to its timeout (as on the robot when
-     * the camera sees nothing) and the auto sequence continues; localization
-     * stays on the Pinpoint localizer. The {@code hardwareMap} argument is
-     * accepted for call-site compatibility and ignored.
+     * Sim-only Vision: no ArduCam and no Limelight hardware, so no tags are
+     * ever visible and no balls are ever detected. Hive lineup therefore
+     * always runs to its timeout (as on the robot when the camera sees
+     * nothing) and the auto sequence continues; the pose stays on the
+     * Pinpoint localizer. The {@code hardwareMap} argument is accepted for
+     * call-site compatibility and ignored. Tests can inject ball detections
+     * with {@link StubVision#setBallDetections(List)}.
      */
     public static class StubVision extends Vision {
+        private List<BallDetection> injectedDetections = Collections.emptyList();
+
         public StubVision(HardwareMap hardwareMap, AllianceColor allianceColor) {
             super(allianceColor);
+        }
+
+        /** Test/fake seam: the ball detections {@link #getBallDetections()} returns. */
+        public void setBallDetections(List<BallDetection> detections) {
+            injectedDetections = detections == null
+                    ? Collections.emptyList()
+                    : new ArrayList<>(detections);
+        }
+
+        @Override
+        public List<BallDetection> getBallDetections() {
+            return Collections.unmodifiableList(injectedDetections);
         }
 
         @Override
@@ -548,10 +606,10 @@ public class Vision {
         public LLResult getLatestResult() { return null; }
 
         @Override
-        public void update(double robotHeadingRadians) {}
+        public void update() {}
 
         @Override
-        public boolean hasReliableLocalization() {return false;}
+        public List<AprilTagSingleDetection> detections() { return Collections.emptyList(); }
 
         @Override
         public boolean anyFiducial() { return false; }
@@ -569,13 +627,11 @@ public class Vision {
         public String visibleTagIds() { return "none"; }
 
         @Override
-        public Pose3D getBotposeRaw() { return null; }
-
-        @Override
         public String getDebugString() {
-            return "SIM stub vision: no Limelight, no tags."
+            return "SIM stub vision: no ArduCam, no Limelight, no tags."
                     + " Alliance=" + allianceColor
-                    + " DesiredPipeline=" + getDesiredPipelineIndex();
+                    + " DesiredPipeline=" + getDesiredPipelineIndex()
+                    + " BallDetections=" + injectedDetections.size();
         }
     }
 }

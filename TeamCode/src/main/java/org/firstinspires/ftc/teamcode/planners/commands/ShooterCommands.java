@@ -118,7 +118,7 @@ public class ShooterCommands {
                     return;
                 }
                 robot.vision.applyInferredHiveState(robot.field);
-                if (robot.vision.hasReliableLocalization()
+                if (robot.vision.anyAllianceFiducial()
                         && robot.field.getHiveState() == wantedState) {
                     done = true;
                     return;

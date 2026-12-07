@@ -2,45 +2,14 @@ package org.firstinspires.ftc.teamcode.util.localization;
 
 import com.rmsftc.utils.AllianceColor;
 import org.firstinspires.ftc.teamcode.util.game.Field;
-import com.rmsftc.utils.math.Pose;
-import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 
+// NOTE: this class used to hold the Limelight relocalization math
+// (toFieldPose, normalizeRadians). Localization is deleted (2026-12-06):
+// the pose comes only from the Pinpoint localizer. What remains is the
+// hive-state cluster mapping, which is inference from the ArduCam's tag
+// clusters, not localization.
 public final class VisionLocalizationMath {
     private VisionLocalizationMath() {
-    }
-
-    public static Pose toFieldPose(
-            Pose limelightPoseInches,
-            double xOffsetIn,
-            double yOffsetIn,
-            double headingOffsetDeg,
-            boolean invertX,
-            boolean invertY,
-            boolean invertHeading
-    ) {
-        if (limelightPoseInches == null) {
-            throw new IllegalArgumentException("Limelight pose is required.");
-        }
-        requireFinite(xOffsetIn, "xOffsetIn");
-        requireFinite(yOffsetIn, "yOffsetIn");
-        requireFinite(headingOffsetDeg, "headingOffsetDeg");
-
-        double x = limelightPoseInches.x();
-        double y = limelightPoseInches.y();
-        double heading = limelightPoseInches.heading();
-
-        if (invertX) {
-            x = -x;
-        }
-        if (invertY) {
-            y = -y;
-        }
-        if (invertHeading) {
-            heading = -heading;
-        }
-
-        heading += Math.toRadians(headingOffsetDeg);
-        return PoseFactory.of(x + xOffsetIn, y + yOffsetIn, normalizeRadians(heading));
     }
 
     public static Field.HiveState clusterToFieldHiveState(boolean allianceClusterDetected, AllianceColor allianceColor) {
@@ -51,22 +20,5 @@ public final class VisionLocalizationMath {
             return allianceColor.isRed() ? Field.HiveState.UNTIPPED : Field.HiveState.TIPPED;
         }
         return allianceColor.isRed() ? Field.HiveState.TIPPED : Field.HiveState.UNTIPPED;
-    }
-
-    public static double normalizeRadians(double angle) {
-        if (!Double.isFinite(angle)) {
-            throw new IllegalArgumentException("Heading angle must be finite.");
-        }
-        double wrapped = (angle + Math.PI) % (2.0 * Math.PI);
-        if (wrapped < 0.0) {
-            wrapped += 2.0 * Math.PI;
-        }
-        return wrapped - Math.PI;
-    }
-
-    private static void requireFinite(double value, String name) {
-        if (!Double.isFinite(value)) {
-            throw new IllegalArgumentException(name + " must be finite.");
-        }
     }
 }

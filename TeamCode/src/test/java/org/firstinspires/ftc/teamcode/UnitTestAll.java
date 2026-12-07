@@ -5,6 +5,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.RobotUpdateTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotDashboardSimTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotParkingTest;
 import org.firstinspires.ftc.teamcode.mechanisms.SimFakesTest;
+import org.firstinspires.ftc.teamcode.mechanisms.VisionArducamTest;
 import org.firstinspires.ftc.teamcode.pedro.procedures.EKFPinpointTuningMathTest;
 import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
 import org.firstinspires.ftc.teamcode.planners.modules.NullPlannerTest;
@@ -43,6 +44,7 @@ import org.junit.runners.Suite;
         SimIntakeTransferMetricsTest.class,
         RobotParkingTest.class,
         SimFakesTest.class,
+        VisionArducamTest.class,
         EKFPinpointTuningMathTest.class,
         UtilityPosesTest.class,
         NullPlannerTest.class,

@@ -13,13 +13,14 @@ import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import com.rmsftc.utils.AllianceColor;
 import org.firstinspires.ftc.teamcode.util.Timer;
+import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.Field;
-import com.rmsftc.utils.math.Pose;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @Config
-@Utility(name = "Vision Test", description = "Limelight diagnostics, transform calibration, and relocalization checks")
+@Utility(name = "Vision Test", description = "ArduCam tag + Limelight detector diagnostics")
 public class VisionTest extends LinearOpMode {
     public static boolean RED_ALLIANCE = true;
     public static double DRIVE_SCALE = 0.6;
@@ -38,8 +39,8 @@ public class VisionTest extends LinearOpMode {
 
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
         telemetry.addData("Alliance", allianceColor);
-        telemetry.addLine("A: re-zero localizer from vision (when reliability is OK)");
-        telemetry.addLine("Drive robot while tuning Vision.FIELD_* offsets in FTC Dashboard");
+        telemetry.addLine("Drive robot while watching ArduCam tags and Limelight detector balls");
+        telemetry.addLine("No relocalization: the pose below is Pinpoint only");
         telemetry.update();
 
         waitForStart();
@@ -60,25 +61,26 @@ public class VisionTest extends LinearOpMode {
             }
             follower.update(dt);
 
-            vision.update(follower.localizer.pose().heading());
+            vision.update();
             vision.applyInferredHiveState(field);
 
-            if (gamepad1.a && vision.hasReliableLocalization()) {
-                follower.localizer.setPose(vision.getFieldPoseEstimate());
-            }
-
-            Pose fieldPose = vision.getFieldPoseEstimate();
-            telemetry.addData("Follower pose", follower.localizer.pose());
-            telemetry.addData("Vision field pose", fieldPose);
-            telemetry.addData("Vision raw pose", vision.camTransform.getRawPose());
-            telemetry.addData("Vision reliability", vision.getLocalizationReliabilityReason());
-            telemetry.addData("Tag count", vision.camTransform.getTagCount());
-            telemetry.addData("Pose ambiguity (m)", vision.camTransform.getAmbiguity());
-            telemetry.addData("Pipeline (active/desired)", vision.getActivePipelineIndex() + "/" + vision.getDesiredPipelineIndex());
-            telemetry.addData("Limelight connected", vision.limelight3A.isConnected());
+            telemetry.addData("Follower pose (Pinpoint)", follower.localizer.pose());
+            telemetry.addData("Visible tag IDs (ArduCam)", vision.visibleTagIds());
+            telemetry.addData("Any alliance tag", vision.anyAllianceFiducial());
+            telemetry.addData("Best tx (deg)", vision.getBestTx(field.getHiveState()));
+            telemetry.addData("Averaged tx (deg)", vision.getAveragedTx(field.getHiveState()));
             telemetry.addData("Inferred hive state", vision.getInferredHiveState());
             telemetry.addData("Field hive state", field.getHiveState());
-            telemetry.addData("Hive tip classification", vision.camTransform.getHiveState());
+            List<BallDetection> balls = vision.getBallDetections();
+            telemetry.addData("Balls seen (Limelight pipeline 1)", balls.size());
+            for (BallDetection ball : balls) {
+                telemetry.addData("Ball " + ball.label,
+                        "conf=%.0f%% area=%.1f%% tx=%.1fdeg ty=%.1fdeg",
+                        ball.confidencePercent, ball.targetAreaPercent,
+                        ball.targetXDegrees, ball.targetYDegrees);
+            }
+            telemetry.addData("Pipeline (active/desired)", vision.getActivePipelineIndex() + "/" + vision.getDesiredPipelineIndex());
+            telemetry.addData("Limelight connected", vision.limelight3A.isConnected());
             telemetry.update();
         }
 
