@@ -40,7 +40,7 @@ public class GardenTwoTipAuto extends ArchitecturalOpMode {
         plan = Plan.sequence(Position.GARDEN_START, org.firstinspires.ftc.teamcode.planners.Constants.StartPoses.gardenArea,
                 new FromStartGardenPose.ShootPreloads(robot),
                 new FromShootGardenPose.ToIntakeGarden(robot),
-                new FromShootGardenPose.ToIntakeGardenToLoading(robot),
+                new FromShootGardenPose.ToIntakeFromWestFlower(robot),// to loading
                 new FromShootLoadingPose.ToIntakeFromNorthFlower(robot));
         manager.schedule(plan);
     }
