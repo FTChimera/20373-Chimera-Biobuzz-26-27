@@ -14,7 +14,8 @@ import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.planners.Constants;
-import org.firstinspires.ftc.teamcode.planners.GardenSoloCycleCommand;
+import org.firstinspires.ftc.teamcode.planners.DynamicCycleCommand;
+import org.firstinspires.ftc.teamcode.planners.tree.GardenSoloLegSelector;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.firstinspires.ftc.teamcode.testing.OpModeRunner;
@@ -112,9 +113,11 @@ public class GardenSoloAutoSimulationTest {
             }
             TreeState state = (TreeState) readField(runner.opMode().getClass(), runner.opMode(), "state");
             assertTrue("Cycle must record the preload batch", state.attemptedBatches() >= 1);
-            GardenSoloCycleCommand cycle = (GardenSoloCycleCommand) readField(
+            DynamicCycleCommand cycle = (DynamicCycleCommand) readField(
                     runner.opMode().getClass(), runner.opMode(), "cycle");
-            assertNotNull("Cycle must pick at least the preload leg", cycle.lastSelection());
+            GardenSoloLegSelector selector = (GardenSoloLegSelector) readField(
+                    runner.opMode().getClass(), runner.opMode(), "selector");
+            assertNotNull("Cycle must pick at least the preload leg", selector.lastSelection());
             assertFalse("Cycle must be interrupted by the park, not failed", cycle.failed());
             assertTrue("Measured drive motion must cover the legs", rig.distanceTravelled() > 40);
             // The tree shoot's VISION phase emits its own blind-feed

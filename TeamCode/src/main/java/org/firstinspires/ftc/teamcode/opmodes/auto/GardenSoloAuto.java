@@ -9,14 +9,15 @@ import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
-import org.firstinspires.ftc.teamcode.planners.GardenSoloCycleCommand;
+import org.firstinspires.ftc.teamcode.planners.DynamicCycleCommand;
+import org.firstinspires.ftc.teamcode.planners.tree.GardenSoloLegSelector;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import com.rmsftc.utils.RobotMode;
 
 /**
  * Garden solo auto, Plan version: garden start, then the same
  * shoot/intake cycle the tree auto ran, driven by one
- * {@link GardenSoloCycleCommand} instead of a ReactiveSelector. The
+ * {@link DynamicCycleCommand} instead of a ReactiveSelector. The
  * cycle picks each leg from the tip model (preload shoot, garden
  * intake to loading, north flower, partner-preloads intake to garden,
  * west flower, park) and re-picks after every leg, so a side switch or
@@ -39,7 +40,8 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
     private boolean started;
     private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
     private TreeState state;
-    private GardenSoloCycleCommand cycle;
+    private GardenSoloLegSelector selector;
+    private DynamicCycleCommand cycle;
 
     @Override
     protected void onInit() {
@@ -59,7 +61,9 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
     protected void build(ArchitectureManager manager) {
         state = new TreeState();
         state.initialize();
-        cycle = new GardenSoloCycleCommand(robot, state, robot::shouldPark);
+        selector = new GardenSoloLegSelector(robot, state);
+        cycle = new DynamicCycleCommand(selector, robot::shouldPark,
+                robot.follower, robot.shooter, robot.transfer, robot.intake);
         plan = cycle;
         manager.schedule(plan);
     }
@@ -90,7 +94,7 @@ public class GardenSoloAuto extends ArchitecturalOpMode {
         robot.telemetry.addData("GardenSolo cycle control-path failure", state.controlPathFailure());
         robot.telemetry.addData("GardenSolo cycle failed", cycle.failed());
         robot.telemetry.addData("GardenSolo cycle intakes done", state.intakesDone());
-        robot.telemetry.addData("GardenSolo cycle next", cycle.lastSelection());
+        robot.telemetry.addData("GardenSolo cycle next", selector.lastSelection());
         robot.telemetry.addData("GardenSolo follower mode", robot.follower.mode());
         robot.telemetry.addData("GardenSolo follower path", robot.follower.pathIndex());
 

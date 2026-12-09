@@ -1,0 +1,145 @@
+package org.firstinspires.ftc.teamcode.opmodes.auto;
+
+import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.ftc.ArchitectureManager;
+import com.rmsftc.ftc.ArchitecturalOpMode;
+import com.rmsftc.utils.RobotMode;
+import com.rmsftc.utils.math.Pose;
+
+import org.firstinspires.ftc.teamcode.config.OpModeStorage;
+import org.firstinspires.ftc.teamcode.mechanisms.Robot;
+import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.PathPlanner;
+import org.firstinspires.ftc.teamcode.planners.Plan;
+import org.firstinspires.ftc.teamcode.planners.Position;
+
+/**
+ * Shared shape of the fixed-plan autonomous OpModes: everything except
+ * the leg list is identical across them (robot setup, first-tick start,
+ * stop rule, park/leave end-game, telemetry), so it lives here once.
+ * A subclass is just its {@code @Autonomous} annotation, a constructor
+ * naming its telemetry label and start position, and {@link #build()}
+ * returning its legs in order via {@link #sequence(PathPlanner...)}.
+ *
+ * <p>GardenSoloAuto deliberately does not extend this: its next leg is
+ * picked at runtime by a DynamicCycleCommand and its telemetry is the
+ * cycle state, not the plan/follower lines below. ParkAuto and the
+ * {@code @Disabled} autos keep their own shapes too.
+ */
+public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
+    protected Robot robot;
+    private final String telemetryLabel;
+    private final Position startPosition;
+    private boolean isStopped = false;
+    private Command plan;
+    private boolean startParked;
+    private boolean startLeaved;
+    private boolean started;
+    private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
+
+    protected PathPlannerOpMode(String telemetryLabel, Position startPosition) {
+        this.telemetryLabel = telemetryLabel;
+        this.startPosition = startPosition;
+    }
+
+    /** This auto's legs, in order. Called once from build(manager). */
+    protected abstract Command build();
+
+    /** Plan.sequence from this auto's start position/pose. */
+    protected final Command sequence(PathPlanner... legs) {
+        return Plan.sequence(startPosition, startPose(), legs);
+    }
+
+    private Pose startPose() {
+        switch (startPosition) {
+            case GARDEN_START: return Constants.StartPoses.gardenArea;
+            case LOADING_START: return Constants.StartPoses.loadingArea;
+            default: throw new IllegalStateException("No start pose for " + startPosition);
+        }
+    }
+
+    @Override
+    protected void onInit() {
+        OpModeStorage.beginAuto(startPose());
+        robot = createRobot();
+        robot.matchMode = OpModeStorage.matchMode.get();
+        robot.debug = true;
+        robot.setSmartShooterControl(true);
+    }
+
+    // Seam for the sim tests, which substitute a rig-built Robot; the
+    // autos that used to inline this construction get the same Robot.
+    protected Robot createRobot() {
+        return new Robot(telemetry, hardwareMap, OpModeStorage.allianceColor.get(),
+                RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
+    }
+
+    @Override
+    protected final void build(ArchitectureManager manager) {
+        plan = build();
+        manager.schedule(plan);
+    }
+
+    @Override
+    protected void onLoop() {
+        // ArchitecturalOpMode has no start() hook: robot.start() (match
+        // timer, lights, vision) runs on the first loop tick, before the
+        // first robot.update() that reads the timer.
+        if (!started) {
+            robot.start();
+            started = true;
+        }
+        if (robot.opModeTimeRemaining() <= 0 || (startParked&&robot.inParkZone()&&robot.getVelocity().toVector2D().magnitude()<=2)) {
+            stopAutonomous();
+            return;
+        }
+
+        robot.update();
+        robot.telemetry.addData(telemetryLabel + " plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
+        robot.telemetry.addData(telemetryLabel + " follower mode", robot.follower.mode());
+        robot.telemetry.addData(telemetryLabel + " follower path", robot.follower.pathIndex());
+
+        if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked && !startLeaved) {
+            double now = robot.getOpModeTimeSeconds();
+            if (now - lastParkAttemptTimeSec >= Constants.Robot.Park.RETRY_INTERVAL_SEC) {
+                lastParkAttemptTimeSec = now;
+                cancelPlan();
+                startParked = robot.moveToParkZone();
+                // Leave is the end-of-auto fallback, only in the low-time
+                // window and only when the park path never started: the
+                // park keeps its retry chances until then.
+                if (!startParked && robot.shouldPark()) {
+                    startLeaved = robot.moveToLeaveZone();
+                }
+            }
+        }
+        robot.telemetry.update();
+    }
+
+    @Override
+    public void onStop() {
+        if (!isStopped) {
+            OpModeStorage.setEndVals(robot.getPoseCompensatedForVelocity());
+            robot.stopEverything();
+            isStopped = true;
+        }
+        super.onStop();
+    }
+
+    private void stopAutonomous() {
+        if (isStopped) {
+            return;
+        }
+        OpModeStorage.setEndVals(robot.getPoseCompensatedForVelocity());
+        cancelPlan();
+        robot.stopEverything();
+        isStopped = true;
+        interrupt();
+    }
+
+    private void cancelPlan() {
+        if (plan != null && manager.scheduler().isScheduled(plan)) {
+            manager.cancel(plan);
+        }
+    }
+}

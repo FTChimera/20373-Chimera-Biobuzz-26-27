@@ -53,7 +53,7 @@ import java.util.function.Supplier;
  * {@link TreeState} tracks the side actually shot from (the same
  * caveat the TreeLegs legs had). A caller chaining legs statically
  * must therefore read the current side from the tree state between
- * legs, the way GardenSoloCycleCommand does, not from the plan chain.
+ * legs, the way GardenSoloLegSelector does, not from the plan chain.
  */
 public final class SideSwitchShoot {
 
