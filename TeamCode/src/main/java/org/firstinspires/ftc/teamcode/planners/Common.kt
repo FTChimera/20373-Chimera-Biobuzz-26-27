@@ -128,6 +128,26 @@ object Constants {
         // Flower legs get timeouts so a robot wedged at the flower (deployer
         // disabled) cannot hang the whole auto on one follow/turn.
         const val flowerFollowTimeoutMs = 3500
+        // Crossed west-flower segments (98.6-100.8 in curves: west
+        // return to loading, loading-to-west outbound) need
+        // 28.2-28.8 in/s average under flowerFollowTimeoutMs -- no
+        // margin once accel/decel and the heading swing are counted,
+        // so a timeout shoots from wherever the robot stopped. 5 s
+        // drops that to 19.7-20.2 in/s. Short flower segments
+        // (26.6-41.2 in, 7.6-11.8 in/s) stay at
+        // flowerFollowTimeoutMs so a wedged robot still gives up fast.
+        // Separate leaf from gardenIntakeTimeoutMs (same value,
+        // different meaning).
+        const val crossedFollowTimeoutMs = 5000
+        // The longest crossed segments get 6 s: north-flower crossed
+        // out/back (117.9/118.2 in, 33.7-33.8 in/s at 3.5 s, still
+        // 23.6 in/s at crossedFollowTimeoutMs) and garden crossed
+        // segments (loading-to-garden outbound 138.3 in,
+        // garden-to-loading return 135.3 in, 27.1-27.7 in/s at
+        // gardenIntakeTimeoutMs). 6 s drops those to 19.7 in/s
+        // (north) and 22.6-23.1 in/s (garden). Plain garden segments
+        // (60.1 in, 12.0 in/s) stay at gardenIntakeTimeoutMs.
+        const val longCrossedFollowTimeoutMs = 6000
         const val flowerTurnTimeoutMs = 2500
         const val shootingTimeMs = 900
         const val upToSpeedShooterTimeoutTimeMs = 1500

@@ -72,6 +72,20 @@ public class FromShootLoadingPose {
             return Field.HiveState.TIPPED;
         }
 
+        /** Follow timeout for the outbound leg; a subclass whose
+         * outbound curve is a long crossed segment overrides this to
+         * crossedFollowTimeoutMs / longCrossedFollowTimeoutMs. */
+        protected double outboundFollowTimeoutMs() {
+            return Constants.Timings.flowerFollowTimeoutMs;
+        }
+
+        /** Follow timeout for the return leg; a subclass whose return
+         * curve is a long crossed segment overrides this to
+         * crossedFollowTimeoutMs / longCrossedFollowTimeoutMs. */
+        protected double returnFollowTimeoutMs() {
+            return Constants.Timings.flowerFollowTimeoutMs;
+        }
+
         @Override
         protected Command buildCommand() {
             return Commands.sequence(
@@ -80,10 +94,10 @@ public class FromShootLoadingPose {
                     // then drive with a constant north heading -- no
                     // tangent sweep, no heading snap.
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.northFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing north, then turn in place
                     // to the shoot heading.
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
@@ -143,6 +157,13 @@ public class FromShootLoadingPose {
         @Override
         protected Field.HiveState lineupState() {
             return Field.HiveState.UNTIPPED;
+        }
+
+        @Override
+        protected double returnFollowTimeoutMs() {
+            // 118.2 in return curve: 33.8 in/s average at 3.5 s,
+            // 23.6 in/s at 5 s.
+            return Constants.Timings.longCrossedFollowTimeoutMs;
         }
 
         @Override
@@ -459,6 +480,12 @@ public class FromShootLoadingPose {
         }
 
         @Override
+        protected double outboundFollowTimeoutMs() {
+            // 138.3 in outbound curve: 27.7 in/s average at 5 s.
+            return Constants.Timings.longCrossedFollowTimeoutMs;
+        }
+
+        @Override
         protected void buildPaths() {
             super.buildPaths();
             // Oriented-body clearance to the west hive base: 5.4 in
@@ -466,13 +493,12 @@ public class FromShootLoadingPose {
             // north-west corner; blue mirrors to 6.8 in). Clearance is
             // the oriented 17.008 in square body sampled along the
             // Bezier, heading following fastInterpolationDegraded.
-            // Timeout flag: the curve is ~138 in under the 5 s
-            // gardenIntakeTimeoutMs approach bound (followForIntake),
-            // so on timeout the intake dwell starts wherever the robot
-            // has reached, short of the garden intake end, and the
-            // return leg then drives from there. Same heading pattern
-            // as the garden-start outbound: tangent until t=0.8, then
-            // the garden-end heading.
+            // The ~138 in curve runs under longCrossedFollowTimeoutMs
+            // (6 s); on timeout the intake dwell starts wherever the
+            // robot has reached, short of the garden intake end, and
+            // the return leg then drives from there. Same heading
+            // pattern as the garden-start outbound: tangent until
+            // t=0.8, then the garden-end heading.
             toGarden = Paths
                     .curve(startPose, Constants.PathPoses.gardenFromLoading, Constants.IntakePoses.gardenEnd)
                     .heading(CommonKt.fastInterpolationDegraded(Constants.IntakePoses.gardenEnd.heading(), Constants.Values.gardenIntakeConstantTValue, false));
@@ -513,6 +539,14 @@ public class FromShootLoadingPose {
         }
 
         @Override
+        protected double returnFollowTimeoutMs() {
+            // 135.3 in return curve: 27.1 in/s average at 5 s. The
+            // 138.3 in outbound's long-crossed timeout is inherited
+            // from ToIntakeGarden.
+            return Constants.Timings.longCrossedFollowTimeoutMs;
+        }
+
+        @Override
         protected void buildPaths() {
             super.buildPaths();
             back = FromShootGardenPose.gardenToLoadingReturn();
@@ -541,6 +575,12 @@ public class FromShootLoadingPose {
         @Override
         public Position from() {
             return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected double outboundFollowTimeoutMs() {
+            // 98.6 in diagonal outbound: 28.2 in/s average at 3.5 s.
+            return Constants.Timings.crossedFollowTimeoutMs;
         }
 
         @Override
@@ -577,6 +617,14 @@ public class FromShootLoadingPose {
         @Override
         public Position from() {
             return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected double outboundFollowTimeoutMs() {
+            // 98.6 in diagonal outbound: 28.2 in/s average at 3.5 s.
+            // The 100.8 in return's crossed timeout is inherited from
+            // ToIntakeWestFlowerToLoading.
+            return Constants.Timings.crossedFollowTimeoutMs;
         }
 
         @Override

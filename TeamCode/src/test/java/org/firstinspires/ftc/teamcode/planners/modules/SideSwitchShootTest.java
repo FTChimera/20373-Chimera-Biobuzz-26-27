@@ -108,6 +108,72 @@ public class SideSwitchShootTest {
                 Position.LOADING_SHOOT, Position.LOADING_SHOOT);
     }
 
+    /**
+     * Crossed west-flower segments (98.6-100.8 in curves, 28.2-28.8
+     * in/s average at 3.5 s) get crossedFollowTimeoutMs; crossed
+     * north-flower segments (117.9-118.2 in, 33.7-33.8 in/s at 3.5 s)
+     * get longCrossedFollowTimeoutMs; short segments stay at
+     * flowerFollowTimeoutMs so a wedged robot gives up fast. Partner
+     * and loading-preload legs stay at gardenIntakeTimeoutMs (5 s)
+     * and are not covered here.
+     */
+    @Test
+    public void crossedFlowerSegmentsGetLongerFollowTimeout() {
+        double plain = Constants.Timings.flowerFollowTimeoutMs;
+        double crossed = Constants.Timings.crossedFollowTimeoutMs;
+        double longCrossed = Constants.Timings.longCrossedFollowTimeoutMs;
+        assertEquals(5000, crossed, 0);
+        assertEquals(6000, longCrossed, 0);
+        // West flower: garden outbound/return short, loading
+        // outbound and loading return long.
+        assertFlowerTimeouts(new FromShootGardenPose.ToIntakeFromWestFlower(robot), plain, plain);
+        assertFlowerTimeouts(new FromShootGardenPose.ToIntakeWestFlowerToLoading(robot), plain, crossed);
+        assertFlowerTimeouts(new FromShootLoadingPose.ToIntakeWestFlowerToGarden(robot), crossed, plain);
+        assertFlowerTimeouts(new FromShootLoadingPose.ToIntakeWestFlowerToLoading(robot), crossed, crossed);
+        // North flower: loading outbound/return short, garden
+        // corridor outbound and garden return longest.
+        assertFlowerTimeouts(new FromShootLoadingPose.ToIntakeFromNorthFlower(robot), plain, plain);
+        assertFlowerTimeouts(new FromShootLoadingPose.ToIntakeFromNorthFlowerToGarden(robot), plain, longCrossed);
+        assertFlowerTimeouts(new FromShootGardenPose.ToIntakeNorthFlowerToLoading(robot), longCrossed, plain);
+        assertFlowerTimeouts(new FromShootGardenPose.ToIntakeNorthFlowerToGarden(robot), longCrossed, longCrossed);
+    }
+
+    /**
+     * Crossed garden segments (loading-to-garden outbound 138.3 in,
+     * garden-to-loading return 135.3 in, 27.1-27.7 in/s average at
+     * 5 s) get longCrossedFollowTimeoutMs; plain garden segments
+     * (60.1 in) stay at gardenIntakeTimeoutMs.
+     */
+    @Test
+    public void crossedGardenSegmentsGetLongerFollowTimeout() {
+        double plain = Constants.Timings.gardenIntakeTimeoutMs;
+        double longCrossed = Constants.Timings.longCrossedFollowTimeoutMs;
+        assertEquals(5000, plain, 0);
+        assertEquals(6000, longCrossed, 0);
+        assertGardenTimeouts(new FromShootGardenPose.ToIntakeGarden(robot), plain, plain);
+        assertGardenTimeouts(new FromShootGardenPose.ToIntakeGardenToLoading(robot), plain, longCrossed);
+        assertGardenTimeouts(new FromShootLoadingPose.ToIntakeGarden(robot), longCrossed, plain);
+        assertGardenTimeouts(new FromShootLoadingPose.ToIntakeGardenToLoading(robot), longCrossed, longCrossed);
+    }
+
+    private void assertGardenTimeouts(FromShootGardenPose.ToIntakeGarden leg,
+                                      double outboundMs, double returnMs) {
+        assertEquals(outboundMs, leg.outboundFollowTimeoutMs(), 0);
+        assertEquals(returnMs, leg.returnFollowTimeoutMs(), 0);
+    }
+
+    private void assertFlowerTimeouts(FromShootGardenPose.ToIntakeFromWestFlower leg,
+                                      double outboundMs, double returnMs) {
+        assertEquals(outboundMs, leg.outboundFollowTimeoutMs(), 0);
+        assertEquals(returnMs, leg.returnFollowTimeoutMs(), 0);
+    }
+
+    private void assertFlowerTimeouts(FromShootLoadingPose.ToIntakeFromNorthFlower leg,
+                                      double outboundMs, double returnMs) {
+        assertEquals(outboundMs, leg.outboundFollowTimeoutMs(), 0);
+        assertEquals(returnMs, leg.returnFollowTimeoutMs(), 0);
+    }
+
     private void assertUnsupported(Runnable construction) {
         try {
             construction.run();

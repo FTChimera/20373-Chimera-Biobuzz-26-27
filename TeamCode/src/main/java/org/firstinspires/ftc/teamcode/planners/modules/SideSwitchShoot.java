@@ -151,12 +151,16 @@ public final class SideSwitchShoot {
         return intendedSide;
     }
 
-    /** Shared garden-intake leg: intake on the way out, return, then the tree shoot. */
+    /** Shared garden-intake leg: intake on the way out, return, then the tree shoot.
+     * Outbound follow timeout comes from the delegate plain leg, so the
+     * crossed loading-to-garden outbound keeps its longer bound here
+     * too; the return stays at SHOOT_APPROACH_TIMEOUT_MS (10 s). */
     private static Command gardenIntake(Robot robot, TreeState state, Supplier<Path> toGarden,
-                                        Supplier<Path> back, Position intendedSide) {
+                                        Supplier<Path> back, double outboundFollowTimeoutMs,
+                                        Position intendedSide) {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
-                DrivetrainCommands.followForIntake(robot.follower, toGarden, Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
+                DrivetrainCommands.followForIntake(robot.follower, toGarden, outboundFollowTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
                 DrivetrainCommands.followWithTimeout(robot.follower, back, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
                 TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.GARDEN));
     }
@@ -168,15 +172,18 @@ public final class SideSwitchShoot {
      * so turn to the shoot heading before shooting instead of shooting
      * while still rotating; on the long crossed returns the path
      * already arrives at the shoot heading and the turn only settles.
+     * Follow timeouts come from the delegate plain leg, so crossed
+     * segments keep their longer bound here too.
      */
     private static Command flowerIntake(Robot robot, TreeState state, Supplier<Path> toFlower,
                                         Supplier<Path> back, double flowerHeading, double shootHeading,
+                                        double outboundFollowTimeoutMs, double returnFollowTimeoutMs,
                                         Position intendedSide, TreeState.IntakeArea intakeArea) {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
                 DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, flowerHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, back, returnFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                 DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
                 .finallyDo(() -> robot.intake.setDeployed(false));
@@ -343,7 +350,7 @@ public final class SideSwitchShoot {
         protected Command buildCommand() {
             requireSelectedDelegate();
             return gardenIntake(robot, state, () -> delegate.toGarden, () -> delegate.back,
-                    intendedSide);
+                    delegate.outboundFollowTimeoutMs(), intendedSide);
         }
     }
 
@@ -388,6 +395,7 @@ public final class SideSwitchShoot {
             requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
                     Constants.IntakePoses.westFlower.heading(), shootPose(intendedSide).heading(),
+                    delegate.outboundFollowTimeoutMs(), delegate.returnFollowTimeoutMs(),
                     intendedSide, TreeState.IntakeArea.WEST_FLOWER);
         }
     }
@@ -433,6 +441,7 @@ public final class SideSwitchShoot {
             requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
                     Constants.IntakePoses.northFlower.heading(), shootPose(intendedSide).heading(),
+                    delegate.outboundFollowTimeoutMs(), delegate.returnFollowTimeoutMs(),
                     intendedSide, TreeState.IntakeArea.NORTH_FLOWER);
         }
     }

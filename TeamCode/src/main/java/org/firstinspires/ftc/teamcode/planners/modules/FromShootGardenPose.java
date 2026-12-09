@@ -103,6 +103,20 @@ public class FromShootGardenPose {
             return Field.HiveState.UNTIPPED;
         }
 
+        /** Follow timeout for the outbound leg; a subclass whose
+         * outbound curve is a long crossed segment overrides this to
+         * crossedFollowTimeoutMs / longCrossedFollowTimeoutMs. */
+        protected double outboundFollowTimeoutMs() {
+            return Constants.Timings.flowerFollowTimeoutMs;
+        }
+
+        /** Follow timeout for the return leg; a subclass whose return
+         * curve is a long crossed segment overrides this to
+         * crossedFollowTimeoutMs / longCrossedFollowTimeoutMs. */
+        protected double returnFollowTimeoutMs() {
+            return Constants.Timings.flowerFollowTimeoutMs;
+        }
+
         @Override
         protected Command buildCommand() {
             return Commands.sequence(
@@ -110,10 +124,10 @@ public class FromShootGardenPose {
                     // Turn in place to 180 (west) first, then drive with a
                     // constant west heading -- no tangent sweep, no snap.
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.westFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing west, then turn in place
                     // to the shoot heading.
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
@@ -172,6 +186,12 @@ public class FromShootGardenPose {
         }
 
         @Override
+        protected double returnFollowTimeoutMs() {
+            // 100.8 in return curve: 28.8 in/s average at 3.5 s.
+            return Constants.Timings.crossedFollowTimeoutMs;
+        }
+
+        @Override
         protected void buildPaths() {
             super.buildPaths();
             // Up the west side, then across the top to the loading shoot
@@ -217,6 +237,13 @@ public class FromShootGardenPose {
         }
 
         @Override
+        protected double outboundFollowTimeoutMs() {
+            // 117.9 in corridor outbound: 33.7 in/s average at 3.5 s,
+            // 23.6 in/s at 5 s.
+            return Constants.Timings.longCrossedFollowTimeoutMs;
+        }
+
+        @Override
         protected void buildPaths() {
             super.buildPaths();
             // Through the corridor between the hive bases; rect clearance to
@@ -247,6 +274,15 @@ public class FromShootGardenPose {
         @Override
         public Position from() {
             return Position.GARDEN_SHOOT;
+        }
+
+        @Override
+        protected double outboundFollowTimeoutMs() {
+            // 117.9 in corridor outbound: 33.7 in/s average at 3.5 s,
+            // 23.6 in/s at 5 s. The 118.2 in return's long-crossed
+            // timeout is inherited from
+            // ToIntakeFromNorthFlowerToGarden.
+            return Constants.Timings.longCrossedFollowTimeoutMs;
         }
 
         @Override
@@ -287,6 +323,12 @@ public class FromShootGardenPose {
         @Override
         protected Field.HiveState lineupState() {
             return Field.HiveState.TIPPED;
+        }
+
+        @Override
+        protected double returnFollowTimeoutMs() {
+            // 135.3 in return curve: 27.1 in/s average at 5 s.
+            return Constants.Timings.longCrossedFollowTimeoutMs;
         }
 
         @Override
@@ -341,16 +383,30 @@ public class FromShootGardenPose {
             return Field.HiveState.UNTIPPED;
         }
 
+        /** Follow timeout for the outbound leg; a subclass whose
+         * outbound curve is a long crossed segment overrides this to
+         * longCrossedFollowTimeoutMs. */
+        protected double outboundFollowTimeoutMs() {
+            return Constants.Timings.gardenIntakeTimeoutMs;
+        }
+
+        /** Follow timeout for the return leg; a subclass whose return
+         * curve is a long crossed segment overrides this to
+         * longCrossedFollowTimeoutMs. */
+        protected double returnFollowTimeoutMs() {
+            return Constants.Timings.gardenIntakeTimeoutMs;
+        }
+
         @Override
         protected Command buildCommand() {
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
                     DrivetrainCommands.followForIntake(robot.follower, () -> toGarden,
-                            Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    // Bounded at 5 s like the tree version: an unbounded
+                            outboundFollowTimeoutMs(), Constants.Timings.gardenIntakeTimeMs, robot.clock),
+                    // Bounded like the tree version: an unbounded
                     // follow() would hang the whole auto on a wedged robot
                     // until the 5 s park window.
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
+                    DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             );
