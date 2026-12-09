@@ -6,9 +6,12 @@ import com.rmsftc.cmdlib.cmd.Command;
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
+import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPosition;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootGardenPose;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootLoadingPose;
 import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPose;
+import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
+import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 
 @Autonomous(name = "Garden Two Tip Autonomous", group = Constants.COMPETITION_GROUP, preselectTeleOp = MainTeleOp.NAME)
 public class GardenTwoTipAuto extends PathPlannerOpMode {
@@ -20,8 +23,8 @@ public class GardenTwoTipAuto extends PathPlannerOpMode {
     protected Command build() {
         return sequence(
                 new FromStartGardenPose.ShootPreloads(robot),
-                new FromShootGardenPose.ToIntakeGarden(robot),
-                new FromShootGardenPose.ToIntakeWestFlowerToLoading(robot),
+                new SideSwitchShoot.Garden(robot, state, Position.GARDEN_SHOOT),
+                new FromShootAnyPosition.WestFlower(robot, state, Position.LOADING_SHOOT),
                 new FromShootLoadingPose.ToIntakeFromNorthFlower(robot));
     }
 }
