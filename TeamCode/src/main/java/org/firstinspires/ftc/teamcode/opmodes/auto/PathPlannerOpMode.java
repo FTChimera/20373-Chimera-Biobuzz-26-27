@@ -27,16 +27,21 @@ import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
  * ParkAuto and the {@code @Disabled} autos keep their own shapes.
  *
  * <p>{@link #state} is the one shared {@link TreeState} for the auto.
- * Pass the same instance to every SideSwitchShoot leg in
- * {@link #build()} so each shoot reads and updates the position,
- * predicted hive state and intakes done left by the previous one.
- * It is also the runtime position source for FromShootAnyPosition
- * supplier legs: pass {@code state::position} and the leg decides
- * its current side at leg start (those legs only read the state;
- * they do not write the position back). It is initialized in
- * {@link #onInit()} for this auto's start position, so it is ready
- * before {@code build()} runs. Autos whose legs are all plain
- * planners can ignore it.
+ * Pass the same instance to every SideSwitchShoot and
+ * FromShootAnyPosition TreeState-form leg in {@link #build()}: their
+ * runtime forms read the current side from it at leg start, so a leg
+ * already placed in a fixed sequence adapts after a preceding side
+ * switch, and they write the end side back -- SideSwitchShoot's
+ * shoot records the side actually shot from (with outcome and
+ * intake area), and a FromShootAnyPosition TreeState leg records
+ * its intended side and intake area when it finishes naturally.
+ * That read/write cycle is what keeps the shared state truthful for
+ * chaining runtime legs. (FromShootAnyPosition's generic supplier
+ * form can also take {@code state::position}, but it only reads;
+ * prefer the TreeState form when the source is this state.) It is
+ * initialized in {@link #onInit()} for this auto's start position,
+ * so it is ready before {@code build()} runs. Autos whose legs are
+ * all plain planners can ignore it.
  */
 public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     protected Robot robot;

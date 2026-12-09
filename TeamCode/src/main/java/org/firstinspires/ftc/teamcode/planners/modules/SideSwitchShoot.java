@@ -16,44 +16,81 @@ import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import com.rmsftc.utils.math.Pose;
 
+import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 /**
  * Side-switch versions of the shared planner legs, parameterized by the
- * robot's current shoot side and the intended shoot side. Each leg
- * takes {@code (robot, state, currentSide, intendedSide)}; the
- * two-argument-side form {@code (robot, state, currentSide)} infers the
- * intended side as the current side. This replaces the old TreeLegs,
- * whose legs each hardcoded one start side: one class per intake now
- * covers every supported (current, intended) pair.
+ * robot's current shoot side and the intended shoot side. This replaces
+ * the old TreeLegs, whose legs each hardcoded one start side: one class
+ * per intake now covers every supported (current, intended) pair.
+ *
+ * <p>Every intake leg has construction-time and TreeState runtime
+ * forms. The construction-time forms are
+ * {@code (robot, state, currentSide, intendedSide)} and
+ * {@code (robot, state, currentSide)} (intended inferred as current);
+ * they select the delegate in the constructor. The runtime forms read
+ * the current side from {@link TreeState#position()} in
+ * {@code buildPaths()} at leg start, so a leg already placed in a fixed
+ * sequence adapts if a preceding side-switch leg ended on the other
+ * side. The inferred runtime form is {@code (robot, state)} (intended
+ * inferred as the current side at runtime). The fixed-intended runtime
+ * form is the static factory {@code LegClass.runtime(robot, state,
+ * intendedSide)} rather than another constructor: the existing
+ * {@code (robot, state, Position)} constructor already means the
+ * current side, and Java cannot overload it by parameter name alone.
+ * ShootPreloads has no runtime form; it always starts at garden.
  *
  * <p>Geometry comes from a delegate plain-module leg chosen by the
  * (current, intended) pair, held by composition and never scheduled:
- * {@link PathPlanner#preparePaths(Pose)} builds its paths from this
- * leg's start pose, and {@code buildCommand()} drives the delegate's
- * package-private path fields (this class lives in
- * {@code planners.modules} for that access, the same reason TreeLegs
- * did). The ending {@code waitForHiveLineup + shootAllPollen} of the
- * plain legs is replaced by the tree shoot step
+ * {@link PathPlanner#preparePaths(Pose)} builds its paths, and
+ * {@code buildCommand()} drives the delegate's package-private path
+ * fields (this class lives in {@code planners.modules} for that
+ * access, the same reason TreeLegs did). Construction-time legs build
+ * delegate paths from this leg's {@code startPose}; runtime legs derive
+ * both delegate and start pose from the runtime current side
+ * ({@link TreeState#poseFor(Position)}), deliberately ignoring the
+ * {@code startPose} field a fixed plan set from the declared chain.
+ * The ending {@code waitForHiveLineup + shootAllPollen} of the plain
+ * legs is replaced by the tree shoot step
  * ({@link TreeShooterCommands#shoot}), which checks the latest camera
  * result after bounded physical settling (plain tag rule: any alliance
- * tag shoots from the intended side, else one measured side switch).
+ * tag shoots from the intended side, else one measured side switch)
+ * and records the side actually shot from, outcome and intake area
+ * back into the tree state. Runtime legs therefore need no extra
+ * write-back of their own.
+ *
+ * <p>Because a runtime leg's current side is unknown at
+ * plan-validation time, its {@code from()} is {@link Position#ANY},
+ * which {@code Plan} skips while validating the chain. The
+ * fixed-intended runtime form still reports its intended side from
+ * {@code to()} and {@code getEndPose()}, so it chains on the end side
+ * in a fixed plan. The inferred runtime form reports {@code to()} as
+ * {@link Position#ANY} and evaluates {@code getEndPose()} from the
+ * tree state at call time; fixed-plan chaining cannot rely on that
+ * end pose, so its intended home is a dynamic selector.
  *
  * <p>Supported pairs are the full matrix for the west flower, north
  * flower, garden and partner-preload intakes: every (current,
  * intended) shoot-side pair has a plain leg behind it. The
  * loading-zone preload intake (no-show partner) is the exception --
- * it only starts from the loading side and ends at garden. Any other
- * pair (including a non-shoot current or intended side) throws
- * {@link IllegalArgumentException} in the constructor, at plan-build
- * time, rather than silently building a wrong path.
+ * it only starts from the loading side and ends at garden, so its
+ * inferred forms have no supported pair. Construction-time forms
+ * validate the whole pair in the constructor. Runtime forms validate
+ * the explicit intended side at construction (for loading preloads it
+ * must be garden) and the runtime current side and pair at leg start;
+ * an unsupported runtime pair throws {@link IllegalArgumentException}
+ * from {@code buildPaths()}, which {@link PathPlanner#start()}
+ * degrades to a no-op leg with telemetry, rather than silently
+ * building a wrong path.
  *
  * <p>{@link PathPlanner#to()} declares the <em>intended</em> side: a
  * side switch can end the leg at the other shoot pose, and
  * {@link TreeState} tracks the side actually shot from (the same
- * caveat the TreeLegs legs had). A caller chaining legs statically
- * must therefore read the current side from the tree state between
- * legs, the way GardenSoloLegSelector does, not from the plan chain.
+ * caveat the TreeLegs legs had). Runtime legs read that tracked side
+ * at leg start, which is what lets fixed sequences of side-switch
+ * legs adapt after a switch.
  */
 public final class SideSwitchShoot {
 
@@ -100,6 +137,25 @@ public final class SideSwitchShoot {
                         + " to " + intendedSide);
     }
 
+    private static Position requireShootSide(String leg, Position intendedSide) {
+        if (intendedSide != Position.GARDEN_SHOOT
+                && intendedSide != Position.LOADING_SHOOT) {
+            throw new IllegalArgumentException(
+                    "SideSwitchShoot." + leg
+                            + " intended side must be a shoot side: " + intendedSide);
+        }
+        return intendedSide;
+    }
+
+    private static Position requireGardenIntended(Position intendedSide) {
+        if (intendedSide != Position.GARDEN_SHOOT) {
+            throw new IllegalArgumentException(
+                    "SideSwitchShoot.LoadingPreloads intended side"
+                            + " must be GARDEN_SHOOT: " + intendedSide);
+        }
+        return intendedSide;
+    }
+
     /** Shared garden-intake leg: intake on the way out, return, then the tree shoot. */
     private static Command gardenIntake(Robot robot, TreeState state, Supplier<Path> toGarden,
                                         Supplier<Path> back, Position intendedSide) {
@@ -132,51 +188,142 @@ public final class SideSwitchShoot {
     }
 
     /**
-     * Base for the intake legs: holds the tree state, the current and
-     * intended shoot sides, and the delegate plain leg supplying the
-     * geometry. {@code from()} is the current side, {@code to()} and
-     * {@code getEndPose()} the intended side.
+     * Base for the intake legs: holds the tree state, the delegate
+     * plain leg supplying the geometry, and the current/intended
+     * shoot sides. Construction-time legs select the delegate in the
+     * constructor; runtime legs select it in {@link #buildPaths()}
+     * from {@code state.position()} through the same per-intake
+     * delegate table. {@code from()} is the current side for
+     * construction-time legs and {@link Position#ANY} for runtime
+     * legs; {@code to()} and {@code getEndPose()} are the intended
+     * side, or ANY / state-evaluated for the inferred runtime form.
      */
     private abstract static class Leg<D extends PathPlanner> extends PathPlanner {
         final TreeState state;
-        final Position currentSide;
-        final Position intendedSide;
-        final D delegate;
+        private final String legName;
         private final String intakeName;
+        private final BiFunction<Position, Position, D> delegateFactory;
+        private final boolean runtimeCurrentSide;
+        private final boolean inferIntendedSide;
+        private final Position fixedIntendedSide;
+        Position currentSide;
+        Position intendedSide;
+        D delegate;
 
         Leg(Robot robot, TreeState state, Position currentSide, Position intendedSide,
-            D delegate, String intakeName) {
+            BiFunction<Position, Position, D> delegateFactory,
+            String legName, String intakeName) {
             super(robot, robot.follower, robot.shooter, robot.transfer, robot.intake);
             this.state = state;
+            this.legName = legName;
+            this.intakeName = intakeName;
+            this.delegateFactory = delegateFactory;
+            this.runtimeCurrentSide = false;
+            this.inferIntendedSide = false;
+            this.fixedIntendedSide = intendedSide;
             this.currentSide = currentSide;
             this.intendedSide = intendedSide;
-            this.delegate = delegate;
+            this.delegate = delegateFactory.apply(currentSide, intendedSide);
+        }
+
+        Leg(Robot robot, TreeState state, Position intendedSide,
+            BiFunction<Position, Position, D> delegateFactory,
+            String legName, String intakeName) {
+            super(robot, robot.follower, robot.shooter, robot.transfer, robot.intake);
+            this.state = Objects.requireNonNull(state, "state");
+            this.legName = legName;
             this.intakeName = intakeName;
+            this.delegateFactory = delegateFactory;
+            this.runtimeCurrentSide = true;
+            this.inferIntendedSide = false;
+            this.fixedIntendedSide = requireShootSide(legName, intendedSide);
+            this.intendedSide = this.fixedIntendedSide;
+        }
+
+        Leg(Robot robot, TreeState state,
+            BiFunction<Position, Position, D> delegateFactory,
+            String legName, String intakeName) {
+            super(robot, robot.follower, robot.shooter, robot.transfer, robot.intake);
+            this.state = Objects.requireNonNull(state, "state");
+            this.legName = legName;
+            this.intakeName = intakeName;
+            this.delegateFactory = delegateFactory;
+            this.runtimeCurrentSide = true;
+            this.inferIntendedSide = true;
+            this.fixedIntendedSide = null;
         }
 
         @Override
         public final Position from() {
-            return currentSide;
+            // A runtime leg's current side is decided at leg start,
+            // after plan validation, so it cannot declare one here.
+            return runtimeCurrentSide ? Position.ANY : currentSide;
         }
 
         @Override
         public final Position to() {
-            return intendedSide;
+            return inferIntendedSide ? Position.ANY : intendedSide;
         }
 
         @Override
         public final Pose getEndPose() {
-            return shootPose(intendedSide);
+            // The inferred runtime form's end side is the runtime
+            // current side, so evaluate the state at call time. See
+            // the class javadoc: fixed-plan chaining cannot rely on it.
+            return inferIntendedSide
+                    ? TreeState.poseFor(state.position())
+                    : shootPose(intendedSide);
         }
 
         @Override
         protected final void buildPaths() {
-            delegate.preparePaths(startPose);
+            if (delegate == null) {
+                selectDelegate();
+            }
+            if (!runtimeCurrentSide) {
+                delegate.preparePaths(startPose);
+            } else {
+                // Derive the start pose from the runtime current
+                // side, not the startPose field: a fixed plan set
+                // that field from the declared chain, which may be
+                // the wrong side after a preceding side switch.
+                Pose runtimeStartPose = TreeState.poseFor(currentSide);
+                startPose = runtimeStartPose;
+                delegate.preparePaths(runtimeStartPose);
+            }
+        }
+
+        private void selectDelegate() {
+            Position current = state.position();
+            Position intended = inferIntendedSide ? current : fixedIntendedSide;
+            // Select first, assign after: if the runtime pair is
+            // unsupported this throws with the delegate still null,
+            // so toString() stays safe for start()'s telemetry.
+            D selected = delegateFactory.apply(current, intended);
+            currentSide = current;
+            intendedSide = intended;
+            delegate = selected;
+        }
+
+        final void requireSelectedDelegate() {
+            if (delegate == null) {
+                throw new IllegalStateException(
+                        "SideSwitchShoot." + legName
+                                + " paths have not been built; the delegate is"
+                                + " selected in buildPaths()");
+            }
         }
 
         @NonNull
         @Override
         public String toString() {
+            if (delegate == null) {
+                // Runtime form before leg start: no delegate yet, and
+                // PathPlanner.start() calls this for failure
+                // telemetry, so it must not touch a null delegate.
+                return "SideSwitchShoot." + legName
+                        + " (current side decided at leg start)";
+            }
             String name = "From Shoot " + sideName(currentSide) + " Pose to Intake " + intakeName;
             if (intendedSide != currentSide) {
                 name += " to " + sideName(intendedSide);
@@ -189,11 +336,36 @@ public final class SideSwitchShoot {
     public static class Garden extends Leg<FromShootGardenPose.ToIntakeGarden> {
         public Garden(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
-                    delegateFor(robot, currentSide, intendedSide), "Garden");
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "Garden", "Garden");
         }
 
         public Garden(Robot robot, TreeState state, Position currentSide) {
             this(robot, state, currentSide, currentSide);
+        }
+
+        /** Runtime form: intended side inferred as the current side at leg start. */
+        public Garden(Robot robot, TreeState state) {
+            super(robot, state,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "Garden", "Garden");
+        }
+
+        /**
+         * Runtime form with a fixed intended side: the current side
+         * is read from state at leg start. A factory rather than a
+         * constructor because (robot, state, Position) already means
+         * the current side.
+         */
+        public static Garden runtime(Robot robot, TreeState state, Position intendedSide) {
+            return new Garden(robot, state, intendedSide, true);
+        }
+
+        private Garden(Robot robot, TreeState state, Position intendedSide,
+                      boolean runtimeCurrentSide) {
+            super(robot, state, intendedSide,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "Garden", "Garden");
         }
 
         private static FromShootGardenPose.ToIntakeGarden delegateFor(
@@ -215,6 +387,7 @@ public final class SideSwitchShoot {
 
         @Override
         protected Command buildCommand() {
+            requireSelectedDelegate();
             return gardenIntake(robot, state, () -> delegate.toGarden, () -> delegate.back,
                     intendedSide);
         }
@@ -224,11 +397,36 @@ public final class SideSwitchShoot {
     public static class WestFlower extends Leg<FromShootGardenPose.ToIntakeFromWestFlower> {
         public WestFlower(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
-                    delegateFor(robot, currentSide, intendedSide), "West Flower");
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "WestFlower", "West Flower");
         }
 
         public WestFlower(Robot robot, TreeState state, Position currentSide) {
             this(robot, state, currentSide, currentSide);
+        }
+
+        /** Runtime form: intended side inferred as the current side at leg start. */
+        public WestFlower(Robot robot, TreeState state) {
+            super(robot, state,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "WestFlower", "West Flower");
+        }
+
+        /**
+         * Runtime form with a fixed intended side: the current side
+         * is read from state at leg start. A factory rather than a
+         * constructor because (robot, state, Position) already means
+         * the current side.
+         */
+        public static WestFlower runtime(Robot robot, TreeState state, Position intendedSide) {
+            return new WestFlower(robot, state, intendedSide, true);
+        }
+
+        private WestFlower(Robot robot, TreeState state, Position intendedSide,
+                      boolean runtimeCurrentSide) {
+            super(robot, state, intendedSide,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "WestFlower", "West Flower");
         }
 
         private static FromShootGardenPose.ToIntakeFromWestFlower delegateFor(
@@ -250,6 +448,7 @@ public final class SideSwitchShoot {
 
         @Override
         protected Command buildCommand() {
+            requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
                     Constants.IntakePoses.westFlower.heading(), shootPose(intendedSide).heading(),
                     intendedSide, TreeState.IntakeArea.WEST_FLOWER);
@@ -260,11 +459,36 @@ public final class SideSwitchShoot {
     public static class NorthFlower extends Leg<FromShootLoadingPose.ToIntakeFromNorthFlower> {
         public NorthFlower(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
-                    delegateFor(robot, currentSide, intendedSide), "North Flower");
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "NorthFlower", "North Flower");
         }
 
         public NorthFlower(Robot robot, TreeState state, Position currentSide) {
             this(robot, state, currentSide, currentSide);
+        }
+
+        /** Runtime form: intended side inferred as the current side at leg start. */
+        public NorthFlower(Robot robot, TreeState state) {
+            super(robot, state,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "NorthFlower", "North Flower");
+        }
+
+        /**
+         * Runtime form with a fixed intended side: the current side
+         * is read from state at leg start. A factory rather than a
+         * constructor because (robot, state, Position) already means
+         * the current side.
+         */
+        public static NorthFlower runtime(Robot robot, TreeState state, Position intendedSide) {
+            return new NorthFlower(robot, state, intendedSide, true);
+        }
+
+        private NorthFlower(Robot robot, TreeState state, Position intendedSide,
+                      boolean runtimeCurrentSide) {
+            super(robot, state, intendedSide,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "NorthFlower", "North Flower");
         }
 
         private static FromShootLoadingPose.ToIntakeFromNorthFlower delegateFor(
@@ -286,6 +510,7 @@ public final class SideSwitchShoot {
 
         @Override
         protected Command buildCommand() {
+            requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
                     Constants.IntakePoses.northFlower.heading(), shootPose(intendedSide).heading(),
                     intendedSide, TreeState.IntakeArea.NORTH_FLOWER);
@@ -301,11 +526,36 @@ public final class SideSwitchShoot {
     public static class LoadingPreloads extends Leg<FromShootLoadingPose.ToIntakeLoadingToGarden> {
         public LoadingPreloads(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
-                    delegateFor(robot, currentSide, intendedSide), "Loading Preloads");
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "LoadingPreloads", "Loading Preloads");
         }
 
         public LoadingPreloads(Robot robot, TreeState state, Position currentSide) {
             this(robot, state, currentSide, currentSide);
+        }
+
+        /** Runtime form: intended side inferred as the current side at leg start. */
+        public LoadingPreloads(Robot robot, TreeState state) {
+            super(robot, state,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "LoadingPreloads", "Loading Preloads");
+        }
+
+        /**
+         * Runtime form with a fixed intended side: the current side
+         * is read from state at leg start. A factory rather than a
+         * constructor because (robot, state, Position) already means
+         * the current side.
+         */
+        public static LoadingPreloads runtime(Robot robot, TreeState state, Position intendedSide) {
+            return new LoadingPreloads(robot, state, requireGardenIntended(intendedSide), true);
+        }
+
+        private LoadingPreloads(Robot robot, TreeState state, Position intendedSide,
+                      boolean runtimeCurrentSide) {
+            super(robot, state, intendedSide,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "LoadingPreloads", "Loading Preloads");
         }
 
         private static FromShootLoadingPose.ToIntakeLoadingToGarden delegateFor(
@@ -318,6 +568,7 @@ public final class SideSwitchShoot {
 
         @Override
         protected Command buildCommand() {
+            requireSelectedDelegate();
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
                     DrivetrainCommands.followForIntake(robot.follower, () -> delegate.toWall, Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
@@ -340,11 +591,36 @@ public final class SideSwitchShoot {
     public static class PartnerPreloads extends Leg<FromShootLoadingPose.ToIntakePartnerPreloadsToGarden> {
         public PartnerPreloads(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
-                    delegateFor(robot, currentSide, intendedSide), "Partner Preloads");
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "PartnerPreloads", "Partner Preloads");
         }
 
         public PartnerPreloads(Robot robot, TreeState state, Position currentSide) {
             this(robot, state, currentSide, currentSide);
+        }
+
+        /** Runtime form: intended side inferred as the current side at leg start. */
+        public PartnerPreloads(Robot robot, TreeState state) {
+            super(robot, state,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "PartnerPreloads", "Partner Preloads");
+        }
+
+        /**
+         * Runtime form with a fixed intended side: the current side
+         * is read from state at leg start. A factory rather than a
+         * constructor because (robot, state, Position) already means
+         * the current side.
+         */
+        public static PartnerPreloads runtime(Robot robot, TreeState state, Position intendedSide) {
+            return new PartnerPreloads(robot, state, intendedSide, true);
+        }
+
+        private PartnerPreloads(Robot robot, TreeState state, Position intendedSide,
+                      boolean runtimeCurrentSide) {
+            super(robot, state, intendedSide,
+                    (current, intended) -> delegateFor(robot, current, intended),
+                    "PartnerPreloads", "Partner Preloads");
         }
 
         private static FromShootLoadingPose.ToIntakePartnerPreloadsToGarden delegateFor(
@@ -366,6 +642,7 @@ public final class SideSwitchShoot {
 
         @Override
         protected Command buildCommand() {
+            requireSelectedDelegate();
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
