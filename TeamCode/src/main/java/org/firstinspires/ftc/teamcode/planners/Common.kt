@@ -236,6 +236,11 @@ object Constants {
         // of the hive so the curve rounds its north-west corner clear).
         @JvmField val westFlowerToLoading = red(pose(16.0, 118.0))
         @JvmField val northFlowerToGarden = red(pose(8.0, 84.0))
+        // Garden intake outbound from the loading shoot pose: west across
+        // the top, then down the west side to the garden intake end. The
+        // control x tracks the west flower intake x; y keeps the curve
+        // north of the hive base until it is west of it.
+        @JvmField val gardenFromLoading = red(pose(16.0, 114.0))
         // Under-hive corridor waypoints for the tree auto's side switch: a
         // straight line between them passes under the west hive base
         // (x 43.75..49.75, y 50..94) with ~2 in of body clearance and stays west
@@ -249,13 +254,21 @@ object Constants {
         // the west wall (1 in + half the robot length), facing the wall.
         @JvmField val loadingIntakeApproach = red(pose(30.0, 115.0))
         @JvmField val loadingIntake = red(pose(14.0, 108.0, 180.0))
+        // FLAG (partner preloads): handling pending Shlok's explanation;
+        // geometry/assumptions (partner parking spot, sweep, collectability)
+        // to be revisited.
         // Partner-present preload sweep: straight north up the loading zone,
         // centre stopping 8 in short of the north tape while the intake
-        // front edge reaches just past it.
+        // front edge reaches just past it. The garden-side approach comes
+        // up the west side; the loading return starts due east from the
+        // sweep end (control y tracks the sweep-end y), south of the
+        // assumed partner, then rises to the loading shoot pose.
         @JvmField val partnerApproach = red(pose(28.0, 102.0))
+        @JvmField val partnerApproachFromGarden = red(pose(16.0, 56.0))
         @JvmField val partnerSweepStart = red(pose(8.0, 96.0, 90.0))
         @JvmField val partnerSweepMid = red(pose(8.0, 104.0))
         @JvmField val partnerSweepEnd = red(pose(8.0, 112.0, 90.0))
+        @JvmField val partnerToLoading = red(pose(35.0, 112.0))
 
         fun init(color: AllianceColor) {
             westFlowerFromGarden.setAllianceColor(color)
@@ -267,14 +280,17 @@ object Constants {
             loadingToGarden.setAllianceColor(color)
             westFlowerToLoading.setAllianceColor(color)
             northFlowerToGarden.setAllianceColor(color)
+            gardenFromLoading.setAllianceColor(color)
             underHiveSouth.setAllianceColor(color)
             underHiveNorth.setAllianceColor(color)
             loadingIntakeApproach.setAllianceColor(color)
             loadingIntake.setAllianceColor(color)
             partnerApproach.setAllianceColor(color)
+            partnerApproachFromGarden.setAllianceColor(color)
             partnerSweepStart.setAllianceColor(color)
             partnerSweepMid.setAllianceColor(color)
             partnerSweepEnd.setAllianceColor(color)
+            partnerToLoading.setAllianceColor(color)
         }
     }
 

@@ -39,13 +39,14 @@ import java.util.function.Supplier;
  * result after bounded physical settling (plain tag rule: any alliance
  * tag shoots from the intended side, else one measured side switch).
  *
- * <p>Supported pairs are exactly the ones with a plain leg behind
- * them; any other pair throws {@link IllegalArgumentException} in the
- * constructor, at plan-build time, rather than silently building a
- * wrong path. There is no garden intake starting from the loading
- * side, no west flower round trip from loading, no north flower round
- * trip from garden, and the loading-zone preload intakes only start
- * from the loading side and end at garden.
+ * <p>Supported pairs are the full matrix for the west flower, north
+ * flower, garden and partner-preload intakes: every (current,
+ * intended) shoot-side pair has a plain leg behind it. The
+ * loading-zone preload intake (no-show partner) is the exception --
+ * it only starts from the loading side and ends at garden. Any other
+ * pair (including a non-shoot current or intended side) throws
+ * {@link IllegalArgumentException} in the constructor, at plan-build
+ * time, rather than silently building a wrong path.
  *
  * <p>{@link PathPlanner#to()} declares the <em>intended</em> side: a
  * side switch can end the leg at the other shoot pose, and
@@ -184,7 +185,7 @@ public final class SideSwitchShoot {
         }
     }
 
-    /** Garden intake. Starts from the garden side only. */
+    /** Garden intake. Every current/intended shoot-side pair. */
     public static class Garden extends Leg<FromShootGardenPose.ToIntakeGarden> {
         public Garden(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
@@ -203,6 +204,12 @@ public final class SideSwitchShoot {
             if (currentSide == Position.GARDEN_SHOOT && intendedSide == Position.LOADING_SHOOT) {
                 return new FromShootGardenPose.ToIntakeGardenToLoading(robot);
             }
+            if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
+                return new FromShootLoadingPose.ToIntakeGarden(robot);
+            }
+            if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.LOADING_SHOOT) {
+                return new FromShootLoadingPose.ToIntakeGardenToLoading(robot);
+            }
             throw unsupported("Garden", currentSide, intendedSide);
         }
 
@@ -213,7 +220,7 @@ public final class SideSwitchShoot {
         }
     }
 
-    /** West flower intake. No round trip from the loading side. */
+    /** West flower intake. Every current/intended shoot-side pair. */
     public static class WestFlower extends Leg<FromShootGardenPose.ToIntakeFromWestFlower> {
         public WestFlower(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
@@ -235,6 +242,9 @@ public final class SideSwitchShoot {
             if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
                 return new FromShootLoadingPose.ToIntakeWestFlowerToGarden(robot);
             }
+            if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.LOADING_SHOOT) {
+                return new FromShootLoadingPose.ToIntakeWestFlowerToLoading(robot);
+            }
             throw unsupported("WestFlower", currentSide, intendedSide);
         }
 
@@ -246,7 +256,7 @@ public final class SideSwitchShoot {
         }
     }
 
-    /** North flower intake. No round trip from the garden side. */
+    /** North flower intake. Every current/intended shoot-side pair. */
     public static class NorthFlower extends Leg<FromShootLoadingPose.ToIntakeFromNorthFlower> {
         public NorthFlower(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
             super(robot, state, currentSide, intendedSide,
@@ -267,6 +277,9 @@ public final class SideSwitchShoot {
             }
             if (currentSide == Position.GARDEN_SHOOT && intendedSide == Position.LOADING_SHOOT) {
                 return new FromShootGardenPose.ToIntakeNorthFlowerToLoading(robot);
+            }
+            if (currentSide == Position.GARDEN_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
+                return new FromShootGardenPose.ToIntakeNorthFlowerToGarden(robot);
             }
             throw unsupported("NorthFlower", currentSide, intendedSide);
         }
@@ -314,12 +327,15 @@ public final class SideSwitchShoot {
     }
 
     /**
-     * Partner-present preload sweep. Loading side to garden only. Keeps
-     * the plain leg's sequence shape with the ending swapped for the
-     * tree shoot. The intake area is LOADING_PRELOADS: the partner's
-     * pollen are collected from the loading zone, the same area the
-     * tree tracks for the no-show leg, so collecting them marks that
-     * area done either way.
+     * Partner-present preload sweep. Every current/intended shoot-side
+     * pair. Keeps the plain legs' sequence shape with the ending
+     * swapped for the tree shoot. The intake area is LOADING_PRELOADS:
+     * the partner's pollen are collected from the loading zone, the
+     * same area the tree tracks for the no-show leg, so collecting
+     * them marks that area done either way.
+     * FLAG (partner preloads): handling pending Shlok's explanation;
+     * geometry/assumptions (partner parking spot, sweep, collectability)
+     * to be revisited.
      */
     public static class PartnerPreloads extends Leg<FromShootLoadingPose.ToIntakePartnerPreloadsToGarden> {
         public PartnerPreloads(Robot robot, TreeState state, Position currentSide, Position intendedSide) {
@@ -336,6 +352,15 @@ public final class SideSwitchShoot {
             if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
                 return new FromShootLoadingPose.ToIntakePartnerPreloadsToGarden(robot);
             }
+            if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.LOADING_SHOOT) {
+                return new FromShootLoadingPose.ToIntakePartnerPreloadsToLoading(robot);
+            }
+            if (currentSide == Position.GARDEN_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
+                return new FromShootGardenPose.ToIntakePartnerPreloadsToGarden(robot);
+            }
+            if (currentSide == Position.GARDEN_SHOOT && intendedSide == Position.LOADING_SHOOT) {
+                return new FromShootGardenPose.ToIntakePartnerPreloadsToLoading(robot);
+            }
             throw unsupported("PartnerPreloads", currentSide, intendedSide);
         }
 
@@ -346,7 +371,7 @@ public final class SideSwitchShoot {
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.toGarden, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS));
         }
     }

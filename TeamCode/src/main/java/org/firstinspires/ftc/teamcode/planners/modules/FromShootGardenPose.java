@@ -20,6 +20,51 @@ import org.firstinspires.ftc.teamcode.util.game.Field;
 import com.rmsftc.utils.math.Pose;
 
 public class FromShootGardenPose {
+    /**
+     * Shared north-flower approach from the garden shoot pose, through
+     * the corridor between the hive bases. Both garden-start north
+     * flower legs use it; only their returns differ. Constant north
+     * heading -- the flower sequence already turns to 90 (north) before
+     * this leg, so no tangent sweep here.
+     */
+    static Path northFlowerFromGardenApproach(Pose startPose) {
+        return Paths
+                .curve(startPose, Constants.PathPoses.northFlowerFromGarden, Constants.IntakePoses.northFlower)
+                .heading(Interpolator.constant(Constants.IntakePoses.northFlower.heading()));
+    }
+
+    /**
+     * Shared garden-intake return to the loading shoot pose, up the
+     * west side past the hive then across the top. Used by both
+     * garden-intake legs that end at loading, whichever side they
+     * started from.
+     */
+    static Path gardenToLoadingReturn() {
+        return Paths
+                .curve(Constants.IntakePoses.gardenEnd, Constants.PathPoses.gardenToLoading, Constants.ShootPoses.loading)
+                .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.loading.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+    }
+
+    /**
+     * Shared partner-preload approach from the garden shoot pose, up
+     * the west side to the sweep start. Both garden-start partner legs
+     * use it; only their returns differ.
+     * FLAG (partner preloads): handling pending Shlok's explanation;
+     * geometry/assumptions (partner parking spot, sweep, collectability)
+     * to be revisited.
+     */
+    static Path partnerApproachFromGardenPath(Pose startPose) {
+        // Oriented-body clearance to the west hive base: 11.9 in (min at
+        // t=0.36, center (24.9, 42.1) rounding the base's south-west
+        // corner; blue mirrors to 11.0 in). Clearance is the oriented
+        // 17.008 in square body sampled along the Bezier, heading
+        // following fastInterpolationDegraded. The curve is ~92 in
+        // under the 5 s approach timeout.
+        return Paths
+                .curve(startPose, Constants.PathPoses.partnerApproachFromGarden, Constants.PathPoses.partnerSweepStart)
+                .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.partnerSweepStart.heading(), Constants.Values.gardenIntakeConstantTValue, false));
+    }
+
     public static class ToIntakeFromWestFlower extends PathPlanner {
         Path toFlower;
         Path back;
@@ -176,17 +221,44 @@ public class FromShootGardenPose {
             super.buildPaths();
             // Through the corridor between the hive bases; rect clearance to
             // the west hive base: 4.2 in out. Return leg clears by 15.3 in.
-            // Constant north heading -- the parent's run() already turns to
-            // 90 (north) before this leg, so no tangent sweep here either.
-            toFlower = Paths
-                    .curve(startPose, Constants.PathPoses.northFlowerFromGarden, Constants.IntakePoses.northFlower)
-                    .heading(Interpolator.constant(Constants.IntakePoses.northFlower.heading()));
+            toFlower = northFlowerFromGardenApproach(startPose);
         }
 
         @NonNull
         @Override
         public String toString() {
             return "From Shoot Garden Pose to Intake North Flower to Loading";
+        }
+    }
+
+    /**
+     * North flower intake from the garden shoot pose, ending back at
+     * the garden shoot pose. Extends the loading-start north-to-garden
+     * leg: the return leg, the run sequence, the lineup state
+     * (UNTIPPED) and the end pose are identical, so only the outbound
+     * leg is replaced with the shared corridor approach.
+     */
+    public static class ToIntakeNorthFlowerToGarden
+            extends FromShootLoadingPose.ToIntakeFromNorthFlowerToGarden {
+        public ToIntakeNorthFlowerToGarden(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Position from() {
+            return Position.GARDEN_SHOOT;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            toFlower = northFlowerFromGardenApproach(startPose);
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Garden Pose to Intake North Flower to Garden";
         }
     }
 
@@ -227,9 +299,7 @@ public class FromShootGardenPose {
             // (40.9, 108.5) at t=0.75). Reverse tangential interpolation
             // so the robot backs up the west side instead of spinning
             // 180 degrees after the garden intake.
-            back = Paths
-                    .curve(Constants.IntakePoses.gardenEnd, Constants.PathPoses.gardenToLoading, Constants.ShootPoses.loading)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.loading.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+            back = gardenToLoadingReturn();
         }
 
         @NonNull
@@ -300,6 +370,74 @@ public class FromShootGardenPose {
         @Override
         public String toString() {
             return "From Shoot Garden Pose to Intake Garden";
+        }
+    }
+
+    /**
+     * Partner-preload sweep from the garden shoot pose, ending back at
+     * the garden shoot pose. Extends the loading-start partner leg:
+     * the sweep, the return leg, the run sequence, the lineup state
+     * (UNTIPPED) and the end pose are identical, so only the approach
+     * is replaced with the shared garden-side approach.
+     * FLAG (partner preloads): handling pending Shlok's explanation;
+     * geometry/assumptions (partner parking spot, sweep, collectability)
+     * to be revisited.
+     */
+    public static class ToIntakePartnerPreloadsToGarden
+            extends FromShootLoadingPose.ToIntakePartnerPreloadsToGarden {
+        public ToIntakePartnerPreloadsToGarden(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Position from() {
+            return Position.GARDEN_SHOOT;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            toSweepStart = partnerApproachFromGardenPath(startPose);
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Garden Pose to Intake Partner Preloads to Garden";
+        }
+    }
+
+    /**
+     * Partner-preload sweep from the garden shoot pose, ending at the
+     * loading shoot pose. Extends the loading-start partner-to-loading
+     * leg: the sweep, the return leg, the run sequence, the lineup
+     * state (TIPPED) and the end pose are identical, so only the
+     * approach is replaced with the shared garden-side approach.
+     * FLAG (partner preloads): handling pending Shlok's explanation;
+     * geometry/assumptions (partner parking spot, sweep, collectability)
+     * to be revisited.
+     */
+    public static class ToIntakePartnerPreloadsToLoading
+            extends FromShootLoadingPose.ToIntakePartnerPreloadsToLoading {
+        public ToIntakePartnerPreloadsToLoading(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Position from() {
+            return Position.GARDEN_SHOOT;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            toSweepStart = partnerApproachFromGardenPath(startPose);
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Garden Pose to Intake Partner Preloads to Loading";
         }
     }
 }

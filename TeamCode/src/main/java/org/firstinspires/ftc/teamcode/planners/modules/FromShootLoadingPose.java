@@ -21,6 +21,19 @@ import org.firstinspires.ftc.teamcode.util.game.Field;
 import com.rmsftc.utils.math.Pose;
 
 public class FromShootLoadingPose {
+    /**
+     * Shared west-flower approach from the loading shoot pose, the long
+     * diagonal down the west side. Both loading-start west flower legs
+     * use it; only their returns differ. Constant west heading -- the
+     * flower sequence already turns to 180 (west) before this leg, so
+     * no tangent sweep here.
+     */
+    static Path westFlowerFromLoadingApproach(Pose startPose) {
+        return Paths
+                .curve(startPose, Constants.PathPoses.westFlowerFromLoading, Constants.IntakePoses.westFlower)
+                .heading(Interpolator.constant(Constants.IntakePoses.westFlower.heading()));
+    }
+
     public static class ToIntakeFromNorthFlower extends PathPlanner {
         Path toFlower;
         Path back;
@@ -273,11 +286,14 @@ public class FromShootLoadingPose {
      * Keeps its own run(): unlike the flower planners it has three legs
      * (approach, sweep, return) and a 300 ms settle instead of a 2 s
      * dwell, so it does not extend the flower run sequence.
+     * FLAG (partner preloads): handling pending Shlok's explanation;
+     * geometry/assumptions (partner parking spot, sweep, collectability)
+     * to be revisited.
      */
     public static class ToIntakePartnerPreloadsToGarden extends PathPlanner {
         Path toSweepStart;
         Path sweep;
-        Path toGarden;
+        Path back;
 
         public ToIntakePartnerPreloadsToGarden(Robot robot) {
             super(robot, robot.follower, robot.shooter, robot.transfer, robot.intake);
@@ -298,6 +314,21 @@ public class FromShootLoadingPose {
             return Position.GARDEN_SHOOT;
         }
 
+        /** Heading the return leg arrives at; a subclass ending at the
+         * loading shoot pose overrides this. */
+        protected double shootHeading() {
+            return Constants.ShootPoses.garden.heading();
+        }
+
+        /**
+         * Hive state to wait for before shooting. The garden shoot wants
+         * UNTIPPED; a subclass that ends at the loading shoot pose
+         * overrides this to TIPPED.
+         */
+        protected Field.HiveState lineupState() {
+            return Field.HiveState.UNTIPPED;
+        }
+
         @Override
         protected Command buildCommand() {
             // The follow legs are bounded at 5 s (Constants.Timings.gardenIntakeTimeoutMs):
@@ -308,8 +339,8 @@ public class FromShootLoadingPose {
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     DrivetrainCommands.followWithTimeout(robot.follower, () -> sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> toGarden, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             );
         }
@@ -333,15 +364,164 @@ public class FromShootLoadingPose {
             // hive, then east along the bottom. Disc clearance to the
             // west hive base: 7.4 in. Reverse tangential interpolation, as on
             // the other return legs.
-            toGarden = Paths
+            back = Paths
                     .curve(Constants.PathPoses.partnerSweepEnd, Constants.PathPoses.loadingToGarden, Constants.ShootPoses.garden)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.garden.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+                    .heading(CommonKt.fastInterpolationDegraded(shootHeading(), Constants.Values.gardenIntakeConstantTValue, true));
         }
 
         @NonNull
         @Override
         public String toString() {
             return "From Shoot Loading Pose to Intake Partner Preloads to Garden";
+        }
+    }
+
+    /**
+     * Partner-preload sweep that ends at the loading shoot pose
+     * instead of the garden one. Extends ToIntakePartnerPreloadsToGarden:
+     * the approach, the sweep and the run sequence are identical, so
+     * only the return leg is replaced (the inherited {@code back} field
+     * is reused for the loading return) and the end pose, shoot heading
+     * and lineup state are flipped.
+     * FLAG (partner preloads): handling pending Shlok's explanation;
+     * geometry/assumptions (partner parking spot, sweep, collectability)
+     * to be revisited.
+     */
+    public static class ToIntakePartnerPreloadsToLoading extends ToIntakePartnerPreloadsToGarden {
+        public ToIntakePartnerPreloadsToLoading(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Pose getEndPose() {
+            return Constants.ShootPoses.loading;
+        }
+
+        @Override
+        public Position to() {
+            return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected double shootHeading() {
+            return Constants.ShootPoses.loading.heading();
+        }
+
+        @Override
+        protected Field.HiveState lineupState() {
+            return Field.HiveState.TIPPED;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            // East from the sweep end, south of the assumed partner,
+            // then up to the loading shoot pose. Oriented-body
+            // clearance to the west hive base: 12.6 in (min at t=0.77,
+            // center (47.5, 116.7) north of the base; blue mirrors to
+            // 15.1 in). Clearance is the oriented 17.008 in square body
+            // sampled along the Bezier, heading following
+            // fastInterpolationDegraded. Against the assumed partner
+            // body (centre (7, 130), south face y=121.5) the same
+            // sampling clears by 0.8 in at t=0.15 -- that number is
+            // only as good as the parking-spot assumption. Reverse
+            // tangential interpolation like the other returns, so the
+            // nose trails west, away from the partner, as the drive
+            // starts due east.
+            back = Paths
+                    .curve(Constants.PathPoses.partnerSweepEnd, Constants.PathPoses.partnerToLoading, Constants.ShootPoses.loading)
+                    .heading(CommonKt.fastInterpolationDegraded(shootHeading(), Constants.Values.gardenIntakeConstantTValue, true));
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Loading Pose to Intake Partner Preloads to Loading";
+        }
+    }
+
+    /**
+     * Garden intake from the loading shoot pose, ending back at the
+     * garden shoot pose. Extends the garden-start garden leg: the
+     * return leg, the run sequence, the lineup state (UNTIPPED) and
+     * the end pose are identical, so only the outbound leg is replaced
+     * -- west across the top, then down the west side to the garden
+     * intake end instead of the short hop from the garden shoot pose.
+     */
+    public static class ToIntakeGarden extends FromShootGardenPose.ToIntakeGarden {
+        public ToIntakeGarden(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Position from() {
+            return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            // Oriented-body clearance to the west hive base: 5.4 in
+            // (min at t=0.36, center (32.3, 102.0) rounding the base's
+            // north-west corner; blue mirrors to 6.8 in). Clearance is
+            // the oriented 17.008 in square body sampled along the
+            // Bezier, heading following fastInterpolationDegraded.
+            // Timeout flag: the curve is ~138 in under the 5 s
+            // gardenIntakeTimeoutMs approach bound (followForIntake),
+            // so on timeout the intake dwell starts wherever the robot
+            // has reached, short of the garden intake end, and the
+            // return leg then drives from there. Same heading pattern
+            // as the garden-start outbound: tangent until t=0.8, then
+            // the garden-end heading.
+            toGarden = Paths
+                    .curve(startPose, Constants.PathPoses.gardenFromLoading, Constants.IntakePoses.gardenEnd)
+                    .heading(CommonKt.fastInterpolationDegraded(Constants.IntakePoses.gardenEnd.heading(), Constants.Values.gardenIntakeConstantTValue, false));
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Loading Pose to Intake Garden";
+        }
+    }
+
+    /**
+     * Garden intake from the loading shoot pose that ends back at the
+     * loading shoot pose. Extends the loading-start garden leg: the
+     * outbound leg and the run sequence are identical, so only the
+     * return leg is replaced with the shared garden-to-loading return
+     * and the end pose + lineup state are flipped.
+     */
+    public static class ToIntakeGardenToLoading extends ToIntakeGarden {
+        public ToIntakeGardenToLoading(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Pose getEndPose() {
+            return Constants.ShootPoses.loading;
+        }
+
+        @Override
+        public Position to() {
+            return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected Field.HiveState lineupState() {
+            return Field.HiveState.TIPPED;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            back = FromShootGardenPose.gardenToLoadingReturn();
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Loading Pose to Intake Garden to Loading";
         }
     }
 
@@ -371,17 +551,44 @@ public class FromShootLoadingPose {
             // 17.008 in robot; the old (30, 108) control point overlapped
             // the hive by ~1.8 in). The back leg is inherited and uses
             // westFlowerReturn, not this control point.
-            // Constant west heading -- the inherited run() already turns to
-            // 180 (west) before this leg, so no tangent sweep here either.
-            toFlower = Paths
-                    .curve(startPose, Constants.PathPoses.westFlowerFromLoading, Constants.IntakePoses.westFlower)
-                    .heading(Interpolator.constant(Constants.IntakePoses.westFlower.heading()));
+            toFlower = westFlowerFromLoadingApproach(startPose);
         }
 
         @NonNull
         @Override
         public String toString() {
             return "From Shoot Loading Pose to Intake West Flower to Garden";
+        }
+    }
+
+    /**
+     * West flower intake from the loading shoot pose, ending back at
+     * the loading shoot pose. Extends the garden-start west-to-loading
+     * leg: the return leg, the run sequence, the lineup state (TIPPED)
+     * and the end pose are identical, so only the outbound leg is
+     * replaced with the shared diagonal approach.
+     */
+    public static class ToIntakeWestFlowerToLoading
+            extends FromShootGardenPose.ToIntakeWestFlowerToLoading {
+        public ToIntakeWestFlowerToLoading(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Position from() {
+            return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            toFlower = westFlowerFromLoadingApproach(startPose);
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Loading Pose to Intake West Flower to Loading";
         }
     }
 }
