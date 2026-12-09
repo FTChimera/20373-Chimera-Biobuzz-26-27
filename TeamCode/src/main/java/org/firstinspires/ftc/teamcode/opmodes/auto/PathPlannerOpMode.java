@@ -14,17 +14,16 @@ import org.firstinspires.ftc.teamcode.planners.Plan;
 import org.firstinspires.ftc.teamcode.planners.Position;
 
 /**
- * Shared shape of the fixed-plan autonomous OpModes: everything except
- * the leg list is identical across them (robot setup, first-tick start,
+ * Shared shape of the planner autonomous OpModes: everything except
+ * what runs is identical across them (robot setup, first-tick start,
  * stop rule, park/leave end-game, telemetry), so it lives here once.
  * A subclass is just its {@code @Autonomous} annotation, a constructor
  * naming its telemetry label and start position, and {@link #build()}
- * returning its legs in order via {@link #sequence(PathPlanner...)}.
- *
- * <p>GardenSoloAuto deliberately does not extend this: its next leg is
- * picked at runtime by a DynamicCycleCommand and its telemetry is the
- * cycle state, not the plan/follower lines below. ParkAuto and the
- * {@code @Disabled} autos keep their own shapes too.
+ * returning what to schedule — the fixed-plan autos return their legs
+ * in order via {@link #sequence(PathPlanner...)}; GardenSoloAuto
+ * returns its DynamicCycleCommand and overrides {@link #addTelemetry()}
+ * with the cycle state instead of the plan/follower lines below.
+ * ParkAuto and the {@code @Disabled} autos keep their own shapes.
  */
 public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     protected Robot robot;
@@ -48,6 +47,18 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     /** Plan.sequence from this auto's start position/pose. */
     protected final Command sequence(PathPlanner... legs) {
         return Plan.sequence(startPosition, startPose(), legs);
+    }
+
+    /**
+     * This auto's per-loop telemetry lines, added after robot.update()
+     * and before the park/leave block. The fixed-plan autos show the
+     * plan/follower lines; GardenSoloAuto overrides with its cycle
+     * state.
+     */
+    protected void addTelemetry() {
+        robot.telemetry.addData(telemetryLabel + " plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
+        robot.telemetry.addData(telemetryLabel + " follower mode", robot.follower.mode());
+        robot.telemetry.addData(telemetryLabel + " follower path", robot.follower.pathIndex());
     }
 
     private Pose startPose() {
@@ -95,9 +106,7 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         }
 
         robot.update();
-        robot.telemetry.addData(telemetryLabel + " plan", plan == null ? "not scheduled" : manager.scheduler().isScheduled(plan));
-        robot.telemetry.addData(telemetryLabel + " follower mode", robot.follower.mode());
-        robot.telemetry.addData(telemetryLabel + " follower path", robot.follower.pathIndex());
+        addTelemetry();
 
         if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked && !startLeaved) {
             double now = robot.getOpModeTimeSeconds();
