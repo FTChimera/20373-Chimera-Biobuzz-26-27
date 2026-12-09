@@ -8,7 +8,6 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.planners.DynamicCycleCommand;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.tree.GardenSoloLegSelector;
-import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 
 /**
  * Garden solo auto, Plan version: garden start, then the same
@@ -28,7 +27,6 @@ import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
  */
 @Autonomous(name = "Garden Solo Autonomous", group = Constants.COMPETITION_GROUP, preselectTeleOp = MainTeleOp.NAME)
 public class GardenSoloAuto extends PathPlannerOpMode {
-    private TreeState state;
     private GardenSoloLegSelector selector;
     private DynamicCycleCommand cycle;
 
@@ -38,8 +36,8 @@ public class GardenSoloAuto extends PathPlannerOpMode {
 
     @Override
     protected Command build() {
-        state = new TreeState();
-        state.initialize();
+        // state is PathPlannerOpMode's, already initialized for the
+        // garden start in onInit.
         selector = new GardenSoloLegSelector(robot, state);
         cycle = new DynamicCycleCommand(selector, robot::shouldPark,
                 robot.follower, robot.shooter, robot.transfer, robot.intake);

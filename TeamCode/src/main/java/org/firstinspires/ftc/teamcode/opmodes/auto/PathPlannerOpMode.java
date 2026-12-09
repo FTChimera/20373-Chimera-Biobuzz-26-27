@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Plan;
 import org.firstinspires.ftc.teamcode.planners.Position;
+import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 
 /**
  * Shared shape of the planner autonomous OpModes: everything except
@@ -24,9 +25,20 @@ import org.firstinspires.ftc.teamcode.planners.Position;
  * returns its DynamicCycleCommand and overrides {@link #addTelemetry()}
  * with the cycle state instead of the plan/follower lines below.
  * ParkAuto and the {@code @Disabled} autos keep their own shapes.
+ *
+ * <p>{@link #state} is the one shared {@link TreeState} for the auto,
+ * there for SideSwitchShoot legs: pass the same instance to every leg
+ * in {@link #build()} so each shoot reads and updates the position,
+ * predicted hive state and intakes done left by the previous one. It
+ * is initialized in {@link #onInit()} for this auto's start position,
+ * so it is ready before {@code build()} runs. Autos whose legs are
+ * all plain planners can ignore it.
  */
 public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     protected Robot robot;
+    // One shared instance for the whole auto (see class javadoc);
+    // created here so it is never null, reset in onInit() each run.
+    protected final TreeState state = new TreeState();
     private final String telemetryLabel;
     private final Position startPosition;
     private boolean isStopped = false;
@@ -71,6 +83,11 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
 
     @Override
     protected void onInit() {
+        // Ready before build() runs (onInit precedes build(manager)):
+        // reset, then record this auto's start — initialize() alone
+        // would leave a loading-start auto at GARDEN_START.
+        state.initialize();
+        state.setPosition(startPosition);
         OpModeStorage.beginAuto(startPose());
         robot = createRobot();
         robot.matchMode = OpModeStorage.matchMode.get();
