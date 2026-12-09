@@ -73,6 +73,17 @@ public abstract class PathPlanner extends Command {
         buildPaths();
     }
 
+    /**
+     * Builds this leg's command without running the leg. Exists for
+     * delegating legs (FromShootAnyPosition) that reuse another leg's
+     * command by composition: the delegate is never scheduled, and its
+     * paths must already have been built through
+     * {@link #preparePaths(Pose)}.
+     */
+    public final Command prepareCommand() {
+        return buildCommand();
+    }
+
     @Override
     public final void start() {
         try {

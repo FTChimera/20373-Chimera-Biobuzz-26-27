@@ -8,6 +8,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.SimFakesTest;
 import org.firstinspires.ftc.teamcode.mechanisms.VisionArducamTest;
 import org.firstinspires.ftc.teamcode.pedro.procedures.EKFPinpointTuningMathTest;
 import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
+import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPositionTest;
 import org.firstinspires.ftc.teamcode.planners.modules.NullPlannerTest;
 import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShootTest;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeStateTest;
@@ -49,6 +50,7 @@ import org.junit.runners.Suite;
         EKFPinpointTuningMathTest.class,
         UtilityPosesTest.class,
         NullPlannerTest.class,
+        FromShootAnyPositionTest.class,
         SideSwitchShootTest.class,
         TreeStateTest.class,
         SvaFitTest.class,
