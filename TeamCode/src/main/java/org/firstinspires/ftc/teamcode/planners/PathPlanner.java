@@ -60,6 +60,19 @@ public abstract class PathPlanner extends Command {
         this.startPose = Objects.requireNonNull(newPose, "Start pose cannot be null");
     }
 
+    /**
+     * Builds this leg's paths from {@code startPose} without running the
+     * leg. Exists for delegating legs (SideSwitchShoot): a leg that reuses
+     * another leg's geometry by composition cannot call the delegate's
+     * protected {@link #buildPaths()} across packages, so it forwards its
+     * own start pose through here instead. The delegate is never
+     * scheduled; only its path fields are read afterwards.
+     */
+    public final void preparePaths(Pose startPose) {
+        setStartPose(startPose);
+        buildPaths();
+    }
+
     @Override
     public final void start() {
         try {

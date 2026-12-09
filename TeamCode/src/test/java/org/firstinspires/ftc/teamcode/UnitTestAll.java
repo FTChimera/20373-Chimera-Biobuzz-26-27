@@ -9,6 +9,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.VisionArducamTest;
 import org.firstinspires.ftc.teamcode.pedro.procedures.EKFPinpointTuningMathTest;
 import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
 import org.firstinspires.ftc.teamcode.planners.modules.NullPlannerTest;
+import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShootTest;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeStateTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.DriveDiagnosticProgressTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimHoldJitterMetricsTest;
@@ -48,6 +49,7 @@ import org.junit.runners.Suite;
         EKFPinpointTuningMathTest.class,
         UtilityPosesTest.class,
         NullPlannerTest.class,
+        SideSwitchShootTest.class,
         TreeStateTest.class,
         SvaFitTest.class,
         DoubleFlywheelFullVelocityControllerTest.class,

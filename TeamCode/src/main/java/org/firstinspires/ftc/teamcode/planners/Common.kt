@@ -229,6 +229,13 @@ object Constants {
         // Cross-field return controls (to the shoot poses):
         @JvmField val gardenToLoading = red(pose(35.0, 125.0))
         @JvmField val loadingToGarden = red(pose(50.0, 30.0))
+        // Crossed flower returns: west flower up the west side then across
+        // the top to the loading shoot pose (control x tracks the west
+        // flower intake x, so the drive starts due north); north flower
+        // down the west side to the garden shoot pose (control well west
+        // of the hive so the curve rounds its north-west corner clear).
+        @JvmField val westFlowerToLoading = red(pose(16.0, 118.0))
+        @JvmField val northFlowerToGarden = red(pose(8.0, 84.0))
         // Under-hive corridor waypoints for the tree auto's side switch: a
         // straight line between them passes under the west hive base
         // (x 43.75..49.75, y 50..94) with ~2 in of body clearance and stays west
@@ -258,6 +265,8 @@ object Constants {
             northFlowerFromLoading.setAllianceColor(color)
             gardenToLoading.setAllianceColor(color)
             loadingToGarden.setAllianceColor(color)
+            westFlowerToLoading.setAllianceColor(color)
+            northFlowerToGarden.setAllianceColor(color)
             underHiveSouth.setAllianceColor(color)
             underHiveNorth.setAllianceColor(color)
             loadingIntakeApproach.setAllianceColor(color)

@@ -43,6 +43,21 @@ public class FromShootGardenPose {
             return Position.GARDEN_SHOOT;
         }
 
+        /** Heading to turn to before shooting; a subclass ending at the
+         * loading shoot pose overrides this. */
+        protected double shootHeading() {
+            return Constants.ShootPoses.garden.heading();
+        }
+
+        /**
+         * Hive state to wait for before shooting. The garden shoot wants
+         * UNTIPPED; a subclass that ends at the loading shoot pose
+         * overrides this to TIPPED.
+         */
+        protected Field.HiveState lineupState() {
+            return Field.HiveState.UNTIPPED;
+        }
+
         @Override
         protected Command buildCommand() {
             return Commands.sequence(
@@ -52,10 +67,10 @@ public class FromShootGardenPose {
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.westFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, Constants.Timings.flowerFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing west, then turn in place
-                    // to 90 (north) for the garden shoot.
+                    // to the shoot heading.
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.flowerFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.ShootPoses.garden.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED),
+                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                    ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             ).finallyDo(() -> robot.intake.setDeployed(false));
         }
@@ -75,6 +90,66 @@ public class FromShootGardenPose {
         @Override
         public String toString() {
             return "From Shoot Garden Pose to Intake West Flower";
+        }
+    }
+
+    /**
+     * West flower intake that ends at the loading shoot pose instead of
+     * the garden one. Extends ToIntakeFromWestFlower: the outbound leg
+     * and the run sequence are identical, so only the return leg is
+     * replaced (the inherited {@code back} field is reused for the
+     * loading return) and the end pose, shoot heading and lineup state
+     * are flipped.
+     */
+    public static class ToIntakeWestFlowerToLoading extends ToIntakeFromWestFlower {
+        public ToIntakeWestFlowerToLoading(Robot robot) {
+            super(robot);
+        }
+
+        @Override
+        public Pose getEndPose() {
+            return Constants.ShootPoses.loading;
+        }
+
+        @Override
+        public Position to() {
+            return Position.LOADING_SHOOT;
+        }
+
+        @Override
+        protected double shootHeading() {
+            return Constants.ShootPoses.loading.heading();
+        }
+
+        @Override
+        protected Field.HiveState lineupState() {
+            return Field.HiveState.TIPPED;
+        }
+
+        @Override
+        protected void buildPaths() {
+            super.buildPaths();
+            // Up the west side, then across the top to the loading shoot
+            // pose. Single smooth curve; rect clearance to the west hive
+            // base: 8.7 in (min at t=0.56, center (29.5, 103.7) rounding
+            // the base's north-west corner; blue mirrors to 10.0 in).
+            // Clearance is the oriented 17.008 in body sampled along the
+            // Bezier. Reverse tangential interpolation like the other
+            // long cross-field returns -- the nose trails south then
+            // west, away from the hive -- so the sequence's turn step
+            // only settles to the loading heading. The heading still
+            // swings ~90 degrees off the west flower heading as the
+            // follow starts; that happens beside the west wall, far
+            // from the hive.
+            back = Paths
+                    .curve(Constants.IntakePoses.westFlower, Constants.PathPoses.westFlowerToLoading, Constants.ShootPoses.loading)
+                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.loading.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return "From Shoot Garden Pose to Intake West Flower to Loading";
         }
     }
 

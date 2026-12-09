@@ -6,7 +6,7 @@ import com.rmsftc.cmdlib.cmd.Command;
 import com.rmsftc.cmdlib.cmd.Commands;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
-import org.firstinspires.ftc.teamcode.planners.modules.TreeLegs;
+import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 
@@ -32,7 +32,7 @@ import java.util.function.BooleanSupplier;
  * policy ({@link TreeState#selectLeg}, the pure static form — the
  * instance form returns NONE once the control path aborts, which would
  * reintroduce the latch through the back door), the leg factory
- * ({@link TreeLegs}), and the shoot/reposition commands. Each leg is
+ * ({@link SideSwitchShoot}), and the shoot/reposition commands. Each leg is
  * wrapped exactly as the tree wraps it — a {@code runOnce} that sets
  * the leg's start pose from the verified current position before the
  * leg builds its paths — so a leg that follows a side switch starts
@@ -110,7 +110,7 @@ public final class GardenSoloCycleCommand extends Command {
         if (lastSelection == TreeState.Selection.REPOSITION) {
             current = TreeShooterCommands.reposition(robot, state);
         } else {
-            PathPlanner leg = TreeLegs.create(lastSelection.leg(), robot, state);
+            PathPlanner leg = SideSwitchShoot.create(lastSelection.leg(), robot, state);
             current = Commands.sequence(
                     Commands.runOnce(() -> leg.setStartPose(TreeState.poseFor(state.position()))),
                     leg);
