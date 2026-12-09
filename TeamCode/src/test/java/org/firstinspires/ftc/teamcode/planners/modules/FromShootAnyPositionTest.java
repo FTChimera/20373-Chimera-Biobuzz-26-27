@@ -19,7 +19,11 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * FromShootAnyPosition is the plain-leg counterpart of
@@ -32,7 +36,12 @@ import java.util.function.BiFunction;
  * delegate geometry from the declared start side; unsupported pairs
  * throw in the constructor so a bad plan fails at build time. The
  * shorter constructor form infers the intended side as the current
- * side.
+ * side. The supplier forms defer the current-side decision to leg
+ * start ({@code buildPaths()}): {@code from()} is ANY, the primary
+ * form still reports its fixed intended side, and the inferred form
+ * reports ANY with an end pose evaluated from the supplier at call
+ * time. Explicit intended sides are validated in the constructor;
+ * runtime current sides and pairs are validated at leg start.
  */
 public class FromShootAnyPositionTest {
     private Robot robot;
@@ -70,6 +79,36 @@ public class FromShootAnyPositionTest {
                 (current, intended) -> new FromShootAnyPosition.WestFlower(robot, current, intended),
                 (current, intended) -> new FromShootAnyPosition.NorthFlower(robot, current, intended),
                 (current, intended) -> new FromShootAnyPosition.PartnerPreloads(robot, current, intended));
+    }
+
+    /** The four matrix intakes as supplier-form leg factories. */
+    private List<BiFunction<Supplier<Position>, Position, PathPlanner>> supplierFactories() {
+        return Arrays.asList(
+                (current, intended) -> new FromShootAnyPosition.Garden(robot, current, intended),
+                (current, intended) -> new FromShootAnyPosition.WestFlower(robot, current, intended),
+                (current, intended) -> new FromShootAnyPosition.NorthFlower(robot, current, intended),
+                (current, intended) -> new FromShootAnyPosition.PartnerPreloads(robot, current, intended));
+    }
+
+    /** The four matrix intakes as inferred supplier-form factories. */
+    private List<Function<Supplier<Position>, PathPlanner>> inferredSupplierFactories() {
+        return Arrays.asList(
+                current -> new FromShootAnyPosition.Garden(robot, current),
+                current -> new FromShootAnyPosition.WestFlower(robot, current),
+                current -> new FromShootAnyPosition.NorthFlower(robot, current),
+                current -> new FromShootAnyPosition.PartnerPreloads(robot, current));
+    }
+
+    private static com.rmsftc.utils.math.Pose shootPose(Position side) {
+        return side == Position.GARDEN_SHOOT
+                ? Constants.ShootPoses.garden
+                : Constants.ShootPoses.loading;
+    }
+
+    private static Position otherSide(Position side) {
+        return side == Position.GARDEN_SHOOT
+                ? Position.LOADING_SHOOT
+                : Position.GARDEN_SHOOT;
     }
 
     @Test
@@ -145,5 +184,184 @@ public class FromShootAnyPositionTest {
         assertEquals("From Shoot Loading Pose to Intake Loading Preloads to Garden",
                 new FromShootAnyPosition.LoadingPreloads(robot,
                         Position.LOADING_SHOOT, Position.GARDEN_SHOOT).toString());
+    }
+
+    @Test
+    public void supplierMatrixAllCurrentIntendedPairs() {
+        int count = 0;
+        for (BiFunction<Supplier<Position>, Position, PathPlanner> factory
+                : supplierFactories()) {
+            for (Position current : SHOOT_SIDES) {
+                for (Position intended : SHOOT_SIDES) {
+                    AtomicReference<Position> side = new AtomicReference<>(current);
+                    PathPlanner leg = factory.apply(side::get, intended);
+                    assertEquals(Position.ANY, leg.from());
+                    assertEquals(intended, leg.to());
+                    assertSame(shootPose(intended), leg.getEndPose());
+                    // The declared-chain start pose is deliberately
+                    // the wrong side: a supplier leg derives its
+                    // start pose from the runtime current side.
+                    leg.preparePaths(shootPose(otherSide(current)));
+                    count++;
+                }
+            }
+        }
+        assertEquals(16, count);
+    }
+
+    @Test
+    public void supplierInferredMatrixAllSides() {
+        int count = 0;
+        for (Function<Supplier<Position>, PathPlanner> factory
+                : inferredSupplierFactories()) {
+            for (Position side : SHOOT_SIDES) {
+                AtomicReference<Position> current = new AtomicReference<>(side);
+                PathPlanner leg = factory.apply(current::get);
+                assertEquals(Position.ANY, leg.from());
+                assertEquals(Position.ANY, leg.to());
+                assertSame(shootPose(side), leg.getEndPose());
+                leg.preparePaths(shootPose(otherSide(side)));
+                count++;
+            }
+        }
+        assertEquals(8, count);
+    }
+
+    @Test
+    public void supplierDecisionIsDeferredToLegStart() {
+        AtomicReference<Position> side =
+                new AtomicReference<>(Position.GARDEN_SHOOT);
+        PathPlanner leg = new FromShootAnyPosition.WestFlower(
+                robot, side::get, Position.LOADING_SHOOT);
+        assertEquals(Position.ANY, leg.from());
+        assertEquals(Position.LOADING_SHOOT, leg.to());
+        assertSame(Constants.ShootPoses.loading, leg.getEndPose());
+        // Safe before the leg starts: no delegate chosen yet.
+        assertEquals("FromShootAnyPosition.WestFlower"
+                + " (current side decided at leg start)", leg.toString());
+
+        // Flip after construction, before start: the runtime value
+        // wins over both the construction-time value and the
+        // declared-chain start pose handed to preparePaths.
+        side.set(Position.LOADING_SHOOT);
+        leg.preparePaths(Constants.ShootPoses.garden);
+        assertEquals("From Shoot Loading Pose to Intake West Flower to Loading",
+                leg.toString());
+    }
+
+    @Test
+    public void supplierInferredEndPoseFollowsSupplierAtCallTime() {
+        AtomicReference<Position> side =
+                new AtomicReference<>(Position.GARDEN_SHOOT);
+        PathPlanner leg = new FromShootAnyPosition.NorthFlower(robot, side::get);
+        assertEquals(Position.ANY, leg.from());
+        assertEquals(Position.ANY, leg.to());
+        assertSame(Constants.ShootPoses.garden, leg.getEndPose());
+
+        side.set(Position.LOADING_SHOOT);
+        assertSame(Constants.ShootPoses.loading, leg.getEndPose());
+        leg.preparePaths(Constants.ShootPoses.garden);
+        assertEquals("From Shoot Loading Pose to Intake North Flower",
+                leg.toString());
+        assertEquals(Position.ANY, leg.to());
+    }
+
+    @Test
+    public void supplierIsNotReadAtConstruction() {
+        AtomicInteger calls = new AtomicInteger();
+        Supplier<Position> supplier = () -> {
+            calls.incrementAndGet();
+            return Position.GARDEN_SHOOT;
+        };
+        PathPlanner primary = new FromShootAnyPosition.Garden(
+                robot, supplier, Position.LOADING_SHOOT);
+        assertEquals(0, calls.get());
+        assertEquals(Position.ANY, primary.from());
+        assertEquals(Position.LOADING_SHOOT, primary.to());
+        assertSame(Constants.ShootPoses.loading, primary.getEndPose());
+        assertEquals(0, calls.get());
+        primary.preparePaths(Constants.ShootPoses.loading);
+        assertEquals(1, calls.get());
+
+        calls.set(0);
+        PathPlanner inferred = new FromShootAnyPosition.Garden(robot, supplier);
+        assertEquals(0, calls.get());
+        assertEquals(Position.ANY, inferred.from());
+        assertEquals(Position.ANY, inferred.to());
+        assertEquals(0, calls.get());
+        // Only the inferred end pose reads the supplier early.
+        assertSame(Constants.ShootPoses.garden, inferred.getEndPose());
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void supplierBadIntendedSideThrowsInConstructor() {
+        assertUnsupported(() -> new FromShootAnyPosition.Garden(robot,
+                () -> Position.GARDEN_SHOOT, Position.ANY));
+        assertUnsupported(() -> new FromShootAnyPosition.Garden(robot,
+                () -> Position.GARDEN_SHOOT, Position.GARDEN_START));
+        assertUnsupported(() -> new FromShootAnyPosition.WestFlower(robot,
+                () -> Position.GARDEN_SHOOT, null));
+        // Loading preloads: intended is known at construction, so
+        // anything but garden fails fast there.
+        assertUnsupported(() -> new FromShootAnyPosition.LoadingPreloads(robot,
+                () -> Position.LOADING_SHOOT, Position.LOADING_SHOOT));
+        assertUnsupported(() -> new FromShootAnyPosition.LoadingPreloads(robot,
+                () -> Position.LOADING_SHOOT, Position.ANY));
+        try {
+            new FromShootAnyPosition.Garden(
+                    robot, (Supplier<Position>) null, Position.GARDEN_SHOOT);
+            fail("Expected NullPointerException for null supplier");
+        } catch (NullPointerException expected) {
+            // Expected: the supplier is required.
+        }
+    }
+
+    @Test
+    public void supplierBadRuntimeSideThrowsAtLegStart() {
+        // Construction succeeds; the pair is only known at leg start.
+        PathPlanner startSide = new FromShootAnyPosition.Garden(robot,
+                () -> Position.GARDEN_START, Position.GARDEN_SHOOT);
+        assertUnsupported(() -> startSide.preparePaths(Constants.ShootPoses.garden));
+        // toString stays safe after the failed selection, for
+        // PathPlanner.start()'s failure telemetry.
+        assertEquals("FromShootAnyPosition.Garden"
+                + " (current side decided at leg start)", startSide.toString());
+
+        PathPlanner anySide = new FromShootAnyPosition.WestFlower(robot,
+                () -> Position.ANY, Position.LOADING_SHOOT);
+        assertUnsupported(() -> anySide.preparePaths(Constants.ShootPoses.garden));
+
+        PathPlanner nullSide = new FromShootAnyPosition.NorthFlower(robot,
+                () -> null, Position.GARDEN_SHOOT);
+        assertUnsupported(() -> nullSide.preparePaths(Constants.ShootPoses.garden));
+    }
+
+    @Test
+    public void supplierLoadingPreloadsRuntimeValidation() {
+        // The one supported pair, decided at leg start.
+        AtomicReference<Position> side =
+                new AtomicReference<>(Position.LOADING_SHOOT);
+        PathPlanner leg = new FromShootAnyPosition.LoadingPreloads(
+                robot, side::get, Position.GARDEN_SHOOT);
+        assertEquals(Position.ANY, leg.from());
+        assertEquals(Position.GARDEN_SHOOT, leg.to());
+        assertSame(Constants.ShootPoses.garden, leg.getEndPose());
+        leg.preparePaths(Constants.ShootPoses.garden);
+        assertEquals("From Shoot Loading Pose to Intake Loading Preloads to Garden",
+                leg.toString());
+
+        // Runtime current on the garden side has no leg.
+        PathPlanner wrongSide = new FromShootAnyPosition.LoadingPreloads(robot,
+                () -> Position.GARDEN_SHOOT, Position.GARDEN_SHOOT);
+        assertUnsupported(() -> wrongSide.preparePaths(Constants.ShootPoses.garden));
+
+        // The inferred form has no supported pair on either side.
+        for (Position current : SHOOT_SIDES) {
+            AtomicReference<Position> inferredSide = new AtomicReference<>(current);
+            PathPlanner inferred = new FromShootAnyPosition.LoadingPreloads(
+                    robot, inferredSide::get);
+            assertUnsupported(() -> inferred.preparePaths(shootPose(current)));
+        }
     }
 }
