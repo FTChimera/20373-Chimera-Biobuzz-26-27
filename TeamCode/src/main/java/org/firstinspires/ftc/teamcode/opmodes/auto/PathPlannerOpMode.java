@@ -28,7 +28,7 @@ import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
  *
  * <p>{@link #state} is the one shared {@link TreeState} for the auto.
  * Pass the same instance to every SideSwitchShoot and
- * FromShootAnyPosition TreeState-form leg in {@link #build()}: their
+ * FromShootAnyPosition leg in {@link #build()}: their
  * runtime forms read the current side from it at leg start, so a leg
  * already placed in a fixed sequence adapts after a preceding side
  * switch, and they write the end side back -- SideSwitchShoot's
@@ -36,9 +36,7 @@ import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
  * intake area), and a FromShootAnyPosition TreeState leg records
  * its intended side and intake area when it finishes naturally.
  * That read/write cycle is what keeps the shared state truthful for
- * chaining runtime legs. (FromShootAnyPosition's generic supplier
- * form can also take {@code state::position}, but it only reads;
- * prefer the TreeState form when the source is this state.) It is
+ * chaining runtime legs. It is
  * initialized in {@link #onInit()} for this auto's start position,
  * so it is ready before {@code build()} runs. Autos whose legs are
  * all plain planners can ignore it.

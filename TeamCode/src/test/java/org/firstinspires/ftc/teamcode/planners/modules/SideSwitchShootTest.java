@@ -20,26 +20,22 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
  * The planner matrix: {FromShootGardenPose, FromShootLoadingPose,
  * SideSwitchShoot} x {west flower, north flower, garden, partner
  * preload} x {garden shoot, loading shoot} = 24 planners. The plain
- * hosts fix the start side (8 legs each); SideSwitchShoot parameterizes
- * the current side, so its 8 planners cover all 16 (current, intended)
- * pairs. Supported pairs construct with matching
- * from()/to()/getEndPose(); unsupported pairs throw in the constructor
- * so a bad plan fails at build time. The two-side form infers the
- * intended side as the current side. Loading preloads are outside the
- * matrix: loading-to-garden only. The TreeState runtime forms defer
- * the current-side decision to leg start ({@code buildPaths()}):
- * {@code from()} is ANY, the fixed-intended factory form still
- * reports its intended side, and the inferred constructor form
- * reports ANY with an end pose evaluated from the state at call
- * time. Explicit intended sides are validated at construction;
- * runtime current sides and pairs are validated at leg start.
+ * hosts fix the start side (8 legs each); SideSwitchShoot reads the
+ * current side from the tree state at leg start, so its 8 planners
+ * cover all 16 (current, intended) pairs. Loading preloads are
+ * outside the matrix: loading-to-garden only. The fixed-intended
+ * form reports its intended side from to()/getEndPose(); the
+ * inferred form reports ANY with an end pose evaluated from the
+ * state at call time; from() is ANY either way, since the current
+ * side is decided at leg start ({@code buildPaths()}). Explicit
+ * intended sides are validated at construction; runtime current
+ * sides and pairs are validated at leg start.
  */
 public class SideSwitchShootTest {
     private Robot robot;
@@ -71,15 +67,6 @@ public class SideSwitchShootTest {
     private static final Position[] SHOOT_SIDES = {
             Position.GARDEN_SHOOT, Position.LOADING_SHOOT
     };
-
-    /** The four matrix intakes as SideSwitchShoot leg factories. */
-    private List<BiFunction<Position, Position, PathPlanner>> sideSwitchFactories() {
-        return Arrays.asList(
-                (current, intended) -> new SideSwitchShoot.WestFlower(robot, state, current, intended),
-                (current, intended) -> new SideSwitchShoot.NorthFlower(robot, state, current, intended),
-                (current, intended) -> new SideSwitchShoot.Garden(robot, state, current, intended),
-                (current, intended) -> new SideSwitchShoot.PartnerPreloads(robot, state, current, intended));
-    }
 
     @Test
     public void plainGardenHostMatrix() {
@@ -121,59 +108,6 @@ public class SideSwitchShootTest {
                 Position.LOADING_SHOOT, Position.LOADING_SHOOT);
     }
 
-    @Test
-    public void sideSwitchMatrixAllCurrentIntendedPairs() {
-        int count = 0;
-        for (BiFunction<Position, Position, PathPlanner> factory : sideSwitchFactories()) {
-            for (Position current : SHOOT_SIDES) {
-                for (Position intended : SHOOT_SIDES) {
-                    assertLeg(factory.apply(current, intended), current, intended);
-                    count++;
-                }
-            }
-        }
-        assertEquals(16, count);
-    }
-
-    @Test
-    public void loadingPreloadsOutsideMatrix() {
-        assertLeg(new SideSwitchShoot.LoadingPreloads(robot, state,
-                Position.LOADING_SHOOT, Position.GARDEN_SHOOT),
-                Position.LOADING_SHOOT, Position.GARDEN_SHOOT);
-    }
-
-    @Test
-    public void secondaryConstructorInfersIntendedSide() {
-        for (Position side : SHOOT_SIDES) {
-            assertLeg(new SideSwitchShoot.WestFlower(robot, state, side), side, side);
-            assertLeg(new SideSwitchShoot.NorthFlower(robot, state, side), side, side);
-            assertLeg(new SideSwitchShoot.Garden(robot, state, side), side, side);
-            assertLeg(new SideSwitchShoot.PartnerPreloads(robot, state, side), side, side);
-        }
-    }
-
-    @Test
-    public void unsupportedPairsThrow() {
-        // Loading preloads: every pair except loading-to-garden.
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(robot, state,
-                Position.LOADING_SHOOT, Position.LOADING_SHOOT));
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(robot, state,
-                Position.GARDEN_SHOOT, Position.GARDEN_SHOOT));
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(robot, state,
-                Position.GARDEN_SHOOT, Position.LOADING_SHOOT));
-        // The inferred-side form throws too: neither round trip exists.
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(robot, state,
-                Position.LOADING_SHOOT));
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(robot, state,
-                Position.GARDEN_SHOOT));
-        // Non-shoot positions are not valid current or intended sides
-        // for any matrix intake.
-        for (BiFunction<Position, Position, PathPlanner> factory : sideSwitchFactories()) {
-            assertUnsupported(() -> factory.apply(Position.GARDEN_START, Position.GARDEN_SHOOT));
-            assertUnsupported(() -> factory.apply(Position.GARDEN_SHOOT, Position.ANY));
-        }
-    }
-
     private void assertUnsupported(Runnable construction) {
         try {
             construction.run();
@@ -186,9 +120,23 @@ public class SideSwitchShootTest {
     @Test
     public void factoryMapsEveryLegId() {
         for (TreeState.LegId legId : TreeState.LegId.values()) {
+            // selectLeg only returns a leg whose from() matches the
+            // position it was given, so the runtime current side at
+            // leg start is legId.from().
+            state.setPosition(legId.from());
             PathPlanner leg = SideSwitchShoot.create(legId, robot, state);
-            assertEquals(legId.from(), leg.from());
             assertEquals(legId.to(), leg.to());
+            if (legId == TreeState.LegId.SHOOT_PRELOADS) {
+                assertEquals(Position.GARDEN_START, leg.from());
+            } else {
+                // Runtime legs cannot declare a from() at
+                // plan-validation time.
+                assertEquals(Position.ANY, leg.from());
+                // Delegate selection at leg start picks the
+                // legId.from() -> legId.to() pair; the declared-chain
+                // start pose is deliberately the wrong side.
+                leg.preparePaths(shootPose(otherSide(legId.from())));
+            }
         }
         assertTrue(SideSwitchShoot.create(TreeState.LegId.SHOOT_PRELOADS, robot, state)
                 instanceof SideSwitchShoot.ShootPreloads);
@@ -204,26 +152,31 @@ public class SideSwitchShootTest {
 
     @Test
     public void toStringNamesCurrentIntakeIntended() {
+        state.setPosition(Position.GARDEN_SHOOT);
+        PathPlanner west = new SideSwitchShoot.WestFlower(
+                robot, state, Position.LOADING_SHOOT);
+        west.preparePaths(Constants.ShootPoses.loading);
         assertEquals("From Shoot Garden Pose to Intake West Flower to Loading (side-switch)",
-                new SideSwitchShoot.WestFlower(robot, state,
-                        Position.GARDEN_SHOOT, Position.LOADING_SHOOT).toString());
+                west.toString());
+        state.setPosition(Position.LOADING_SHOOT);
+        PathPlanner north = new SideSwitchShoot.NorthFlower(robot, state);
+        north.preparePaths(Constants.ShootPoses.garden);
         assertEquals("From Shoot Loading Pose to Intake North Flower (side-switch)",
-                new SideSwitchShoot.NorthFlower(robot, state,
-                        Position.LOADING_SHOOT).toString());
+                north.toString());
         assertEquals("Shoot Preloads at Garden (side-switch)",
                 new SideSwitchShoot.ShootPreloads(robot, state).toString());
     }
 
-    /** The four matrix intakes as fixed-intended runtime factories. */
+    /** The four matrix intakes as fixed-intended factories. */
     private List<Function<Position, PathPlanner>> runtimeFactories() {
         return Arrays.asList(
-                intended -> SideSwitchShoot.WestFlower.runtime(robot, state, intended),
-                intended -> SideSwitchShoot.NorthFlower.runtime(robot, state, intended),
-                intended -> SideSwitchShoot.Garden.runtime(robot, state, intended),
-                intended -> SideSwitchShoot.PartnerPreloads.runtime(robot, state, intended));
+                intended -> new SideSwitchShoot.WestFlower(robot, state, intended),
+                intended -> new SideSwitchShoot.NorthFlower(robot, state, intended),
+                intended -> new SideSwitchShoot.Garden(robot, state, intended),
+                intended -> new SideSwitchShoot.PartnerPreloads(robot, state, intended));
     }
 
-    /** The four matrix intakes as inferred runtime factories. */
+    /** The four matrix intakes as inferred factories. */
     private List<java.util.function.Supplier<PathPlanner>> inferredRuntimeFactories() {
         return Arrays.asList(
                 () -> new SideSwitchShoot.WestFlower(robot, state),
@@ -287,7 +240,7 @@ public class SideSwitchShootTest {
     @Test
     public void runtimeDecisionIsDeferredToLegStart() {
         state.setPosition(Position.GARDEN_SHOOT);
-        PathPlanner leg = SideSwitchShoot.WestFlower.runtime(
+        PathPlanner leg = new SideSwitchShoot.WestFlower(
                 robot, state, Position.LOADING_SHOOT);
         assertEquals(Position.ANY, leg.from());
         assertEquals(Position.LOADING_SHOOT, leg.to());
@@ -297,8 +250,8 @@ public class SideSwitchShootTest {
                 + " (current side decided at leg start)", leg.toString());
 
         // Flip after construction, before start (as a preceding
-        // side switch would): the runtime value wins over both the
-        // construction-time value and the declared-chain start pose.
+        // side switch would): the runtime value wins over the
+        // declared-chain start pose.
         state.setPosition(Position.LOADING_SHOOT);
         leg.preparePaths(Constants.ShootPoses.garden);
         assertEquals("From Shoot Loading Pose to Intake West Flower (side-switch)",
@@ -323,17 +276,17 @@ public class SideSwitchShootTest {
 
     @Test
     public void runtimeBadIntendedSideThrowsAtConstruction() {
-        assertUnsupported(() -> SideSwitchShoot.Garden.runtime(
+        assertUnsupported(() -> new SideSwitchShoot.Garden(
                 robot, state, Position.ANY));
-        assertUnsupported(() -> SideSwitchShoot.Garden.runtime(
+        assertUnsupported(() -> new SideSwitchShoot.Garden(
                 robot, state, Position.GARDEN_START));
-        assertUnsupported(() -> SideSwitchShoot.WestFlower.runtime(
+        assertUnsupported(() -> new SideSwitchShoot.WestFlower(
                 robot, state, null));
         // Loading preloads: intended is known at construction, so
         // anything but garden fails fast there.
-        assertUnsupported(() -> SideSwitchShoot.LoadingPreloads.runtime(
+        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(
                 robot, state, Position.LOADING_SHOOT));
-        assertUnsupported(() -> SideSwitchShoot.LoadingPreloads.runtime(
+        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(
                 robot, state, Position.ANY));
         try {
             new SideSwitchShoot.Garden(robot, null);
@@ -342,7 +295,7 @@ public class SideSwitchShootTest {
             // Expected: the state is required.
         }
         try {
-            SideSwitchShoot.Garden.runtime(robot, null, Position.GARDEN_SHOOT);
+            new SideSwitchShoot.Garden(robot, null, Position.GARDEN_SHOOT);
             fail("Expected NullPointerException for null state");
         } catch (NullPointerException expected) {
             // Expected: the state is required.
@@ -353,7 +306,7 @@ public class SideSwitchShootTest {
     public void runtimeBadCurrentSideThrowsAtLegStart() {
         // Construction succeeds; the pair is only known at leg start.
         state.setPosition(Position.GARDEN_START);
-        PathPlanner startSide = SideSwitchShoot.Garden.runtime(
+        PathPlanner startSide = new SideSwitchShoot.Garden(
                 robot, state, Position.GARDEN_SHOOT);
         assertUnsupported(() -> startSide.preparePaths(Constants.ShootPoses.garden));
         // toString stays safe after the failed selection, for
@@ -366,7 +319,7 @@ public class SideSwitchShootTest {
         assertUnsupported(() -> anySide.preparePaths(Constants.ShootPoses.garden));
 
         state.setPosition(null);
-        PathPlanner nullSide = SideSwitchShoot.NorthFlower.runtime(
+        PathPlanner nullSide = new SideSwitchShoot.NorthFlower(
                 robot, state, Position.GARDEN_SHOOT);
         assertUnsupported(() -> nullSide.preparePaths(Constants.ShootPoses.garden));
     }
@@ -375,7 +328,7 @@ public class SideSwitchShootTest {
     public void runtimeLoadingPreloadsValidation() {
         // The one supported pair, decided at leg start.
         state.setPosition(Position.LOADING_SHOOT);
-        PathPlanner leg = SideSwitchShoot.LoadingPreloads.runtime(
+        PathPlanner leg = new SideSwitchShoot.LoadingPreloads(
                 robot, state, Position.GARDEN_SHOOT);
         assertEquals(Position.ANY, leg.from());
         assertEquals(Position.GARDEN_SHOOT, leg.to());
@@ -386,7 +339,7 @@ public class SideSwitchShootTest {
 
         // Runtime current on the garden side has no leg.
         state.setPosition(Position.GARDEN_SHOOT);
-        PathPlanner wrongSide = SideSwitchShoot.LoadingPreloads.runtime(
+        PathPlanner wrongSide = new SideSwitchShoot.LoadingPreloads(
                 robot, state, Position.GARDEN_SHOOT);
         assertUnsupported(() -> wrongSide.preparePaths(Constants.ShootPoses.garden));
 
