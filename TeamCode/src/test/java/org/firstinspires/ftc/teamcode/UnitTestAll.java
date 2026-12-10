@@ -37,6 +37,14 @@ import org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculatorTest;
 import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
 
+/**
+ * Harness entry point for the unit tests.
+ *
+ * <p>Note the double count under Gradle: Gradle also discovers every test
+ * class individually, so this suite's members run twice — 624 total test
+ * executions vs 400 unique tests as of 2026-12-09. Intentional, left as
+ * is (Shlok's call); behavior is unchanged either way.
+ */
 @RunWith(Suite.class)
 @Suite.SuiteClasses({
         OpModeStorageSimTest.class,
