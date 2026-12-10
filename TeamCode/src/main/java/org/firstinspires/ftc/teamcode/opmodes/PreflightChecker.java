@@ -202,12 +202,12 @@ public class PreflightChecker extends LinearOpMode {
             }
             telemetry.addLine("");
 
-            telemetry.addLine("Alliance: " + safeRead(() -> OpModeStorage.allianceColor.get()));
-            telemetry.addLine("USE SOTM: " + safeRead(() -> OpModeStorage.useSotm.get()));
-            telemetry.addLine("Match mode: " + safeRead(() -> OpModeStorage.matchMode.get()));
-            telemetry.addLine("Robot state: " + safeRead(() -> OpModeStorage.matchState.get())
+            telemetry.addLine("Alliance: " + safeRead(OpModeStorage.allianceColor::get));
+            telemetry.addLine("USE SOTM: " + safeRead(OpModeStorage.useSotm::get));
+            telemetry.addLine("Match mode: " + safeRead(OpModeStorage.matchMode::get));
+            telemetry.addLine("Robot state: " + safeRead(OpModeStorage.matchState::get)
                     + " (auto initialized: "
-                    + safeRead(() -> OpModeStorage.initialized.get()) + ")");
+                    + safeRead(OpModeStorage.initialized::get) + ")");
             telemetry.addLine(buildLine(BuildInfo.BUILD_TIME,
                     BuildInfo.BUILD_EPOCH_MILLIS, System.currentTimeMillis()));
 
