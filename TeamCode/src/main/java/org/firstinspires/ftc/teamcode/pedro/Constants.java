@@ -20,13 +20,14 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
 import org.firstinspires.ftc.teamcode.util.Tuple;
 import org.firstinspires.ftc.teamcode.util.Direction;
+import org.firstinspires.ftc.teamcode.planners.Constants.Hardware;
 
 @Config
 public class Constants {
-    public static Tuple<String, Direction> FRONT_LEFT_MOTOR = new Tuple<>("frontLeft", Direction.of(!SimEnvironment.isSimulation()));
-    public static Tuple<String, Direction> BACK_LEFT_MOTOR = new Tuple<>("backLeft", Direction.FORWARD);
-    public static Tuple<String, Direction> FRONT_RIGHT_MOTOR = new Tuple<>("frontRight", Direction.FORWARD);
-    public static Tuple<String, Direction> BACK_RIGHT_MOTOR = new Tuple<>("backRight", Direction.FORWARD);
+    public static Tuple<String, Direction> FRONT_LEFT_MOTOR = new Tuple<>(Hardware.FRONT_LEFT_NAME, Direction.of(!SimEnvironment.isSimulation()));
+    public static Tuple<String, Direction> BACK_LEFT_MOTOR = new Tuple<>(Hardware.BACK_LEFT_NAME, Direction.FORWARD);
+    public static Tuple<String, Direction> FRONT_RIGHT_MOTOR = new Tuple<>(Hardware.FRONT_RIGHT_NAME, Direction.FORWARD);
+    public static Tuple<String, Direction> BACK_RIGHT_MOTOR = new Tuple<>(Hardware.BACK_RIGHT_NAME, Direction.FORWARD);
 
     public static final String COMPETITION_GROUP = "                                             competition";
     public static ConfigVar<Boolean> FOLLOWER_MANUAL_BRAKE_MODE = null;
@@ -51,7 +52,7 @@ public class Constants {
 
     public static EKFPinpointConfig PINPOINT_CONFIG = new EKFPinpointConfig(
             c -> {
-                c.name.set("pinpoint");
+                c.name.set(Hardware.PINPOINT_NAME);
                 c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
                 c.xPodOffset.set(-1.0052656939649207);
                 c.yPodOffset.set(-7.002453541192483);
@@ -107,7 +108,7 @@ public class Constants {
 
 
     public static IMU createIMU(HardwareMap hardwareMap) {
-        IMU imu = hardwareMap.get(IMU.class, "imu");
+        IMU imu = hardwareMap.get(IMU.class, Hardware.IMU_NAME);
         imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
                 RevHubOrientationOnRobot.LogoFacingDirection.RIGHT,
                 RevHubOrientationOnRobot.UsbFacingDirection.UP

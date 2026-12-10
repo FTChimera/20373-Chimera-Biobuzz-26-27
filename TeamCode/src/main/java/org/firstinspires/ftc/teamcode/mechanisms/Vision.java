@@ -24,6 +24,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 import org.opencv.core.Point;
 
+import org.firstinspires.ftc.teamcode.planners.Constants;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -47,9 +48,6 @@ import kotlin.Unit;
  */
 @Config
 public class Vision {
-    public static String LIMELIGHT_NAME = "limelight";
-    public static String ARDUCAM_NAME = "Arducam";
-
     /** Limelight neural-detector pipeline. The AprilTag pipelines (old 0) are gone. */
     public static int DETECTOR_PIPELINE_INDEX = 1;
 
@@ -120,10 +118,10 @@ public class Vision {
             return;
         }
         try {
-            limelight3A = hardwareMap.get(Limelight3A.class, LIMELIGHT_NAME);
+            limelight3A = hardwareMap.get(Limelight3A.class, Constants.Hardware.LIMELIGHT_NAME);
         } catch (RuntimeException runtimeException) {
             throw new IllegalStateException(
-                    "Vision requires Limelight3A named '" + LIMELIGHT_NAME + "' in Robot Configuration.",
+                    "Vision requires Limelight3A named '" + Constants.Hardware.LIMELIGHT_NAME + "' in Robot Configuration.",
                     runtimeException
             );
         }
@@ -143,13 +141,13 @@ public class Vision {
                         return Unit.INSTANCE;
                     },
                     c -> {
-                        c.setCamera(hardwareMap.get(WebcamName.class, ARDUCAM_NAME));
+                        c.setCamera(hardwareMap.get(WebcamName.class, Constants.Hardware.ARDUCAM_NAME));
                         c.setCameraResolution(new Size(ARDUCAM_IMAGE_WIDTH, ARDUCAM_IMAGE_HEIGHT));
                         return Unit.INSTANCE;
                     });
         } catch (RuntimeException runtimeException) {
             throw new IllegalStateException(
-                    "Vision requires Arducam webcam named '" + ARDUCAM_NAME + "' in Robot Configuration.",
+                    "Vision requires Arducam webcam named '" + Constants.Hardware.ARDUCAM_NAME + "' in Robot Configuration.",
                     runtimeException
             );
         }

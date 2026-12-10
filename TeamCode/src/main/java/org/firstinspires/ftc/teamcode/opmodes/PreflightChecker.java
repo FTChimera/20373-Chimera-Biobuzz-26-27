@@ -14,8 +14,8 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
-import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.planners.Constants.Hardware;
 import org.firstinspires.ftc.teamcode.util.BuildInfo;
 import org.firstinspires.ftc.teamcode.util.hardware.lights.gobilda.GoBildaPrismDriver;
 
@@ -42,9 +42,8 @@ import java.util.function.Supplier;
  *       deploy is obvious (stamped by the generateBuildInfo Gradle task).</li>
  * </ul>
  *
- * <p>Device names mirror where the competition code resolves them; if a name
- * changes there, change it here too (the source of each name is noted in
- * {@link #requiredDevices()}).
+ * <p>Device names come from {@code Constants.Hardware} in Common.kt, the
+ * single source of truth the competition code also resolves them through.
  */
 @TeleOp(name = "Preflight Checker", group = Constants.COMPETITION_GROUP)
 public class PreflightChecker extends LinearOpMode {
@@ -75,29 +74,29 @@ public class PreflightChecker extends LinearOpMode {
      */
     static List<Requirement> requiredDevices() {
         List<Requirement> devices = new ArrayList<>();
-        // Drive motors (pedro/Constants.java FRONT_LEFT_MOTOR etc.).
-        devices.add(new Requirement(Constants.FRONT_LEFT_MOTOR.getA(), DcMotorEx.class));
-        devices.add(new Requirement(Constants.BACK_LEFT_MOTOR.getA(), DcMotorEx.class));
-        devices.add(new Requirement(Constants.FRONT_RIGHT_MOTOR.getA(), DcMotorEx.class));
-        devices.add(new Requirement(Constants.BACK_RIGHT_MOTOR.getA(), DcMotorEx.class));
-        // Pinpoint localizer (name set in pedro/Constants.java PINPOINT_CONFIG).
-        devices.add(new Requirement("pinpoint", GoBildaPinpointDriver.class));
+        // Drive motors.
+        devices.add(new Requirement(Hardware.FRONT_LEFT_NAME, DcMotorEx.class));
+        devices.add(new Requirement(Hardware.BACK_LEFT_NAME, DcMotorEx.class));
+        devices.add(new Requirement(Hardware.FRONT_RIGHT_NAME, DcMotorEx.class));
+        devices.add(new Requirement(Hardware.BACK_RIGHT_NAME, DcMotorEx.class));
+        // Pinpoint localizer.
+        devices.add(new Requirement(Hardware.PINPOINT_NAME, GoBildaPinpointDriver.class));
         // Hub IMU (pedro/Constants.java createIMU; currently no production
         // caller, but it is part of the expected configuration).
-        devices.add(new Requirement("imu", IMU.class));
-        // Intake + deployer (mechanisms/Intake.java).
-        devices.add(new Requirement("intake", DcMotorEx.class));
-        devices.add(new Requirement("deployer", Servo.class));
-        // Transfer (mechanisms/Transfer.java).
-        devices.add(new Requirement("transfer", DcMotorEx.class));
-        // Shooter (mechanisms/Shooter.java).
-        devices.add(new Requirement("mainShooter", DcMotorEx.class));
-        devices.add(new Requirement("counterShooter", DcMotorEx.class));
-        // Vision (mechanisms/Vision.java): Limelight detector + ArduCam webcam.
-        devices.add(new Requirement(Vision.LIMELIGHT_NAME, Limelight3A.class));
-        devices.add(new Requirement(Vision.ARDUCAM_NAME, WebcamName.class));
-        // Lights (mechanisms/Lights.java).
-        devices.add(new Requirement("prism", GoBildaPrismDriver.class));
+        devices.add(new Requirement(Hardware.IMU_NAME, IMU.class));
+        // Intake + deployer.
+        devices.add(new Requirement(Hardware.INTAKE_NAME, DcMotorEx.class));
+        devices.add(new Requirement(Hardware.DEPLOYER_NAME, Servo.class));
+        // Transfer.
+        devices.add(new Requirement(Hardware.TRANSFER_NAME, DcMotorEx.class));
+        // Shooter.
+        devices.add(new Requirement(Hardware.MAIN_SHOOTER_NAME, DcMotorEx.class));
+        devices.add(new Requirement(Hardware.COUNTER_SHOOTER_NAME, DcMotorEx.class));
+        // Vision: Limelight detector + ArduCam webcam.
+        devices.add(new Requirement(Hardware.LIMELIGHT_NAME, Limelight3A.class));
+        devices.add(new Requirement(Hardware.ARDUCAM_NAME, WebcamName.class));
+        // Lights.
+        devices.add(new Requirement(Hardware.PRISM_NAME, GoBildaPrismDriver.class));
         return devices;
     }
 

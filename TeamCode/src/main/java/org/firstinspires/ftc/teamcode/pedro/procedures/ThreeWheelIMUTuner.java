@@ -15,6 +15,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import org.firstinspires.ftc.teamcode.planners.Constants;
 import java.util.List;
 
 public class ThreeWheelIMUTuner extends Procedure {
@@ -22,7 +23,7 @@ public class ThreeWheelIMUTuner extends Procedure {
     private static String leftEncoderName = "lf";
     private static String rightEncoderName = "rr";
     private static String strafeEncoderName = "lr";
-    private static String imuName = "imu";
+    private static String imuName = Constants.Hardware.IMU_NAME;
     private static RevHubOrientationOnRobot.LogoFacingDirection logoDirection =
             RevHubOrientationOnRobot.LogoFacingDirection.UP;
     private static RevHubOrientationOnRobot.UsbFacingDirection usbDirection =
@@ -39,7 +40,7 @@ public class ThreeWheelIMUTuner extends Procedure {
         Inputs.Field<String> leftEncoder = setup.s("Left Encoder Motor Name").withDefault("lf");
         Inputs.Field<String> rightEncoder = setup.s("Right Encoder Motor Name").withDefault("rr");
         Inputs.Field<String> strafeEncoder = setup.s("Strafe Encoder Motor Name").withDefault("lr");
-        Inputs.Field<String> imu = setup.s("IMU HardwareMap Name").withDefault("imu");
+        Inputs.Field<String> imu = setup.s("IMU HardwareMap Name").withDefault(Constants.Hardware.IMU_NAME);
         Inputs.Field<RevHubOrientationOnRobot.LogoFacingDirection> logo =
                 setup.e("Logo Facing Direction", RevHubOrientationOnRobot.LogoFacingDirection.class)
                         .withDefault(RevHubOrientationOnRobot.LogoFacingDirection.UP);

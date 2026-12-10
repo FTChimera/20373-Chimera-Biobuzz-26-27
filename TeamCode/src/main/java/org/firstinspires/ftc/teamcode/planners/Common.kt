@@ -109,7 +109,8 @@ fun reversingTangent(
 }
 
 /**
- * Single home for TeamCode's numeric constants (draft, Phase 1: definitions
+ * Single home for TeamCode's numeric constants and hardware device names
+ * (draft, Phase 1: definitions
  * only). Every leaf is a `const val` unless flagged: poses stay `@JvmField
  * val`, computed values are plain `val`, shot tables are `val` lists, and
  * AprilTag clusters are `val intArrayOf`. Same numeric value with a different
@@ -173,6 +174,31 @@ object Constants {
         // after leaving it (path-completion t-values, 0-1 along the leg)
         const val flowerIntakeDeployTValue = 0.1
         const val flowerIntakeStowTValue = 0.5
+    }
+
+    object Hardware {
+        // HardwareMap / robot-configuration device names: the single source
+        // of truth for every production device. These strings must match the
+        // names in the active robot configuration exactly (including the
+        // capital A in ARDUCAM_NAME); production code, tuners, and the
+        // Preflight Checker all read them from here. Names only -- motor
+        // directions, servo positions, ticks, and pod offsets stay with
+        // their subsystems. robotDev-only names (ledStrip, servoLeft,
+        // servoRight, mainMotor) deliberately stay local to those OpModes.
+        const val FRONT_LEFT_NAME = "frontLeft"
+        const val BACK_LEFT_NAME = "backLeft"
+        const val FRONT_RIGHT_NAME = "frontRight"
+        const val BACK_RIGHT_NAME = "backRight"
+        const val PINPOINT_NAME = "pinpoint"
+        const val IMU_NAME = "imu"
+        const val INTAKE_NAME = "intake"
+        const val DEPLOYER_NAME = "deployer"
+        const val TRANSFER_NAME = "transfer"
+        const val MAIN_SHOOTER_NAME = "mainShooter"
+        const val COUNTER_SHOOTER_NAME = "counterShooter"
+        const val LIMELIGHT_NAME = "limelight"
+        const val ARDUCAM_NAME = "Arducam"
+        const val PRISM_NAME = "prism"
     }
 
     object StartPoses {

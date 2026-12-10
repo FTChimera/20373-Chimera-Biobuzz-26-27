@@ -22,6 +22,7 @@ import org.firstinspires.ftc.teamcode.pedro.procedures.PinpointTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.RobotDevelopmentTester;
 import org.firstinspires.ftc.teamcode.pedro.procedures.ShooterPIDSVATuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
+import org.firstinspires.ftc.teamcode.planners.Constants.Hardware;
 import com.rmsftc.utils.AllianceColor;
 
 import dev.frozenmilk.sinister.sdk.apphooks.OnCreateEventLoop;
@@ -65,7 +66,7 @@ public class Tuning {
     @Tuner(name = "Robot Development Tester 1")
     public static Procedure robotDevTester1() { return new RobotDevelopmentTester(
             hardwareMap -> {
-                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "intake");
+                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.INTAKE_NAME);
                 dcMotorEx.setDirection(DcMotorSimple.Direction.FORWARD);
                 return dcMotorEx;
             },
@@ -73,7 +74,7 @@ public class Tuning {
                 return new Shooter(hardwareMap, AllianceColor.BLUE);
             },
             hardwareMap -> {
-                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "transfer");
+                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.TRANSFER_NAME);
                 dcMotorEx.setDirection(DcMotorSimple.Direction.FORWARD);
                 return dcMotorEx;
             }
@@ -82,7 +83,7 @@ public class Tuning {
     @Tuner(name = "Robot Development Tester 2")
     public static Procedure robotDevTester2() { return new RobotDevelopmentTester(
             hardwareMap -> {
-                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "intake");
+                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.INTAKE_NAME);
                 dcMotorEx.setDirection(DcMotorSimple.Direction.REVERSE);
                 return dcMotorEx;
             },
@@ -90,7 +91,7 @@ public class Tuning {
                 return new Shooter(hardwareMap, AllianceColor.BLUE);
             },
             hardwareMap -> {
-                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "transfer");
+                DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.TRANSFER_NAME);
                 dcMotorEx.setDirection(DcMotorSimple.Direction.FORWARD);
                 return dcMotorEx;
             }
@@ -100,7 +101,7 @@ public class Tuning {
     public static Procedure shooterPIDSVATuner() {
         return new ShooterPIDSVATuner(
                 hardwareMap -> {
-                    DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "mainShooter");
+                    DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.MAIN_SHOOTER_NAME);
                     dcMotorEx.setDirection(DcMotorSimple.Direction.FORWARD);
                     return dcMotorEx;
                 },
@@ -114,7 +115,7 @@ public class Tuning {
     public static Procedure counterRollerPIDSVATuner() {
         return new ShooterPIDSVATuner(
                 hardwareMap -> {
-                    DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "counterShooter");
+                    DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.COUNTER_SHOOTER_NAME);
                     // REVERSE, matching production Shooter.java (flipped in
                     // the Nov 15 tuning). The tuner learns the direction
                     // signs from the setup OpModes, so it spins the wheel
@@ -143,12 +144,12 @@ public class Tuning {
         return new ShooterPIDSVATuner(
                 java.util.List.of(
                         new ShooterPIDSVATuner.MotorSpec("main", hardwareMap -> {
-                            DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "mainShooter");
+                            DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.MAIN_SHOOTER_NAME);
                             dcMotorEx.setDirection(DcMotorSimple.Direction.FORWARD);
                             return dcMotorEx;
                         }),
                         new ShooterPIDSVATuner.MotorSpec("counter", hardwareMap -> {
-                            DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, "counterShooter");
+                            DcMotorEx dcMotorEx = hardwareMap.get(DcMotorEx.class, Hardware.COUNTER_SHOOTER_NAME);
                             // REVERSE, matching production Shooter.java.
                             dcMotorEx.setDirection(DcMotorSimple.Direction.REVERSE);
                             return dcMotorEx;

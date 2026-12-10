@@ -57,8 +57,8 @@ public class FlywheelSimulationTest {
         final Shooter shooter;
 
         ShooterRig() {
-            hardware.register("mainShooter", main);
-            hardware.register("counterShooter", counter);
+            hardware.register(Constants.Hardware.MAIN_SHOOTER_NAME, main);
+            hardware.register(Constants.Hardware.COUNTER_SHOOTER_NAME, counter);
             hardware.register("battery", battery);
             shooter = new Shooter(hardware, AllianceColor.RED, simulation.clock);
             configureSyntheticGains(shooter.mainMotor);
@@ -253,7 +253,7 @@ public class FlywheelSimulationTest {
     @Test public void timerAndTransferKickUseStrictFakeClockBoundaryAndRestorePreviousMode() {
         FakeHardwareMap hardware = hardwareMap();
         FakeDcMotorEx motor = plantMotor();
-        hardware.register("transfer", motor);
+        hardware.register(Constants.Hardware.TRANSFER_NAME, motor);
         Transfer transfer = new Transfer(hardware, simulation.clock);
         transfer.slow();
         transfer.update();

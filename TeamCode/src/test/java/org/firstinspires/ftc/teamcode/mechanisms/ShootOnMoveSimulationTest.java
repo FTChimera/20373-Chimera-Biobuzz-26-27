@@ -44,11 +44,11 @@ public class ShootOnMoveSimulationTest {
         }
 
         RobotRig(double startHeading) {
-            hardware.register("mainShooter", main);
-            hardware.register("counterShooter", counter);
-            hardware.register("intake", intake);
-            hardware.register("transfer", transfer);
-            hardware.register("deployer", new FakeServo());
+            hardware.register(Constants.Hardware.MAIN_SHOOTER_NAME, main);
+            hardware.register(Constants.Hardware.COUNTER_SHOOTER_NAME, counter);
+            hardware.register(Constants.Hardware.INTAKE_NAME, intake);
+            hardware.register(Constants.Hardware.TRANSFER_NAME, transfer);
+            hardware.register(Constants.Hardware.DEPLOYER_NAME, new FakeServo());
             hardware.register("battery", new FakeVoltageSensor(12));
             Pose goal = Field.HiveState.UNTIPPED.goalPose(AllianceColor.RED);
             Pose pose = new Pose(goal.x() - 40, goal.y(), startHeading);

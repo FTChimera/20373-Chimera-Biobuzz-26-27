@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Utility;
 
 import org.firstinspires.ftc.teamcode.util.Color;
 import org.firstinspires.ftc.teamcode.util.Direction;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 
 @Utility
 public class PrismConfig extends LinearOpMode {
@@ -12,7 +13,7 @@ public class PrismConfig extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        prism = hardwareMap.get(GoBildaPrismDriver.class, "prism");
+        prism = hardwareMap.get(GoBildaPrismDriver.class, Constants.Hardware.PRISM_NAME);
 
         prism.clearAllAnimations();
         waitForStart();

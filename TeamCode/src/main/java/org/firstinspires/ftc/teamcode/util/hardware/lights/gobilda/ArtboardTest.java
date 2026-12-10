@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.util.hardware.lights.gobilda;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 
 @Utility
 public class ArtboardTest extends OpMode {
@@ -13,7 +14,7 @@ public class ArtboardTest extends OpMode {
      */
     @Override
     public void init() {
-        prismDriver = hardwareMap.get(GoBildaPrismDriver.class, "prism");
+        prismDriver = hardwareMap.get(GoBildaPrismDriver.class, Constants.Hardware.PRISM_NAME);
         prismDriver.clearAllAnimations();
     }
 

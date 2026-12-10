@@ -4,6 +4,7 @@ package org.firstinspires.ftc.teamcode.util.hardware.lights.gobilda;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 
 
 @Utility(name="Prism test", description="Test the prism features using gp1")
@@ -19,7 +20,7 @@ public class PrismTest extends LinearOpMode {
          * Initialize the hardware variables. Note that the strings used here must correspond
          * to the names assigned during the robot configuration step on the driver's station.
          */
-        prism = hardwareMap.get(GoBildaPrismDriver.class, "prism");
+        prism = hardwareMap.get(GoBildaPrismDriver.class, Constants.Hardware.PRISM_NAME);
         int brightness = 50;
         int start = 0;
         int end = 18;

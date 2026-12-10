@@ -53,7 +53,7 @@ public class SimSotmAimTest extends OpMode {
             startPose = new Pose(Constants.ShootPoses.garden.x(), Constants.ShootPoses.garden.y(),
                     Constants.ShootPoses.garden.heading());
             robot = new Robot(telemetry, hardwareMap, AllianceColor.RED, RobotMode.TELEOP, startPose);
-            transferMotor = hardwareMap.get(DcMotorEx.class, "transfer");
+            transferMotor = hardwareMap.get(DcMotorEx.class, Constants.Hardware.TRANSFER_NAME);
             robot.setSmartIntakeControl(false);
             robot.setSmartShooterControl(false);
             robot.debug = false;

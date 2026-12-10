@@ -89,7 +89,7 @@ public class Shooter {
     public Shooter(HardwareMap hardwareMap, AllianceColor color, Clock clock) {
         this.color = color;
         mainMotor = new SmartFlywheel(
-                hardwareMap.get(DcMotorEx.class, "mainShooter"),
+                hardwareMap.get(DcMotorEx.class, Constants.Hardware.MAIN_SHOOTER_NAME),
                 Controller.doubleFlywheelFullVelocity(mainConstants, clock),
                 new SmartFlywheel.Params(Constants.Shooter.SmartFlywheel.TICKS_PER_REV, 1),
                 hardwareMap.voltageSensor
@@ -98,7 +98,7 @@ public class Shooter {
         mainMotor.motor.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
         counterRoller = new SmartFlywheel(
-                hardwareMap.get(DcMotorEx.class, "counterShooter"),
+                hardwareMap.get(DcMotorEx.class, Constants.Hardware.COUNTER_SHOOTER_NAME),
                 Controller.doubleFlywheelFullVelocity(counterConstants, clock),
                 new SmartFlywheel.Params(Constants.Shooter.SmartFlywheel.TICKS_PER_REV, 1),
                 hardwareMap.voltageSensor

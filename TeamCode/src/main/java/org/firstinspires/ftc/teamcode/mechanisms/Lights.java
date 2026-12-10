@@ -101,7 +101,7 @@ public class Lights {
             return;
         }
         try {
-            prism = hardwareMap.get(GoBildaPrismDriver.class, "prism");
+            prism = hardwareMap.get(GoBildaPrismDriver.class, Constants.Hardware.PRISM_NAME);
         } catch (RuntimeException ignored) {
             throw new IllegalStateException("Prism not found in config");
         }

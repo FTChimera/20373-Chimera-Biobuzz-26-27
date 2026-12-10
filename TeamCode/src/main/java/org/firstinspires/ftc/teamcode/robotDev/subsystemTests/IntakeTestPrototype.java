@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import com.rmsftc.utils.AllianceColor;
 import org.firstinspires.ftc.teamcode.util.Direction;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 
 /** An Intake without the CRServos */
 public class IntakeTestPrototype {
@@ -30,7 +31,7 @@ public class IntakeTestPrototype {
     public boolean allowOverrideOverEject = false;
 
     public IntakeTestPrototype(HardwareMap map, AllianceColor color) {
-        mainMotor = new CachedMotor(map.get(DcMotorEx.class, "intake"), 0.1);
+        mainMotor = new CachedMotor(map.get(DcMotorEx.class, Constants.Hardware.INTAKE_NAME), 0.1);
 
         mainMotor.setDirection(Direction.FORWARD.toMotor());
         internalSet(0);

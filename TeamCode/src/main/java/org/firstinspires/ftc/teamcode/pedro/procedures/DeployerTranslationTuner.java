@@ -3,11 +3,11 @@ package org.firstinspires.ftc.teamcode.pedro.procedures;
 import com.pedropathing.tuning.autotune.Procedure;
 import com.pedropathing.tuning.autotune.TuningOpMode;
 import com.qualcomm.robotcore.hardware.Servo;
-
 import org.firstinspires.ftc.teamcode.planners.Constants;
 
+
 public class DeployerTranslationTuner extends Procedure {
-    private static final String DEPLOYER_NAME = "deployer";
+    private static final String DEPLOYER_NAME = Constants.Hardware.DEPLOYER_NAME;
     private static final double START_POSITION = 0.2;
 
     public DeployerTranslationTuner() {

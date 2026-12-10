@@ -6,6 +6,7 @@ import com.acmerobotics.dashboard.config.VariableProvider;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 
 
 @Utility
@@ -15,8 +16,8 @@ public class IntakeAndTransferTest extends OpMode {
     ValueProvider<Double> transferProvider = new VariableProvider<>(0.0);
     DcMotor intakeMotor;
     public void init() {
-        transferMotor = hardwareMap.dcMotor.get("transfer");
-        intakeMotor = hardwareMap.dcMotor.get("intake");
+        transferMotor = hardwareMap.dcMotor.get(Constants.Hardware.TRANSFER_NAME);
+        intakeMotor = hardwareMap.dcMotor.get(Constants.Hardware.INTAKE_NAME);
         FtcDashboard.getInstance().addConfigVariable("test", "Intake Power", powerProvider);
         FtcDashboard.getInstance().addConfigVariable("test", "Transfer Power", transferProvider);
     }

@@ -34,6 +34,7 @@ import org.firstinspires.ftc.teamcode.util.hardware.lights.gobilda.GoBildaPrismD
 import org.firstinspires.ftc.teamcode.util.Color;
 import org.firstinspires.ftc.teamcode.util.hardware.lights.gobilda.PrismAnimations;
 
+import org.firstinspires.ftc.teamcode.planners.Constants;
 import java.util.concurrent.TimeUnit;
 
 /*
@@ -172,7 +173,7 @@ public class GoBildaPrismConfigurator extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        prism = hardwareMap.get(GoBildaPrismDriver.class,"prism");
+        prism = hardwareMap.get(GoBildaPrismDriver.class,Constants.Hardware.PRISM_NAME);
 
         telemetry.addLine("Welcome to the Prism Configurator, enjoy these fun stats " +
                 "and click the 'Play' button to continue");

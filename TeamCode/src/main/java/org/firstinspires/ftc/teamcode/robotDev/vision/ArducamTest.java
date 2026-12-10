@@ -10,6 +10,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraIntrinsics;
 import org.firstinspires.ftc.teamcode.mechanisms.Vision;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.hardware.sensors.Arducam;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
@@ -43,7 +44,7 @@ public class ArducamTest extends LinearOpMode {
                     return Unit.INSTANCE;
                 },
                 (c) -> {
-                    c.setCamera(hardwareMap.get(WebcamName.class, Vision.ARDUCAM_NAME));
+                    c.setCamera(hardwareMap.get(WebcamName.class, Constants.Hardware.ARDUCAM_NAME));
                     c.setCameraResolution(new Size(Vision.ARDUCAM_IMAGE_WIDTH, Vision.ARDUCAM_IMAGE_HEIGHT));
                     return Unit.INSTANCE;
                 }

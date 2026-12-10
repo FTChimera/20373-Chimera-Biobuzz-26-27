@@ -52,10 +52,10 @@ public class RobotUpdateTest {
         LoopRig(FakeClock clock) {
             this.clock = clock;
             FakeHardwareMap hardware = new FakeHardwareMap();
-            for (String name : new String[]{"intake", "transfer", "mainShooter", "counterShooter"}) {
+            for (String name : new String[]{Constants.Hardware.INTAKE_NAME, Constants.Hardware.TRANSFER_NAME, Constants.Hardware.MAIN_SHOOTER_NAME, Constants.Hardware.COUNTER_SHOOTER_NAME}) {
                 hardware.register(name, new FakeDcMotorEx());
             }
-            hardware.register("deployer", new FakeServo());
+            hardware.register(Constants.Hardware.DEPLOYER_NAME, new FakeServo());
             hardware.register("battery", battery);
             Pose goal = Field.HiveState.UNTIPPED.goalPose(AllianceColor.RED);
             robot = spy(new Robot(telemetry, hardware, AllianceColor.RED, RobotMode.TELEOP,

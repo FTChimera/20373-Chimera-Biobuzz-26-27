@@ -27,9 +27,9 @@ public class SimIntakeTransferTest extends OpMode {
     @Override public void init() {
         boolean success = false;
         try {
-            intakeMotor = hardwareMap.get(DcMotorEx.class, "intake");
-            transferMotor = hardwareMap.get(DcMotorEx.class, "transfer");
-            deployer = hardwareMap.get(Servo.class, "deployer");
+            intakeMotor = hardwareMap.get(DcMotorEx.class, Constants.Hardware.INTAKE_NAME);
+            transferMotor = hardwareMap.get(DcMotorEx.class, Constants.Hardware.TRANSFER_NAME);
+            deployer = hardwareMap.get(Servo.class, Constants.Hardware.DEPLOYER_NAME);
             metrics = new IntakeSequenceMetrics(Constants.Intake.FULL_POWER, Constants.Transfer.SLOW_POWER,
                     Constants.Intake.Deployer.DEPLOYED_POSITION + Constants.Intake.Deployer.TRANSLATION_FACTOR,
                     Constants.Intake.Deployer.STOWED_POSITION + Constants.Intake.Deployer.TRANSLATION_FACTOR);

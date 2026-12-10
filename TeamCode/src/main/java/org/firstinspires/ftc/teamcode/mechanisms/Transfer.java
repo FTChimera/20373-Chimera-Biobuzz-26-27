@@ -37,7 +37,7 @@ public class Transfer {
 
     public Transfer(HardwareMap hardwareMap, Clock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
-        transferMotor = new CachedMotor(hardwareMap.get(DcMotorEx.class, "transfer"), Constants.Transfer.CACHE_INTERVAL_S);
+        transferMotor = new CachedMotor(hardwareMap.get(DcMotorEx.class, Constants.Hardware.TRANSFER_NAME), Constants.Transfer.CACHE_INTERVAL_S);
         transferMotor.setDirection(Direction.FORWARD.toMotor());
     }
 

@@ -35,8 +35,8 @@ public class Intake {
     public boolean allowOverrideOverEject = false;
 
     public Intake(HardwareMap map, AllianceColor color) {
-        this(new CachedMotor(map.get(DcMotorEx.class, "intake"), Constants.Intake.CACHE_INTERVAL_S),
-                map.get(Servo.class, "deployer"), color);
+        this(new CachedMotor(map.get(DcMotorEx.class, Constants.Hardware.INTAKE_NAME), Constants.Intake.CACHE_INTERVAL_S),
+                map.get(Servo.class, Constants.Hardware.DEPLOYER_NAME), color);
     }
 
     Intake(CachedMotor mainMotor, Servo deployer, AllianceColor color) {

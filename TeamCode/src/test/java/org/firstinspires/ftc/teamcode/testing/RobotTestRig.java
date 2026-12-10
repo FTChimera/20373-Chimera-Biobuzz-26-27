@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.fakeHw.FakeVoltageSensor;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
+import org.firstinspires.ftc.teamcode.planners.Constants.Hardware;
 import org.firstinspires.ftc.teamcode.util.FakeClock;
 
 import java.util.ArrayList;
@@ -77,10 +78,10 @@ public final class RobotTestRig implements AutoCloseable {
                 frontLeft, frontRight, backLeft, backRight));
         motors = Collections.unmodifiableList(Arrays.asList(frontLeft, frontRight,
                 backLeft, backRight, intake, transfer, mainShooter, counterShooter));
-        String[] names = {"frontLeft", "frontRight", "backLeft", "backRight",
-                "intake", "transfer", "mainShooter", "counterShooter"};
+        String[] names = {Hardware.FRONT_LEFT_NAME, Hardware.FRONT_RIGHT_NAME, Hardware.BACK_LEFT_NAME, Hardware.BACK_RIGHT_NAME,
+                Hardware.INTAKE_NAME, Hardware.TRANSFER_NAME, Hardware.MAIN_SHOOTER_NAME, Hardware.COUNTER_SHOOTER_NAME};
         for (int i = 0; i < names.length; i++) hardwareMap.register(names[i], motors.get(i));
-        hardwareMap.register("deployer", deployer);
+        hardwareMap.register(Hardware.DEPLOYER_NAME, deployer);
         hardwareMap.register("battery", voltage);
         for (FakeDcMotorEx motor : driveMotors) {
             motor.setFreeSpeedTicksPerSecond(WHEEL_FREE_SPEED);
