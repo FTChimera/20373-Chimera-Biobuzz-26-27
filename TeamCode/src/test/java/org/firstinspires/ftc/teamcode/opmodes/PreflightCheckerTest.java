@@ -12,7 +12,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Preflight Checker: low-battery threshold and the tryGet device sweep. */
+/** Preflight Checker: low-battery threshold, the tryGet device sweep, and
+ * the build-time line. */
 public class PreflightCheckerTest {
 
     @Test
@@ -51,5 +52,30 @@ public class PreflightCheckerTest {
         for (PreflightChecker.Requirement requirement : missing) {
             assertFalse(requirement.name.equals("intake"));
         }
+    }
+
+    @Test
+    public void formatAgeScalesMinutesHoursDays() {
+        long minute = 60_000L;
+        long hour = 60 * minute;
+        assertEquals("0m", PreflightChecker.formatAge(0));
+        assertEquals("0m", PreflightChecker.formatAge(-5 * minute));
+        assertEquals("12m", PreflightChecker.formatAge(12 * minute));
+        assertEquals("59m", PreflightChecker.formatAge(59 * minute));
+        assertEquals("1h 0m", PreflightChecker.formatAge(hour));
+        assertEquals("2h 14m", PreflightChecker.formatAge(2 * hour + 14 * minute));
+        assertEquals("47h 59m", PreflightChecker.formatAge(47 * hour + 59 * minute));
+        assertEquals("2d", PreflightChecker.formatAge(48 * hour));
+        assertEquals("9d", PreflightChecker.formatAge(9 * 24 * hour + 3 * hour));
+    }
+
+    @Test
+    public void buildLineShowsTimeAndAgeOrPlaceholder() {
+        long built = 1_700_000_000_000L;
+        assertEquals("Built: Dec 9, 5:31 PM PST (2h 14m ago)",
+                PreflightChecker.buildLine("Dec 9, 5:31 PM PST", built,
+                        built + (2 * 60 + 14) * 60_000L));
+        assertEquals("Built: unknown (placeholder, not a Gradle build)",
+                PreflightChecker.buildLine("unknown", 0L, built));
     }
 }

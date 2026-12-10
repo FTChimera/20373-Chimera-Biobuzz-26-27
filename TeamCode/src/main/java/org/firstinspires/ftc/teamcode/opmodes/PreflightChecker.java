@@ -16,6 +16,7 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.util.BuildInfo;
 import org.firstinspires.ftc.teamcode.util.hardware.lights.gobilda.GoBildaPrismDriver;
 
 import java.util.ArrayList;
@@ -36,7 +37,9 @@ import java.util.function.Supplier;
  *       code resolves, webcams included — either all found, or the missing
  *       ones listed by type and config name;</li>
  *   <li>the stored alliance color, USE SOTM flag, match mode, and robot
- *       state (match phase + whether an auto has initialized).</li>
+ *       state (match phase + whether an auto has initialized);</li>
+ *   <li>when this build was compiled and how long ago that was, so a stale
+ *       deploy is obvious (stamped by the generateBuildInfo Gradle task).</li>
  * </ul>
  *
  * <p>Device names mirror where the competition code resolves them; if a name
@@ -114,6 +117,30 @@ public class PreflightChecker extends LinearOpMode {
         return !(volts >= LOW_BATTERY_VOLTS);
     }
 
+    /** Age of the build: minutes under an hour, hours+minutes under two
+     * days, whole days beyond that. Negative (clock skew) reads as 0m. */
+    static String formatAge(long ageMillis) {
+        long minutes = Math.max(0L, ageMillis) / 60_000L;
+        if (minutes < 60) {
+            return minutes + "m";
+        }
+        long hours = minutes / 60;
+        if (hours < 48) {
+            return hours + "h " + (minutes % 60) + "m";
+        }
+        return (hours / 24) + "d";
+    }
+
+    /** The "Built:" telemetry line; epoch 0 is the checked-in placeholder,
+     * meaning this code was not compiled by a Gradle build. */
+    static String buildLine(String buildTime, long buildEpochMillis, long nowMillis) {
+        if (buildEpochMillis <= 0) {
+            return "Built: unknown (placeholder, not a Gradle build)";
+        }
+        return "Built: " + buildTime + " ("
+                + formatAge(nowMillis - buildEpochMillis) + " ago)";
+    }
+
     /** Lowest positive voltage-sensor reading, or NaN if there is none. */
     private double batteryVolts() {
         double result = Double.NaN;
@@ -182,6 +209,8 @@ public class PreflightChecker extends LinearOpMode {
             telemetry.addLine("Robot state: " + safeRead(() -> OpModeStorage.matchState.get())
                     + " (auto initialized: "
                     + safeRead(() -> OpModeStorage.initialized.get()) + ")");
+            telemetry.addLine(buildLine(BuildInfo.BUILD_TIME,
+                    BuildInfo.BUILD_EPOCH_MILLIS, System.currentTimeMillis()));
 
             telemetry.update();
             sleep(100);
