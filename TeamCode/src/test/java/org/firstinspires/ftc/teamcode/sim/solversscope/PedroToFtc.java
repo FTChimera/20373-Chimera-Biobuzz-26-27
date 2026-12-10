@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.sim.solversscope;
 
 import com.pedropathing.math.Pose;
 
+import org.firstinspires.ftc.teamcode.planners.Constants;
+
 /**
  * Pedro Pathing pose to SolversScope FTC log frame.
  *
@@ -30,7 +32,7 @@ import com.pedropathing.math.Pose;
  */
 public final class PedroToFtc {
     /** Field center in inches for Chimera's 141.5 in field. */
-    public static final double FIELD_CENTER_IN = 70.75;
+    public static final double FIELD_CENTER_IN = Constants.Field.SIZE_IN / 2;
     public static final double INCHES_PER_METER = 39.3700787;
 
     /** A pose in SolversScope's FTC log frame (meters, radians). */
