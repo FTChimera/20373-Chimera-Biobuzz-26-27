@@ -268,7 +268,7 @@ public class VisionArducamTest {
     }
 
     @Test
-    public void detectorResultAdapterMapsTheFourReportedNumbers() {
+    public void detectorResultAdapterMapsTheFourReportedNumbers() throws Exception {
         JSONObject json = new JSONObject();
         json.put("class", "yellow_pollen");
         json.put("conf", 87.0);
