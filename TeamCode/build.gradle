@@ -116,6 +116,10 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     // Desktop-only spies isolate final FTC lifecycle/time methods, not robot control logic.
     testImplementation 'org.mockito:mockito-core:5.14.2'
+    // Real org.json for unit tests only: the stub android.jar's org.json
+    // throws "Method put ... not mocked" at runtime. The robot uses
+    // Android's built-in org.json; this does not ship in the APK.
+    testImplementation 'org.json:json:20240303'
     androidTestImplementation 'junit:junit:4.13.2'
     implementation 'org.locationtech.jts:jts-core:1.20.0'
 
