@@ -66,13 +66,10 @@ import java.util.function.BiFunction;
  *
  * <p>Supported pairs are the full matrix for the west flower, north
  * flower, garden and partner-preload intakes: every (current,
- * intended) shoot-side pair has a plain leg behind it. The
- * loading-zone preload intake (no-show partner) is the exception --
- * it only starts from the loading side and ends at garden, so its
- * inferred form has no supported pair. The explicit intended side
- * is validated in the constructor (for loading preloads it must be
- * garden); the runtime current side and pair are validated at leg
- * start, and an unsupported runtime pair throws
+ * intended) shoot-side pair has a plain leg behind it. The explicit
+ * intended side is validated in the constructor; the runtime current
+ * side and pair are validated at leg start, and an unsupported
+ * runtime pair throws
  * {@link IllegalArgumentException} from {@code buildPaths()}, which
  * {@link PathPlanner#start()} degrades to a no-op leg with
  * telemetry, rather than silently building a wrong path.
@@ -376,11 +373,9 @@ public final class FromShootAnyPosition {
     }
 
     /**
-     * Partner-present preload sweep. Every current/intended shoot-side
+     * Partner-preload sweep: the partner's row at y = 70.75, swept
+     * west from x = 20 to the wall. Every current/intended shoot-side
      * pair.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
      */
     public static class PartnerPreloads extends Leg {
         /**
@@ -419,52 +414,6 @@ public final class FromShootAnyPosition {
                 return new FromShootGardenPose.ToIntakePartnerPreloadsToLoading(robot);
             }
             throw unsupported("PartnerPreloads", currentSide, intendedSide);
-        }
-    }
-
-    /**
-     * Loading-zone preload intake (no-show partner). Loading side to
-     * garden only, so the fixed-intended form is the only usable
-     * form; the inferred form has no supported pair and throws at
-     * leg start.
-     */
-    public static class LoadingPreloads extends Leg {
-        /**
-         * Fixed intended side; the current side is read from state
-         * at leg start, and the intended side and intake area are
-         * written back on natural finish.
-         */
-        public LoadingPreloads(Robot robot, TreeState state, Position intendedSide) {
-            super(robot, "LoadingPreloads", state, requireGardenIntended(intendedSide),
-                    TreeState.IntakeArea.LOADING_PRELOADS,
-                    (current, intended) -> delegateFor(robot, current, intended));
-        }
-
-        /**
-         * Intended side inferred as the current side at leg start;
-         * write-back as above.
-         */
-        public LoadingPreloads(Robot robot, TreeState state) {
-            super(robot, "LoadingPreloads", state,
-                    TreeState.IntakeArea.LOADING_PRELOADS,
-                    (current, intended) -> delegateFor(robot, current, intended));
-        }
-
-        private static Position requireGardenIntended(Position intendedSide) {
-            if (intendedSide != Position.GARDEN_SHOOT) {
-                throw new IllegalArgumentException(
-                        "FromShootAnyPosition.LoadingPreloads intended side"
-                                + " must be GARDEN_SHOOT: " + intendedSide);
-            }
-            return intendedSide;
-        }
-
-        private static PathPlanner delegateFor(
-                Robot robot, Position currentSide, Position intendedSide) {
-            if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
-                return new FromShootLoadingPose.ToIntakeLoadingToGarden(robot);
-            }
-            throw unsupported("LoadingPreloads", currentSide, intendedSide);
         }
     }
 }

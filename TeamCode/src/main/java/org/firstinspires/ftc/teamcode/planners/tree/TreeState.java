@@ -49,7 +49,7 @@ import java.util.Set;
  * REPOSITION is only returned when a leg exists on the other side, so the
  * robot can never ping-pong. Under perfect prediction this reproduces
  * GardenSolo's order exactly: ShootPreloads, ToIntakeGardenToLoading,
- * ToIntakeFromNorthFlower, ToIntakeLoadingToGarden, ToIntakeFromWestFlower,
+ * ToIntakeFromNorthFlower, ToIntakePartnerPreloadsToGarden, ToIntakeFromWestFlower,
  * then NONE (park).
  */
 public final class TreeState {

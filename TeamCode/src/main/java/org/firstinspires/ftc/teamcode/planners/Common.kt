@@ -296,24 +296,23 @@ object Constants {
         // (90 deg red / -90 deg blue, derived from the waypoint direction).
         @JvmField val underHiveSouth = red(pose(59.75, 32.0))
         @JvmField val underHiveNorth = red(pose(59.75, 112.0))
-        // Loading-zone preload intake (no-show partner): centre 9.5 in from
-        // the west wall (1 in + half the robot length), facing the wall.
-        @JvmField val loadingIntakeApproach = red(pose(30.0, 115.0))
-        @JvmField val loadingIntake = red(pose(14.0, 108.0, 180.0))
-        // FLAG (partner preloads): handling pending Shlok's explanation;
-        // geometry/assumptions (partner parking spot, sweep, collectability)
-        // to be revisited.
-        // Partner-present preload sweep: straight north up the loading zone,
-        // centre stopping 8 in short of the north tape while the intake
-        // front edge reaches just past it. The garden-side approach comes
-        // up the west side; the loading return starts due east from the
-        // sweep end (control y tracks the sweep-end y), south of the
-        // assumed partner, then rises to the loading shoot pose.
-        @JvmField val partnerApproach = red(pose(28.0, 102.0))
+        // Partner-preload sweep: the alliance partner lays his 4 POLLEN in
+        // one row at y = 70.75 and parks under the loading zone (no
+        // parking spot assumed; our paths simply never touch the red
+        // loading zone, x 0..12, y 96..120). Row: 2.8 in balls touching,
+        // centres x = 1.4, 4.2, 7.0, 9.8 (west edge at the wall, east
+        // edge x = 11.2) -- the same edge/centre convention as the old
+        // north-tape row. Sweep starts at x = 20 (8.8 in east of the
+        // row) and drives west to x = 0, intake leading; the robot
+        // centre stops at x = 8.5 (half the 17.008 in length) so the
+        // intake front edge reaches the wall, 1.4 in past the last
+        // ball centre. The loading return starts due east from the
+        // sweep end, then rises to the loading shoot pose.
+        @JvmField val partnerApproach = red(pose(24.0, 104.0))
         @JvmField val partnerApproachFromGarden = red(pose(16.0, 56.0))
-        @JvmField val partnerSweepStart = red(pose(8.0, 96.0, 90.0))
-        @JvmField val partnerSweepMid = red(pose(8.0, 104.0))
-        @JvmField val partnerSweepEnd = red(pose(8.0, 112.0, 90.0))
+        @JvmField val partnerSweepStart = red(pose(20.0, 70.75, 180.0))
+        @JvmField val partnerSweepMid = red(pose(14.25, 70.75))
+        @JvmField val partnerSweepEnd = red(pose(8.5, 70.75, 180.0))
         @JvmField val partnerToLoading = red(pose(35.0, 112.0))
 
         fun init(color: AllianceColor) {
@@ -329,8 +328,6 @@ object Constants {
             gardenFromLoading.setAllianceColor(color)
             underHiveSouth.setAllianceColor(color)
             underHiveNorth.setAllianceColor(color)
-            loadingIntakeApproach.setAllianceColor(color)
-            loadingIntake.setAllianceColor(color)
             partnerApproach.setAllianceColor(color)
             partnerApproachFromGarden.setAllianceColor(color)
             partnerSweepStart.setAllianceColor(color)

@@ -194,122 +194,23 @@ public class FromShootLoadingPose {
             return "From Shoot Loading Pose to Intake North Flower to Garden";
         }
     }
-
     /**
-     * Intake the alliance partner's preloads from the loading zone, then
-     * shoot them at the garden. Rule (G304.G, TU09): a present partner's
-     * preloads stay in contact with the partner's robot, so there is
-     * nothing to collect here; a NO-SHOW partner's 4 POLLEN are staged
-     * in the loading zone against the perimeter wall, around the centre
-     * of the zone, and the robot may collect them (no rule against
-     * picking up a partner's POLLEN; G407 caps possession at 4, so the
-     * robot must already have shot its own preloads). One branch handles
-     * both cases: drive to the wall, intake, then garden shoot. If the
-     * partner was present the intake runs empty and the garden shoot
-     * finds nothing to shoot.
-     *
-     * This is NOT a flower intake: the pollen are just laid out on the
-     * floor, so there is no deployer deploy, no 2 s dwell and no stow --
-     * the garden pattern instead (intake at full power, drive in, a
-     * 300 ms settle, drive back). It keeps its own run() for that
-     * reason and does not extend the flower planners.
-     */
-    public static class ToIntakeLoadingToGarden extends PathPlanner {
-        Path toWall;
-        Path toGarden;
-
-        public ToIntakeLoadingToGarden(Robot robot) {
-            super(robot, robot.follower, robot.shooter, robot.transfer, robot.intake);
-        }
-
-        @Override
-        public Pose getEndPose() {
-            return Constants.ShootPoses.garden;
-        }
-
-        @Override
-        public Position from() {
-            return Position.LOADING_SHOOT;
-        }
-
-        @Override
-        public Position to() {
-            return Position.GARDEN_SHOOT;
-        }
-
-        @Override
-        protected Command buildCommand() {
-            // The follow legs are bounded at 5 s (Constants.Timings.gardenIntakeTimeoutMs,
-            // same as the tree versions): an unbounded follow() would hang the
-            // whole auto on a wedged robot until the 5 s park window.
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> toWall, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
-                    new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> toGarden, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
-                    ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED),
-                    ShooterCommands.shootAllPollen(robot)
-            );
-        }
-
-        @Override
-        protected void buildPaths() {
-            // Loading intake pose: robot center 9.5 in from the west wall
-            // (1 in + half the robot length), centered in the loading
-            // zone (y 96-120), facing the wall -- the staged pollen sit
-            // around the zone centre against the wall.
-            toWall = Paths
-                    .curve(startPose, Constants.PathPoses.loadingIntakeApproach, Constants.PathPoses.loadingIntake)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.loadingIntake.heading(), Constants.Values.gardenIntakeConstantTValue, false));
-            // Back to the garden shoot pose: down the west side past the
-            // hive, then east along the bottom. Rect clearance to the
-            // west hive base stays west of x=43.75 until below y=50
-            // (curve passes (26.4, 48.3) at t=0.5, (41.1, 32.1) at
-            // t=0.75). Reverse tangential interpolation, as on the
-            // other return legs.
-            toGarden = Paths
-                    .curve(Constants.PathPoses.loadingIntake, Constants.PathPoses.loadingToGarden, Constants.ShootPoses.garden)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.garden.heading(), Constants.Values.gardenIntakeConstantTValue, true));
-        }
-
-        @NonNull
-        @Override
-        public String toString() {
-            return "From Shoot Loading Pose to Intake Loading Preloads to Garden";
-        }
-    }
-
-    /**
-     * Intake the alliance partner's preloads from the loading zone, then
-     * shoot them at the garden. Partner-PRESENT branch (G304.G, TU09):
-     * a present partner's 4 POLLEN stay in contact with his robot, so he
-     * parks at the north part of the loading zone (assumed centre (7, 130),
-     * facing south) and his POLLEN sit in a row along the zone's north tape
-     * (y = 120; 2.8 in balls, centres x = 1.4, 4.2, 7.0, 9.8) touching his
-     * south face. No avoidance curve is needed: the approach comes from the
-     * south and the sweep runs north up the zone, so the robot never goes
-     * around the partner, and the partner's parking spot is one the park
-     * pathfinder would probably never reach anyway.
-     *
-     * Geometry (red; blue mirrors via red()): approach from the loading
-     * shoot pose down to the south end of the zone (8, 96), then sweep
-     * straight north to (8, 112) with the intake deployed, settle 300 ms,
-     * and return to the garden shoot pose. The robot is NOT a mass point:
-     * its centre stops 8 in short of the north tape, but the intake front
-     * edge (centre + half length 8.5) reaches y = 120.5, a little past the
-     * tape and 1 in short of the partner's assumed south face (y = 121.5).
-     * The sweep takes what the intake spans -- expect 3 of 4, the wall-side
-     * ball (x = 1.4) sitting outside the intake's lateral reach -- it does
-     * not aim at individual balls. If the partner parks further south or
-     * the row sits elsewhere, move SWEEP_X / SWEEP_END_Y; the 1 in partner
-     * gap is the number to re-check on the field.
+     * Intake the alliance partner's preloads, then shoot them at the
+     * garden. The partner lays his 4 POLLEN in one row at y = 70.75
+     * (2.8 in balls touching, centres x = 1.4, 4.2, 7.0, 9.8 -- west
+     * edge at the wall) and parks under the loading zone; no parking
+     * spot is assumed, and our paths never touch the red loading zone
+     * (x 0..12, y 96..120). Geometry (red; blue mirrors via red()):
+     * approach from the loading shoot pose to the sweep start
+     * (20, 70.75), then sweep straight west to (8.5, 70.75) with the
+     * intake deployed -- the intake front edge reaches the wall, so
+     * all 4 balls pass under it -- settle 300 ms, and return to the
+     * garden shoot pose. The sweep starts 8.8 in east of the row
+     * (x = 20 is 2.8*4 + buffer).
      *
      * Keeps its own run(): unlike the flower planners it has three legs
      * (approach, sweep, return) and a 300 ms settle instead of a 2 s
      * dwell, so it does not extend the flower run sequence.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
      */
     public static class ToIntakePartnerPreloadsToGarden extends PathPlanner {
         Path toSweepStart;
@@ -368,22 +269,31 @@ public class FromShootLoadingPose {
 
         @Override
         protected void buildPaths() {
-            // Down to the south end of the loading zone, ending facing
-            // north for the sweep. Disc clearance to the west hive base:
-            // 7.1 in; to the partner: 13.6 in.
+            // Down the west side to the sweep start, ending facing west
+            // for the sweep. Oriented-body clearance to the west hive
+            // base: 5.0 in (min at t=0.29, centre (41.3, 109.4)
+            // rounding the base's north-west corner; blue mirrors to
+            // 6.7 in); to the red loading zone: 4.7 in (min at t=0.80,
+            // centre (22.8, 83.4)). Clearance is the oriented 17.008 in
+            // square body sampled along the Bezier, heading following
+            // fastInterpolationDegraded. The curve is ~66 in under the
+            // 5 s approach timeout.
             toSweepStart = Paths
                     .curve(startPose, Constants.PathPoses.partnerApproach, Constants.PathPoses.partnerSweepStart)
                     .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.partnerSweepStart.heading(), Constants.Values.gardenIntakeConstantTValue, false));
-            // Straight north up the zone, intake deployed. Centre stops at
-            // y = 112; front edge reaches y = 120.5 (past the north tape,
-            // 1 in short of the partner's assumed south face). Disc
-            // clearance to the partner at the end of the sweep: 1.0 in.
+            // Straight west along the row, intake deployed. Centre stops
+            // at x = 8.5; the front edge reaches the wall (x = 0), 1.4 in
+            // past the last ball centre. Oriented-body clearance to the
+            // west hive base: 15.2 in; to the red loading zone: 16.7 in
+            // (blue mirrors both).
             sweep = Paths
                     .curve(Constants.PathPoses.partnerSweepStart, Constants.PathPoses.partnerSweepMid, Constants.PathPoses.partnerSweepEnd)
                     .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.partnerSweepEnd.heading(), Constants.Values.gardenIntakeConstantTValue, false));
             // Back to the garden shoot pose: down the west side past the
-            // hive, then east along the bottom. Disc clearance to the
-            // west hive base: 7.4 in. Reverse tangential interpolation, as on
+            // hive, then east along the bottom. Oriented-body clearance
+            // to the west hive base: 4.4 in (min at t=0.49, centre
+            // (36.7, 36.0); blue mirrors to 3.0 in); to the red loading
+            // zone: 13.2 in. Reverse tangential interpolation, as on
             // the other return legs.
             back = Paths
                     .curve(Constants.PathPoses.partnerSweepEnd, Constants.PathPoses.loadingToGarden, Constants.ShootPoses.garden)
@@ -404,9 +314,6 @@ public class FromShootLoadingPose {
      * only the return leg is replaced (the inherited {@code back} field
      * is reused for the loading return) and the end pose, shoot heading
      * and lineup state are flipped.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
      */
     public static class ToIntakePartnerPreloadsToLoading extends ToIntakePartnerPreloadsToGarden {
         public ToIntakePartnerPreloadsToLoading(Robot robot) {
@@ -436,19 +343,14 @@ public class FromShootLoadingPose {
         @Override
         protected void buildPaths() {
             super.buildPaths();
-            // East from the sweep end, south of the assumed partner,
-            // then up to the loading shoot pose. Oriented-body
-            // clearance to the west hive base: 12.6 in (min at t=0.77,
-            // center (47.5, 116.7) north of the base; blue mirrors to
-            // 15.1 in). Clearance is the oriented 17.008 in square body
-            // sampled along the Bezier, heading following
-            // fastInterpolationDegraded. Against the assumed partner
-            // body (centre (7, 130), south face y=121.5) the same
-            // sampling clears by 0.8 in at t=0.15 -- that number is
-            // only as good as the parking-spot assumption. Reverse
-            // tangential interpolation like the other returns, so the
-            // nose trails west, away from the partner, as the drive
-            // starts due east.
+            // East from the sweep end, then up to the loading shoot pose.
+            // Oriented-body clearance to the west hive base: 5.3 in (min
+            // at t=0.38, centre (28.0, 97.0) rounding the base's
+            // north-west corner; blue mirrors to 7.1 in); to the red
+            // loading zone: 3.0 in (min at t=0.34, centre (26.3, 95.1)
+            // rounding the zone's south-east corner; blue mirrors).
+            // Reverse tangential interpolation like the other returns,
+            // so the nose trails west as the drive starts due east.
             back = Paths
                     .curve(Constants.PathPoses.partnerSweepEnd, Constants.PathPoses.partnerToLoading, Constants.ShootPoses.loading)
                     .heading(CommonKt.fastInterpolationDegraded(shootHeading(), Constants.Values.gardenIntakeConstantTValue, true));

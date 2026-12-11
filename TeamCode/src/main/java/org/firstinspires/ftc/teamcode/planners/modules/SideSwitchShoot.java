@@ -65,13 +65,10 @@ import java.util.function.Supplier;
  *
  * <p>Supported pairs are the full matrix for the west flower, north
  * flower, garden and partner-preload intakes: every (current,
- * intended) shoot-side pair has a plain leg behind it. The
- * loading-zone preload intake (no-show partner) is the exception --
- * it only starts from the loading side and ends at garden, so its
- * inferred form has no supported pair. The explicit intended side
- * is validated at construction (for loading preloads it must be
- * garden); the runtime current side and pair are validated at leg
- * start, and an unsupported runtime pair throws
+ * intended) shoot-side pair has a plain leg behind it. The explicit
+ * intended side is validated at construction; the runtime current
+ * side and pair are validated at leg start, and an unsupported
+ * runtime pair throws
  * {@link IllegalArgumentException} from {@code buildPaths()}, which
  * {@link PathPlanner#start()} degrades to a no-op leg with
  * telemetry, rather than silently building a wrong path.
@@ -109,7 +106,7 @@ public final class SideSwitchShoot {
             case NORTH_FLOWER:
                 return new NorthFlower(robot, state, legId.to());
             case LOADING_TO_GARDEN:
-                return new LoadingPreloads(robot, state, legId.to());
+                return new PartnerPreloads(robot, state, legId.to());
             default:
                 throw new IllegalArgumentException("Unknown leg: " + legId);
         }
@@ -142,14 +139,6 @@ public final class SideSwitchShoot {
         return intendedSide;
     }
 
-    private static Position requireGardenIntended(Position intendedSide) {
-        if (intendedSide != Position.GARDEN_SHOOT) {
-            throw new IllegalArgumentException(
-                    "SideSwitchShoot.LoadingPreloads intended side"
-                            + " must be GARDEN_SHOOT: " + intendedSide);
-        }
-        return intendedSide;
-    }
 
     /** Shared garden-intake leg: intake on the way out, return, then the tree shoot.
      * Outbound follow timeout comes from the delegate plain leg, so the
@@ -447,58 +436,10 @@ public final class SideSwitchShoot {
     }
 
     /**
-     * Loading-zone preload intake (no-show partner). Loading side to
-     * garden only. Keeps the TreeLegs.LoadingToGarden sequence shape:
-     * intake while driving to the wall, then the garden approach and
-     * the tree shoot.
-     */
-    public static class LoadingPreloads extends Leg<FromShootLoadingPose.ToIntakeLoadingToGarden> {
-        /**
-         * Fixed intended side; the current side is read from state
-         * at leg start.
-         */
-        public LoadingPreloads(Robot robot, TreeState state, Position intendedSide) {
-            super(robot, state, requireGardenIntended(intendedSide),
-                    (current, intended) -> delegateFor(robot, current, intended),
-                    "LoadingPreloads", "Loading Preloads");
-        }
-
-        /** Intended side inferred as the current side at leg start. */
-        public LoadingPreloads(Robot robot, TreeState state) {
-            super(robot, state,
-                    (current, intended) -> delegateFor(robot, current, intended),
-                    "LoadingPreloads", "Loading Preloads");
-        }
-
-        private static FromShootLoadingPose.ToIntakeLoadingToGarden delegateFor(
-                Robot robot, Position currentSide, Position intendedSide) {
-            if (currentSide == Position.LOADING_SHOOT && intendedSide == Position.GARDEN_SHOOT) {
-                return new FromShootLoadingPose.ToIntakeLoadingToGarden(robot);
-            }
-            throw unsupported("LoadingPreloads", currentSide, intendedSide);
-        }
-
-        @Override
-        protected Command buildCommand() {
-            requireSelectedDelegate();
-            return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.followForIntake(robot.follower, () -> delegate.toWall, Constants.Timings.gardenIntakeTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.toGarden, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
-                    TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS));
-        }
-    }
-
-    /**
-     * Partner-present preload sweep. Every current/intended shoot-side
+     * Partner-preload sweep: the partner's row at y = 70.75, swept
+     * west from x = 20 to the wall. Every current/intended shoot-side
      * pair. Keeps the plain legs' sequence shape with the ending
-     * swapped for the tree shoot. The intake area is LOADING_PRELOADS:
-     * the partner's pollen are collected from the loading zone, the
-     * same area the tree tracks for the no-show leg, so collecting
-     * them marks that area done either way.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
+     * swapped for the tree shoot. The intake area is LOADING_PRELOADS.
      */
     public static class PartnerPreloads extends Leg<FromShootLoadingPose.ToIntakePartnerPreloadsToGarden> {
         /**
