@@ -822,6 +822,16 @@ object Constants {
             const val MIN = 0.0
             const val MAX = 180.0
         }
+
+        // Live driver trims (DriverTrims, wired in MainTeleOp): one press
+        // steps the trim, clamped so a held/mashed button cannot dial in a
+        // wild offset mid-match.
+        object Trims {
+            const val SPEED_STEP_PERCENT = 1
+            const val SPEED_MAX_PERCENT = 10
+            const val HEADING_STEP_DEG = 1
+            const val HEADING_MAX_DEG = 10
+        }
     }
 
     /**

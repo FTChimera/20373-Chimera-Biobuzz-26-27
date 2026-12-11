@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorageSimTest;
+import org.firstinspires.ftc.teamcode.mechanisms.DriverTrimsTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotUpdateTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotDashboardSimTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotParkingTest;
@@ -77,6 +78,7 @@ import org.junit.runners.Suite;
         VisionLocalizationMathTest.class,
         AutoAimerCalculatorTest.class,
         ShotCalculatorTest.class,
+        DriverTrimsTest.class,
         GardenSoloAutoSimulationTest.class,
         GardenSoloSimAutoTest.class,
         PedroToFtcTest.class,

@@ -47,6 +47,9 @@ public class Robot {
     public Lights lights;
     public Vision vision;
     public AutoAimerCalculator autoAimerCalculator;
+    /** Live driver trims; fresh (zero) per Robot, so per OpMode. Only
+     * MainTeleOp steps them — autos always run at trim 0. */
+    public final DriverTrims driverTrims = new DriverTrims();
     public Field field;
     private final LeaveZone leaveZone = new LeaveZone();
     public HardwareMap.DeviceMapping<VoltageSensor> voltageSensors;
@@ -323,6 +326,11 @@ public class Robot {
         this.setTeleOpDrive = true;
     }
 
+    /** Aim heading with the live heading trim applied. Identity at trim 0. */
+    public double aimHeading() {
+        return driverTrims.applyHeadingTrim(autoAimerCalculator.getTargetHeading());
+    }
+
     public void setAutoAlign() {
         autoAlignRequested = true;
         if (follower.following()) {
@@ -331,19 +339,19 @@ public class Robot {
             // path's heading interpolator. Must NOT set setTeleOpDrive --
             // that switches to manual() and cancels the follow (the old
             // Y-cancels-park bug).
-            follower.headingOverride = autoAimerCalculator.getTargetHeading();
+            follower.headingOverride = aimHeading();
             return;
         }
         if (autoAimerCalculator.useFollowerHold) {
             drivePowers.turn(follower.algorithm.calculateHold(
                     follower.drivetrain,
-                    getPoseCompensatedForVelocity().withHeading(autoAimerCalculator.getTargetHeading()),
+                    getPoseCompensatedForVelocity().withHeading(aimHeading()),
                     follower.localizer.state(),
                     true, // Use hold scaling
                     getDt() // in seconds
             ).turn()*Constants.Robot.Drive.AUTO_ALIGN_DAMPENING); // a dampening factor
         } else {
-            drivePowers.turn(autoAimerCalculator.calculateTurningPower(getHeading()));
+            drivePowers.turn(autoAimerCalculator.calculateTurningPower(getHeading(), aimHeading()));
         }
         this.setTeleOpDrive = true;
     }
@@ -355,6 +363,7 @@ public class Robot {
 //        }
         follower.localizer.setPose(Constants.UtilityPoses.cornerLoadingArea);
         autoAimerCalculator.initializeCorrectedPose(Constants.UtilityPoses.cornerLoadingArea);
+        driverTrims.resetHeadingTrim();
         telemetry.addData("Corner loading re-zero applied", Constants.UtilityPoses.cornerLoadingArea);
         return true;
     }
@@ -366,6 +375,7 @@ public class Robot {
 //        }
         follower.localizer.setPose(Constants.UtilityPoses.cornerGardenArea);
         autoAimerCalculator.initializeCorrectedPose(Constants.UtilityPoses.cornerGardenArea);
+        driverTrims.resetHeadingTrim();
         telemetry.addData("Garden corner re-zero applied", Constants.UtilityPoses.cornerGardenArea);
         return true;
     }
@@ -566,6 +576,7 @@ public class Robot {
 
     public void smartShooterUpdate() {
         if (shooter.panicking || shooter.reversing) return;
+        shooter.speedTrimPercent = driverTrims.speedTrimPercent();
         shooter.solveAndSetVelocity(
                 getPose(),
                 getVelocity(),

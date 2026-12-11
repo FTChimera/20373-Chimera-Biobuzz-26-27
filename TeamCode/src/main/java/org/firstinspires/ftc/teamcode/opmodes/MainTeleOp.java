@@ -92,14 +92,27 @@ public class MainTeleOp extends ArchitecturalOpMode {
             return;
         }
         controls.update();
+        trimLoop();
         intakeLoop();
         parkingLoop();
         driveLoop();
         outtakeLoop();
+        robot.telemetry.addData("Trim", robot.driverTrims.telemetryString());
         robot.telemetry.addData("Parking", "requested=%s started=%s auto cancelled=%s",
                 parkingRequested, parkingInitiated, automaticParkingCancelled);
         robot.update();
         robot.telemetry.update();
+    }
+
+    // Live driver trims, one step per press (edge-triggered): gamepad2
+    // dpad up/down = shooter speed, bumpers = aim heading, right stick
+    // button resets both. Bindings/conflicts documented in Controls.kt.
+    private void trimLoop() {
+        if (controls.speedTrimUp().risingEdge()) robot.driverTrims.stepSpeedTrim(1);
+        if (controls.speedTrimDown().risingEdge()) robot.driverTrims.stepSpeedTrim(-1);
+        if (controls.headingTrimLeft().risingEdge()) robot.driverTrims.stepHeadingTrim(1); // aim left = CCW = +heading
+        if (controls.headingTrimRight().risingEdge()) robot.driverTrims.stepHeadingTrim(-1);
+        if (controls.trimReset().risingEdge()) robot.driverTrims.reset();
     }
 
     private void intakeLoop() {
@@ -194,7 +207,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
         boolean autoFire = controls.autoAlignAndStartShoot().isPressed();
         boolean eject = controls.intakeEject().isPressed();
         boolean upToSpeed = robot.shooter.upToSpeed();
-        boolean headingReady = headingReady(robot.autoAimerCalculator.getTargetHeading(),
+        boolean headingReady = headingReady(robot.aimHeading(),
                 robot.getHeading(), AUTO_FIRE_HEADING_TOLERANCE_DEGREES.get());
 
         shooterMode = reverse ? ShooterMode.REVERSE

@@ -102,6 +102,42 @@ class Controls(
 
     fun reverseOuttake(): GpFancyButton = reverseOuttakeButton
 
+    // Live driver trims. Secondary dpad up/down are free in two-controller
+    // mode (dpad left/right are the re-zeros); in one-controller mode the
+    // secondary IS the primary, where dpad up/down are park — so speed trim
+    // is gated off there rather than stealing park. Heading trim uses the
+    // bumpers (free in both modes, left/right matches the aim direction),
+    // and right stick button resets both trims.
+    private val speedTrimUpButton = GpFancyButton(FancyButton.PressType.Normal) {
+        !oneController && secondary().dpad_up
+    }
+
+    fun speedTrimUp(): GpFancyButton = speedTrimUpButton
+
+    private val speedTrimDownButton = GpFancyButton(FancyButton.PressType.Normal) {
+        !oneController && secondary().dpad_down
+    }
+
+    fun speedTrimDown(): GpFancyButton = speedTrimDownButton
+
+    private val headingTrimLeftButton = GpFancyButton(FancyButton.PressType.Normal) {
+        secondary().left_bumper
+    }
+
+    fun headingTrimLeft(): GpFancyButton = headingTrimLeftButton
+
+    private val headingTrimRightButton = GpFancyButton(FancyButton.PressType.Normal) {
+        secondary().right_bumper
+    }
+
+    fun headingTrimRight(): GpFancyButton = headingTrimRightButton
+
+    private val trimResetButton = GpFancyButton(FancyButton.PressType.Normal) {
+        secondary().right_stick_button
+    }
+
+    fun trimReset(): GpFancyButton = trimResetButton
+
     fun primary(): Gamepad = gamepad1
 
     fun secondary(): Gamepad {
@@ -122,5 +158,10 @@ class Controls(
         autoAlignAndStartShoot().update()
         keepShooterOn().update()
         reverseOuttake().update()
+        speedTrimUp().update()
+        speedTrimDown().update()
+        headingTrimLeft().update()
+        headingTrimRight().update()
+        trimReset().update()
     }
 }

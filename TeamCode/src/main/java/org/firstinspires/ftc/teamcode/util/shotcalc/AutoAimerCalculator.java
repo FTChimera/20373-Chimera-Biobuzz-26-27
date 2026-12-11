@@ -150,6 +150,11 @@ public class AutoAimerCalculator {
     public String getDebugString() {return "namaste. Your mode is "+ (pedro ? "Pedro Heading" : "Limelight") +" \nyour target heading is "+ getTargetHeading()/DEG_TO_RAD;}
 
     public double calculateTurningPower(double currentHeading) {
+        return calculateTurningPower(currentHeading, targetHeading);
+    }
+
+    /** Same, against an explicit target (e.g. with live heading trim applied). */
+    public double calculateTurningPower(double currentHeading, double targetHeading) {
         if (!pedro) {
             return clamp(turningpower * Constants.Shooter.Aimer.TURNING_POWER_GAIN);
         }
