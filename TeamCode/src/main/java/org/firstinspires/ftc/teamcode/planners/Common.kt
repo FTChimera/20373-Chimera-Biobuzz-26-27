@@ -16,6 +16,7 @@ fun init(color:AllianceColor) {
     Constants.ShootPoses.init(color)
     Constants.PathPoses.init(color)
     Constants.UtilityPoses.init(color)
+    Constants.ParkPoses.init(color)
 }
 fun fastInterpolationDegraded(endHeading: Double, change: Double, reverse: Boolean): Interpolator {
     var tangent = Interpolator.tangent
@@ -59,7 +60,8 @@ fun fastInterpolation(pos1: Pose, pos2: Pose, startTValue: Double, endTValue: Do
 // Curve.pathCompletion, as in fastInterpolation.
 //
 // [forwardEndHeading] is the heading to end at when driving forward (the
-// cardinal heading set in Field.generatePathToLoadingZoneShortest). When
+// cardinal heading set in Field.transitPath from the final approach
+// direction). When
 // the path is reversed, it is ignored: the robot stays reversed and ends
 // facing the reversed final tangent, so there is no spin at the end
 // either.
@@ -107,6 +109,14 @@ fun reversingTangent(
         }
     }
 }
+
+/**
+ * Which park target the autos drive to. UPPER sits inside the loading
+ * zone; LOWER sits just south of it, for when the partner needs the
+ * zone. Selected in ConfigOpMode, stored in OpModeStorage.parkPosition
+ * (same responsibilities as alliance color / match mode).
+ */
+enum class ParkPosition { UPPER, LOWER }
 
 /**
  * Single home for TeamCode's numeric constants and hardware device names
@@ -393,6 +403,30 @@ object Constants {
         @JvmStatic fun blueTippedStart(): Pose = Pose.fromPedro(blueTippedStart)
         @JvmStatic fun destination(color: AllianceColor): Pose =
             if (color.isRed()) Pose.fromPedro(redDestination) else Pose.fromPedro(blueDestination)
+    }
+
+    object ParkPoses {
+        // Park targets, red coordinates; blue mirrors point-wise (x/y)
+        // with heading +180, like the other pose tables. Upper sits
+        // inside the red loading zone (x 0..12, y 96..120); lower sits
+        // just south of it (y = 91 < 96), for when the partner needs
+        // the zone. Heading 0 red (180 blue) is the existing
+        // park-target convention (ParkAutoStartPoses.destination).
+        // Selected in ConfigOpMode, stored in OpModeStorage.parkPosition.
+        @JvmField val upper = red(pose(9.0, 115.0, 0.0))
+        @JvmField val lower = red(pose(9.0, 91.0, 0.0))
+
+        fun init(color: AllianceColor) {
+            upper.setAllianceColor(color)
+            lower.setAllianceColor(color)
+        }
+
+        /** The selected park target for the given alliance, explicitly
+         * (not the global init color): ParkAuto selects its alliance
+         * from its start pose, and Robot passes its own. */
+        @JvmStatic
+        fun poseFor(position: ParkPosition, color: AllianceColor): Pose =
+            (if (position == ParkPosition.LOWER) lower else upper).forColor(color)
     }
 
     object FieldPoses {

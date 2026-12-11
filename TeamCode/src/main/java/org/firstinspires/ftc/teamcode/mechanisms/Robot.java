@@ -15,6 +15,7 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import com.rmsftc.utils.DriveVector;
@@ -371,6 +372,8 @@ public class Robot {
 
     /**
      * Drives to the loading zone (park), or holds if already overlapping it.
+     * Target is the stored park position (ConfigOpMode), alliance-mirrored,
+     * reached by the A* transit route, collision-checked for the whole body.
      * Never throws: any path-generation failure returns false, and every
      * caller retries on a 0.5 s interval. A failure before a new follow
      * starts (overlap check, path generation, no route) leaves a running
@@ -391,7 +394,8 @@ public class Robot {
             }
             // Generate the path before starting any follow: a failure here
             // means no new path was started.
-            Path path = field.generatePathToLoadingZoneShortest(correctedPose, 3); // TODO TUNE INNER VAL
+            Path path = field.generateTransitPath(correctedPose,
+                    Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), allianceColor));
             try {
                 follower.follow(path);
             } catch (RuntimeException followFailure) {

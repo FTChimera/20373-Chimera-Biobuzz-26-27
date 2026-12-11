@@ -13,6 +13,7 @@ import com.rmsftc.utils.telemetry.selection.Question;
 import com.rmsftc.utils.telemetry.selection.Select;
 
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 
 import java.util.List;
 import java.util.Objects;
@@ -26,6 +27,7 @@ public class ConfigOpMode extends LinearOpMode {
         // to the values currently in OpModeStorage.
         AllianceColor storedColor = OpModeStorage.allianceColor.get();
         MatchMode storedMatchMode = OpModeStorage.matchMode.get();
+        ParkPosition storedParkPosition = OpModeStorage.parkPosition.get();
 
         Prompter prompter = new Prompter(new TelemetryLogger(telemetry),
                 new Question("Reset All To Default", new Choices(
@@ -39,6 +41,9 @@ public class ConfigOpMode extends LinearOpMode {
                 new Question("Match Mode", new Choices(
                         storedMatchMode == MatchMode.PLAYOFFS ? 1 : 0,
                         Select.a("Qualifications"), Select.a("Playoffs"))),
+                new Question("Park Position", new Choices(
+                        storedParkPosition == ParkPosition.LOWER ? 1 : 0,
+                        Select.a("Upper"), Select.a("Lower"))),
                 // Explicit reset (Blue, Qualifications, garden pose). This is
                 // the only place resetToDefault() is called from a competition
                 // OpMode: MainTeleOp used to call it on init, which silently
@@ -49,7 +54,7 @@ public class ConfigOpMode extends LinearOpMode {
 
         telemetry.addLine("==== CONFIGURATION UTILITY OPMODE (use Gp 1) ====");
         telemetry.addLine("Dpad up/down to choose, A to confirm.");
-        telemetry.addLine("Answer all three questions to save; just stop the opmode to not save.");
+        telemetry.addLine("Answer all four questions to save; just stop the opmode to not save.");
         telemetry.update();
 
         // Menu phase: runs during init, before waitForStart.
@@ -72,16 +77,20 @@ public class ConfigOpMode extends LinearOpMode {
                     ? AllianceColor.BLUE : AllianceColor.RED;
             MatchMode matchMode = "Playoffs".equals(answers.get(2).name)
                     ? MatchMode.PLAYOFFS : MatchMode.QUALIFICATIONS;
+            ParkPosition parkPosition = "Lower".equals(answers.get(3).name)
+                    ? ParkPosition.LOWER : ParkPosition.UPPER;
 
             OpModeStorage.allianceColor.set(color);
             CommonKt.init(color);
             OpModeStorage.matchMode.set(matchMode);
-            if ("Yes".equals(answers.get(3).name)) {
+            OpModeStorage.parkPosition.set(parkPosition);
+            if ("Yes".equals(answers.get(4).name)) {
                 OpModeStorage.resetPose();
             }
 
             telemetry.addData("Saved Alliance Color", color);
             telemetry.addData("Saved Match Mode", matchMode);
+            telemetry.addData("Saved Park Position", parkPosition);
             telemetry.addData("Saved Pose", OpModeStorage.pose.get().toString());
             telemetry.update();
         }

@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.rmsftc.utils.math.Pose;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 
 @Autonomous(name = "Sim #5 A* Parking (AFTER #1 PASS)", group = "Sim diagnostics")
 public class SimAStarParkingTest extends SimPathPinpointTest {
@@ -13,9 +14,11 @@ public class SimAStarParkingTest extends SimPathPinpointTest {
         if (Constants.Field.AStar.CELL_SIZE_IN != Constants.Field.SIZE_IN / Constants.Field.AStar.CELLS_PER_SIDE) {
             throw new IllegalStateException("Diagnostic requires production A* cells (141.5 / 24 in)");
         }
-        // Same Field/AStarPathfinder and 3-in inward target as Robot.moveToParkZone.
-        // Follow this very Path, not moveToParkZone(), which would generate a second route.
-        return robot.field.generatePathToLoadingZoneShortest(start, 3);
+        // Same Field/AStarPathfinder transit as Robot.moveToParkZone, to
+        // the stored park position. Follow this very Path, not
+        // moveToParkZone(), which would generate a second route.
+        return robot.field.generateTransitPath(start,
+                Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), robot.allianceColor));
     }
 
     @Override

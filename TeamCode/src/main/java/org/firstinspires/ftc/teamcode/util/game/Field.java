@@ -13,6 +13,7 @@ import com.pedropathing.paths.interpolator.Interpolator;
 import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import com.rmsftc.utils.AllianceColor;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
@@ -87,8 +88,8 @@ public class Field {
         obstacles = hiveBase1.union(hiveBase2);
         // FLAGGED CHANGE: FLOWER footprints, flush against the perimeter walls.
         // Kept separate from `obstacles`: the safety-radius buffer applies to the
-        // hive only, so flowers join the forbidden space RAW (see the forbiddenSpace
-        // line in generatePathToLoadingZoneShortest).
+        // hive only, so flowers join the forbidden space RAW (see the
+        // forbidden-space line in transitWaypoints).
         Polygon flowerWest = geometryFactory.createPolygon(Constants.FieldCoordinates.westFlower());
         Polygon flowerNorth = geometryFactory.createPolygon(Constants.FieldCoordinates.northFlower());
         Polygon flowerEast = geometryFactory.createPolygon(Constants.FieldCoordinates.eastFlower());
@@ -124,6 +125,16 @@ public class Field {
         });
     }
 
+    /**
+     * @deprecated The park target is now a selected pose, not the closest
+     * point on the zone boundary: use
+     * {@link Constants.ParkPoses#poseFor(org.firstinspires.ftc.teamcode.planners.ParkPosition, AllianceColor)}
+     * for the target and {@link #generateTransitPath(Pose, Pose)} for the
+     * collision-checked route to it. Kept (unchanged) so the old
+     * closest-boundary behaviour stays available; no production code
+     * calls it anymore.
+     */
+    @Deprecated
     public Path generatePathToLoadingZoneShortest(Pose robotPose, double innerVal) {
         if (isRobotOverlappingLoadingZone(robotPose)) {
             throw new NoRouteException("Robot already overlaps the loading zone; no park path is required");

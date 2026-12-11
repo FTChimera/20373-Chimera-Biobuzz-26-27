@@ -9,6 +9,7 @@ import com.rmsftc.utils.ftc.utils.Value;
 
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
 import com.rmsftc.utils.math.Pose;
 
@@ -18,7 +19,8 @@ import com.rmsftc.utils.math.Pose;
  * (SharedPreferences) instead of plain static fields, so values survive
  * OpMode switches — and app restarts.
  *
- * <p>Defaults are unchanged (BLUE, QUALIFICATIONS, garden start pose) and
+ * <p>Defaults are unchanged (BLUE, QUALIFICATIONS, park UPPER, garden
+ * start pose) and
  * apply when a key has never been stored. {@link #initialized} is the one
  * exception: it stays in memory so it is false after every app restart, so
  * callers can tell no auto has run yet. {@link #matchState} tracks the
@@ -47,6 +49,11 @@ public class OpModeStorage {
     private static final Value<MatchMode> MATCH_MODE_VALUE = new Value<MatchMode>() {
         @Override public String format(MatchMode value) { return value.name(); }
         @Override public MatchMode parse(String stored) { return MatchMode.valueOf(stored); }
+    };
+
+    private static final Value<ParkPosition> PARK_POSITION_VALUE = new Value<ParkPosition>() {
+        @Override public String format(ParkPosition value) { return value.name(); }
+        @Override public ParkPosition parse(String stored) { return ParkPosition.valueOf(stored); }
     };
 
     private static final Value<Pose> POSE_VALUE = new Value<Pose>() {
@@ -109,6 +116,14 @@ public class OpModeStorage {
             storedVar("opmodeStorage.allianceColor", ALLIANCE_VALUE, AllianceColor.BLUE);
     public static final Var<MatchMode> matchMode =
             storedVar("opmodeStorage.matchMode", MATCH_MODE_VALUE, MatchMode.QUALIFICATIONS);
+    /** Park target (UPPER in the loading zone, LOWER just south of it).
+     * Stored like alliance color / match mode, so it survives OpMode
+     * switches and app restarts, is visible on the dashboard, and is
+     * configured in ConfigOpMode. Default UPPER: the old behaviour
+     * parked inside the zone. Deliberately left alone by endMatch(),
+     * like match mode — it is per-event config, not per-match state. */
+    public static final Var<ParkPosition> parkPosition =
+            storedVar("opmodeStorage.parkPosition", PARK_POSITION_VALUE, ParkPosition.UPPER);
     public static final Var<Pose> pose =
             storedVar("opmodeStorage.pose", POSE_VALUE, Constants.StartPoses.gardenArea);
     /** Shoot-on-the-move master flag (see Shooter): persisted across app
@@ -180,8 +195,9 @@ public class OpModeStorage {
         // Match over (teleop ended): the phase goes back to OFF and the
         // stored pose + alliance go back to normal — RED alliance, garden
         // start pose — so the next match starts clean without running
-        // ConfigOpMode first. Match mode is deliberately untouched: an
-        // event stays in QUALIFICATIONS (or PLAYOFFS) across matches.
+        // ConfigOpMode first. Match mode and park position are deliberately
+        // untouched: an event stays in QUALIFICATIONS (or PLAYOFFS) and on
+        // its park target across matches.
         // (The old resetToDefault() call here was removed in the FTCUtils
         // migration because it also reset the match mode and clobbered
         // saved config; this is the narrower reset the match state
@@ -199,6 +215,7 @@ public class OpModeStorage {
         CommonKt.init(allianceColor.get());
         resetPose();
         matchMode.set(MatchMode.QUALIFICATIONS);
+        parkPosition.set(ParkPosition.UPPER);
     }
 
     public static void resetPose() {

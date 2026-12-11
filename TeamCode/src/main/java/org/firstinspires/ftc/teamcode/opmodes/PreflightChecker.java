@@ -36,8 +36,9 @@ import java.util.function.Supplier;
  *   <li>a {@code hardwareMap.tryGet} check of every device the competition
  *       code resolves, webcams included — either all found, or the missing
  *       ones listed by type and config name;</li>
- *   <li>the stored alliance color, USE SOTM flag, match mode, and robot
- *       state (match phase + whether an auto has initialized);</li>
+ *   <li>the stored alliance color, USE SOTM flag, match mode, park
+ *       position, and robot state (match phase + whether an auto has
+ *       initialized);</li>
  *   <li>when this build was compiled and how long ago that was, so a stale
  *       deploy is obvious (stamped by the generateBuildInfo Gradle task).</li>
  * </ul>
@@ -205,6 +206,7 @@ public class PreflightChecker extends LinearOpMode {
             telemetry.addLine("Alliance: " + safeRead(OpModeStorage.allianceColor::get));
             telemetry.addLine("USE SOTM: " + safeRead(OpModeStorage.useSotm::get));
             telemetry.addLine("Match mode: " + safeRead(OpModeStorage.matchMode::get));
+            telemetry.addLine("Park position: " + safeRead(OpModeStorage.parkPosition::get));
             telemetry.addLine("Robot state: " + safeRead(OpModeStorage.matchState::get)
                     + " (auto initialized: "
                     + safeRead(OpModeStorage.initialized::get) + ")");
