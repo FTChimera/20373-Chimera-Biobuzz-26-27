@@ -47,8 +47,6 @@ public class Robot {
     public Lights lights;
     public Vision vision;
     public AutoAimerCalculator autoAimerCalculator;
-    /** Live driver trims; fresh (zero) per Robot, so per OpMode. Only
-     * MainTeleOp steps them — autos always run at trim 0. */
     public final DriverTrims driverTrims = new DriverTrims();
     public Field field;
     private final LeaveZone leaveZone = new LeaveZone();
