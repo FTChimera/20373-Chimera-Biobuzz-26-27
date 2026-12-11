@@ -19,6 +19,7 @@ import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTags;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.hardware.sensors.Arducam;
 import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMath;
+import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
@@ -142,6 +143,7 @@ public class Vision {
                     },
                     c -> {
                         c.setCamera(hardwareMap.get(WebcamName.class, Constants.Hardware.ARDUCAM_NAME));
+                        c.setStreamFormat(VisionPortal.StreamFormat.MJPEG);
                         c.setCameraResolution(new Size(ARDUCAM_IMAGE_WIDTH, ARDUCAM_IMAGE_HEIGHT));
                         return Unit.INSTANCE;
                     });
