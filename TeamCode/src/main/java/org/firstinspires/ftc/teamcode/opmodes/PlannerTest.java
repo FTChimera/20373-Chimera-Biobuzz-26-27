@@ -39,7 +39,7 @@ import java.util.List;
  *   5 Intake North Flower
  *   6 Intake West Flower to Garden
  *   7 Intake Garden to Loading
- *   8 Intake Loading to Garden
+ *   8 Intake Garden from Loading
  *   9 Intake Garden to Loading (again)
  *  10 Intake Partner Preloads to Garden
  *
@@ -95,7 +95,7 @@ public class PlannerTest extends ArchitecturalOpMode {
         addStep(new FromShootLoadingPose.ToIntakeFromNorthFlower(robot));
         addStep(new FromShootLoadingPose.ToIntakeWestFlowerToGarden(robot));
         addStep(new FromShootGardenPose.ToIntakeGardenToLoading(robot));
-        addStep(new FromShootLoadingPose.ToIntakeLoadingToGarden(robot));
+        addStep(new FromShootLoadingPose.ToIntakeGarden(robot));
         addStep(new FromShootGardenPose.ToIntakeGardenToLoading(robot), " (again)");
         addStep(new FromShootLoadingPose.ToIntakePartnerPreloadsToGarden(robot));
         tourIndex = 0;

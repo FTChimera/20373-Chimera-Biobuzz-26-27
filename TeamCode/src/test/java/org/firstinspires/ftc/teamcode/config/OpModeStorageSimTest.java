@@ -9,6 +9,7 @@ import com.rmsftc.utils.MatchMode;
 import com.rmsftc.utils.math.Pose;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.junit.Rule;
 import org.junit.Test;
@@ -35,6 +36,7 @@ public class OpModeStorageSimTest {
         // the sim fallback that throw would error this test at load time.
         assertEquals(AllianceColor.BLUE, OpModeStorage.allianceColor.get());
         assertEquals(MatchMode.QUALIFICATIONS, OpModeStorage.matchMode.get());
+        assertEquals(ParkPosition.UPPER, OpModeStorage.parkPosition.get());
         assertEquals(OpModeStorage.MatchState.OFF, OpModeStorage.matchState.get());
         assertFalse(OpModeStorage.initialized.get());
         assertPoseEquals(Constants.StartPoses.gardenArea, OpModeStorage.pose.get());
@@ -44,14 +46,17 @@ public class OpModeStorageSimTest {
     public void storedValuesRoundTripInMemory() {
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.matchMode.set(MatchMode.PLAYOFFS);
+        OpModeStorage.parkPosition.set(ParkPosition.LOWER);
         OpModeStorage.pose.set(Constants.StartPoses.loadingArea);
 
         assertEquals(AllianceColor.RED, OpModeStorage.allianceColor.get());
         assertEquals(MatchMode.PLAYOFFS, OpModeStorage.matchMode.get());
+        assertEquals(ParkPosition.LOWER, OpModeStorage.parkPosition.get());
         assertPoseEquals(Constants.StartPoses.loadingArea, OpModeStorage.pose.get());
 
         OpModeStorage.allianceColor.set(AllianceColor.BLUE);
         OpModeStorage.matchMode.set(MatchMode.QUALIFICATIONS);
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
         OpModeStorage.pose.set(Constants.StartPoses.gardenArea);
     }
 

@@ -49,17 +49,15 @@ public class FromShootGardenPose {
      * Shared partner-preload approach from the garden shoot pose, up
      * the west side to the sweep start. Both garden-start partner legs
      * use it; only their returns differ.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
      */
     static Path partnerApproachFromGardenPath(Pose startPose) {
         // Oriented-body clearance to the west hive base: 11.9 in (min at
-        // t=0.36, center (24.9, 42.1) rounding the base's south-west
-        // corner; blue mirrors to 11.0 in). Clearance is the oriented
-        // 17.008 in square body sampled along the Bezier, heading
-        // following fastInterpolationDegraded. The curve is ~92 in
-        // under the 5 s approach timeout.
+        // t=0.30, center (28.2, 34.6) rounding the base's south-west
+        // corner; blue mirrors to 10.9 in); to the red loading zone:
+        // 16.7 in. Clearance is the oriented 17.008 in square body
+        // sampled along the Bezier, heading following
+        // fastInterpolationDegraded. The curve is ~65 in under the 5 s
+        // approach timeout.
         return Paths
                 .curve(startPose, Constants.PathPoses.partnerApproachFromGarden, Constants.PathPoses.partnerSweepStart)
                 .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.partnerSweepStart.heading(), Constants.Values.gardenIntakeConstantTValue, false));
@@ -435,9 +433,6 @@ public class FromShootGardenPose {
      * the sweep, the return leg, the run sequence, the lineup state
      * (UNTIPPED) and the end pose are identical, so only the approach
      * is replaced with the shared garden-side approach.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
      */
     public static class ToIntakePartnerPreloadsToGarden
             extends FromShootLoadingPose.ToIntakePartnerPreloadsToGarden {
@@ -469,9 +464,6 @@ public class FromShootGardenPose {
      * leg: the sweep, the return leg, the run sequence, the lineup
      * state (TIPPED) and the end pose are identical, so only the
      * approach is replaced with the shared garden-side approach.
-     * FLAG (partner preloads): handling pending Shlok's explanation;
-     * geometry/assumptions (partner parking spot, sweep, collectability)
-     * to be revisited.
      */
     public static class ToIntakePartnerPreloadsToLoading
             extends FromShootLoadingPose.ToIntakePartnerPreloadsToLoading {

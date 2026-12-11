@@ -16,6 +16,7 @@ fun init(color:AllianceColor) {
     Constants.ShootPoses.init(color)
     Constants.PathPoses.init(color)
     Constants.UtilityPoses.init(color)
+    Constants.ParkPoses.init(color)
 }
 fun fastInterpolationDegraded(endHeading: Double, change: Double, reverse: Boolean): Interpolator {
     var tangent = Interpolator.tangent
@@ -59,7 +60,8 @@ fun fastInterpolation(pos1: Pose, pos2: Pose, startTValue: Double, endTValue: Do
 // Curve.pathCompletion, as in fastInterpolation.
 //
 // [forwardEndHeading] is the heading to end at when driving forward (the
-// cardinal heading set in Field.generatePathToLoadingZoneShortest). When
+// cardinal heading set in Field.transitPath from the final approach
+// direction). When
 // the path is reversed, it is ignored: the robot stays reversed and ends
 // facing the reversed final tangent, so there is no spin at the end
 // either.
@@ -107,6 +109,14 @@ fun reversingTangent(
         }
     }
 }
+
+/**
+ * Which park target the autos drive to. UPPER sits inside the loading
+ * zone; LOWER sits just south of it, for when the partner needs the
+ * zone. Selected in ConfigOpMode, stored in OpModeStorage.parkPosition
+ * (same responsibilities as alliance color / match mode).
+ */
+enum class ParkPosition { UPPER, LOWER }
 
 /**
  * Single home for TeamCode's numeric constants and hardware device names
@@ -296,24 +306,23 @@ object Constants {
         // (90 deg red / -90 deg blue, derived from the waypoint direction).
         @JvmField val underHiveSouth = red(pose(59.75, 32.0))
         @JvmField val underHiveNorth = red(pose(59.75, 112.0))
-        // Loading-zone preload intake (no-show partner): centre 9.5 in from
-        // the west wall (1 in + half the robot length), facing the wall.
-        @JvmField val loadingIntakeApproach = red(pose(30.0, 115.0))
-        @JvmField val loadingIntake = red(pose(14.0, 108.0, 180.0))
-        // FLAG (partner preloads): handling pending Shlok's explanation;
-        // geometry/assumptions (partner parking spot, sweep, collectability)
-        // to be revisited.
-        // Partner-present preload sweep: straight north up the loading zone,
-        // centre stopping 8 in short of the north tape while the intake
-        // front edge reaches just past it. The garden-side approach comes
-        // up the west side; the loading return starts due east from the
-        // sweep end (control y tracks the sweep-end y), south of the
-        // assumed partner, then rises to the loading shoot pose.
-        @JvmField val partnerApproach = red(pose(28.0, 102.0))
+        // Partner-preload sweep: the alliance partner lays his 4 POLLEN in
+        // one row at y = 70.75 and parks under the loading zone (no
+        // parking spot assumed; our paths simply never touch the red
+        // loading zone, x 0..12, y 96..120). Row: 2.8 in balls touching,
+        // centres x = 1.4, 4.2, 7.0, 9.8 (west edge at the wall, east
+        // edge x = 11.2) -- the same edge/centre convention as the old
+        // north-tape row. Sweep starts at x = 20 (8.8 in east of the
+        // row) and drives west to x = 0, intake leading; the robot
+        // centre stops at x = 8.5 (half the 17.008 in length) so the
+        // intake front edge reaches the wall, 1.4 in past the last
+        // ball centre. The loading return starts due east from the
+        // sweep end, then rises to the loading shoot pose.
+        @JvmField val partnerApproach = red(pose(24.0, 104.0))
         @JvmField val partnerApproachFromGarden = red(pose(16.0, 56.0))
-        @JvmField val partnerSweepStart = red(pose(8.0, 96.0, 90.0))
-        @JvmField val partnerSweepMid = red(pose(8.0, 104.0))
-        @JvmField val partnerSweepEnd = red(pose(8.0, 112.0, 90.0))
+        @JvmField val partnerSweepStart = red(pose(20.0, 70.75, 180.0))
+        @JvmField val partnerSweepMid = red(pose(14.25, 70.75))
+        @JvmField val partnerSweepEnd = red(pose(8.5, 70.75, 180.0))
         @JvmField val partnerToLoading = red(pose(35.0, 112.0))
 
         fun init(color: AllianceColor) {
@@ -329,8 +338,6 @@ object Constants {
             gardenFromLoading.setAllianceColor(color)
             underHiveSouth.setAllianceColor(color)
             underHiveNorth.setAllianceColor(color)
-            loadingIntakeApproach.setAllianceColor(color)
-            loadingIntake.setAllianceColor(color)
             partnerApproach.setAllianceColor(color)
             partnerApproachFromGarden.setAllianceColor(color)
             partnerSweepStart.setAllianceColor(color)
@@ -396,6 +403,30 @@ object Constants {
         @JvmStatic fun blueTippedStart(): Pose = Pose.fromPedro(blueTippedStart)
         @JvmStatic fun destination(color: AllianceColor): Pose =
             if (color.isRed()) Pose.fromPedro(redDestination) else Pose.fromPedro(blueDestination)
+    }
+
+    object ParkPoses {
+        // Park targets, red coordinates; blue mirrors point-wise (x/y)
+        // with heading +180, like the other pose tables. Upper sits
+        // inside the red loading zone (x 0..12, y 96..120); lower sits
+        // just south of it (y = 91 < 96), for when the partner needs
+        // the zone. Heading 0 red (180 blue) is the existing
+        // park-target convention (ParkAutoStartPoses.destination).
+        // Selected in ConfigOpMode, stored in OpModeStorage.parkPosition.
+        @JvmField val upper = red(pose(9.0, 115.0, 0.0))
+        @JvmField val lower = red(pose(9.0, 91.0, 0.0))
+
+        fun init(color: AllianceColor) {
+            upper.setAllianceColor(color)
+            lower.setAllianceColor(color)
+        }
+
+        /** The selected park target for the given alliance, explicitly
+         * (not the global init color): ParkAuto selects its alliance
+         * from its start pose, and Robot passes its own. */
+        @JvmStatic
+        fun poseFor(position: ParkPosition, color: AllianceColor): Pose =
+            (if (position == ParkPosition.LOWER) lower else upper).forColor(color)
     }
 
     object FieldPoses {

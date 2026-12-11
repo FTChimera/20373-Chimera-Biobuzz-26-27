@@ -27,4 +27,9 @@ public class AlliancePose extends Pose {
         Pose target = color==AllianceColor.RED?red:blue;
         set(target.x(), target.y(), target.heading());
     }
+
+    /** The red or blue variant, explicitly (not the global init color). */
+    public Pose forColor(AllianceColor color) {
+        return color.isBlue() ? blue : red;
+    }
 }

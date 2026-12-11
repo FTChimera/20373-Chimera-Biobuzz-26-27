@@ -7,6 +7,7 @@ import com.pedropathing.paths.Path;
 import com.rmsftc.utils.AllianceColor;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import com.rmsftc.utils.math.Pose;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -40,6 +41,33 @@ public class FieldTransitTest {
         }
     }
 
+    @Test
+    public void parkPosesRouteClearAndEndOnPose() {
+        // The selected park targets (replacing the deprecated closest-
+        // boundary route): transit from the loading shoot pose, both
+        // alliances, both positions. The body clears hive bases and
+        // flowers and the path ends exactly on the target.
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            Field field = new Field(color, 17, 17);
+            Pose loading = color == AllianceColor.RED
+                    ? new Pose(58.75, 120, -Math.PI / 2)
+                    : new Pose(82.75, 21.5, Math.PI / 2);
+            for (ParkPosition position : new ParkPosition[]{ParkPosition.UPPER, ParkPosition.LOWER}) {
+                Pose target = Constants.ParkPoses.poseFor(position, color);
+                Path path = field.generateTransitPath(loading, target);
+                assertParkClear(path);
+                assertEquals(target.x(), Pose.fromPedro(path.endPose()).x(), 1e-9);
+                assertEquals(target.y(), Pose.fromPedro(path.endPose()).y(), 1e-9);
+                // Both targets end parked by the production definition
+                // (body overlapping the loading zone): upper's center is
+                // inside it, lower's body reaches 3.5 in past its edge.
+                assertEquals(true, field.isRobotOverlappingLoadingZone(Pose.fromPedro(path.endPose())));
+            }
+        }
+    }
+
+    // Covers the deprecated closest-boundary method, kept unchanged:
+    // loading start parks on its own alliance side through it.
     @Test
     public void loadingStartParksOnItsOwnAllianceSide() {
         Field red = new Field(AllianceColor.RED, 17, 17);

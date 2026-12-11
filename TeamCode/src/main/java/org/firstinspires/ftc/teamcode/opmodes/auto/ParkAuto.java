@@ -13,6 +13,7 @@ import com.rmsftc.utils.telemetry.selection.Question;
 import com.rmsftc.utils.telemetry.selection.Select;
 
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
+import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
@@ -88,7 +89,8 @@ public class ParkAuto extends ArchitecturalOpMode {
                         : AllianceColor.BLUE;
 
         follower = Constants.createFollower(hardwareMap).withLogger(followerLog -> telemetry.addLine(followerLog.toString()));
-        Pose parkPose = org.firstinspires.ftc.teamcode.planners.Constants.ParkAutoStartPoses.destination(alliance);
+        Pose parkPose = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses.poseFor(
+                OpModeStorage.parkPosition.get(), alliance);
         follower.localizer.setPose(selectedPose.pose);
         field = new Field(alliance, 17, 17);
         if (isStopRequested()) return;

@@ -213,7 +213,7 @@ public class SideSwitchShootTest {
         assertTrue(SideSwitchShoot.create(TreeState.LegId.NORTH_FLOWER, robot, state)
                 instanceof SideSwitchShoot.NorthFlower);
         assertTrue(SideSwitchShoot.create(TreeState.LegId.LOADING_TO_GARDEN, robot, state)
-                instanceof SideSwitchShoot.LoadingPreloads);
+                instanceof SideSwitchShoot.PartnerPreloads);
     }
 
     @Test
@@ -348,12 +348,6 @@ public class SideSwitchShootTest {
                 robot, state, Position.GARDEN_START));
         assertUnsupported(() -> new SideSwitchShoot.WestFlower(
                 robot, state, null));
-        // Loading preloads: intended is known at construction, so
-        // anything but garden fails fast there.
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(
-                robot, state, Position.LOADING_SHOOT));
-        assertUnsupported(() -> new SideSwitchShoot.LoadingPreloads(
-                robot, state, Position.ANY));
         try {
             new SideSwitchShoot.Garden(robot, null);
             fail("Expected NullPointerException for null state");
@@ -391,29 +385,19 @@ public class SideSwitchShootTest {
     }
 
     @Test
-    public void runtimeLoadingPreloadsValidation() {
-        // The one supported pair, decided at leg start.
+    public void loadingToGardenSelectionBuildsPartnerLeg() {
+        // The tree's loading-to-garden step is the partner sweep now
+        // that the no-show wall intake is deleted.
         state.setPosition(Position.LOADING_SHOOT);
-        PathPlanner leg = new SideSwitchShoot.LoadingPreloads(
-                robot, state, Position.GARDEN_SHOOT);
+        PathPlanner leg = SideSwitchShoot.create(
+                TreeState.LegId.LOADING_TO_GARDEN, robot, state);
+        assertTrue(leg instanceof SideSwitchShoot.PartnerPreloads);
         assertEquals(Position.ANY, leg.from());
         assertEquals(Position.GARDEN_SHOOT, leg.to());
         assertSame(Constants.ShootPoses.garden, leg.getEndPose());
         leg.preparePaths(Constants.ShootPoses.garden);
-        assertEquals("From Shoot Loading Pose to Intake Loading Preloads to Garden"
+        assertEquals("From Shoot Loading Pose to Intake Partner Preloads to Garden"
                 + " (side-switch)", leg.toString());
-
-        // Runtime current on the garden side has no leg.
-        state.setPosition(Position.GARDEN_SHOOT);
-        PathPlanner wrongSide = new SideSwitchShoot.LoadingPreloads(
-                robot, state, Position.GARDEN_SHOOT);
-        assertUnsupported(() -> wrongSide.preparePaths(Constants.ShootPoses.garden));
-
-        // The inferred form has no supported pair on either side.
-        for (Position current : SHOOT_SIDES) {
-            state.setPosition(current);
-            PathPlanner inferred = new SideSwitchShoot.LoadingPreloads(robot, state);
-            assertUnsupported(() -> inferred.preparePaths(shootPose(current)));
-        }
     }
+
 }

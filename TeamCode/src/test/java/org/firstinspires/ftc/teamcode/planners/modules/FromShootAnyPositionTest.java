@@ -96,11 +96,11 @@ public class FromShootAnyPositionTest {
         north.preparePaths(Constants.ShootPoses.garden);
         assertEquals("From Shoot Loading Pose to Intake North Flower",
                 north.toString());
-        PathPlanner loading = new FromShootAnyPosition.LoadingPreloads(
+        PathPlanner partner = new FromShootAnyPosition.PartnerPreloads(
                 robot, state, Position.GARDEN_SHOOT);
-        loading.preparePaths(Constants.ShootPoses.garden);
-        assertEquals("From Shoot Loading Pose to Intake Loading Preloads to Garden",
-                loading.toString());
+        partner.preparePaths(Constants.ShootPoses.garden);
+        assertEquals("From Shoot Loading Pose to Intake Partner Preloads to Garden",
+                partner.toString());
     }
 
     /** The four matrix intakes as fixed-intended leg factories. */
@@ -210,12 +210,6 @@ public class FromShootAnyPositionTest {
                 robot, state, Position.GARDEN_START));
         assertUnsupported(() -> new FromShootAnyPosition.WestFlower(
                 robot, state, null));
-        // Loading preloads: intended is known at construction, so
-        // anything but garden fails fast there.
-        assertUnsupported(() -> new FromShootAnyPosition.LoadingPreloads(
-                robot, state, Position.LOADING_SHOOT));
-        assertUnsupported(() -> new FromShootAnyPosition.LoadingPreloads(
-                robot, state, Position.ANY));
         try {
             new FromShootAnyPosition.Garden(robot, (TreeState) null, Position.GARDEN_SHOOT);
             fail("Expected NullPointerException for null state");
@@ -247,31 +241,6 @@ public class FromShootAnyPositionTest {
         PathPlanner nullSide = new FromShootAnyPosition.NorthFlower(
                 robot, state, Position.GARDEN_SHOOT);
         assertUnsupported(() -> nullSide.preparePaths(Constants.ShootPoses.garden));
-    }
-
-    @Test
-    public void treeStateLoadingPreloadsRuntimeValidation() {
-        state.setPosition(Position.LOADING_SHOOT);
-        PathPlanner leg = new FromShootAnyPosition.LoadingPreloads(
-                robot, state, Position.GARDEN_SHOOT);
-        assertEquals(Position.ANY, leg.from());
-        assertEquals(Position.GARDEN_SHOOT, leg.to());
-        assertSame(Constants.ShootPoses.garden, leg.getEndPose());
-        leg.preparePaths(Constants.ShootPoses.garden);
-        assertEquals("From Shoot Loading Pose to Intake Loading Preloads to Garden",
-                leg.toString());
-
-        state.setPosition(Position.GARDEN_SHOOT);
-        PathPlanner wrongSide = new FromShootAnyPosition.LoadingPreloads(
-                robot, state, Position.GARDEN_SHOOT);
-        assertUnsupported(() -> wrongSide.preparePaths(Constants.ShootPoses.garden));
-
-        // The inferred form has no supported pair on either side.
-        for (Position current : SHOOT_SIDES) {
-            state.setPosition(current);
-            PathPlanner inferred = new FromShootAnyPosition.LoadingPreloads(robot, state);
-            assertUnsupported(() -> inferred.preparePaths(shootPose(current)));
-        }
     }
 
     @Test

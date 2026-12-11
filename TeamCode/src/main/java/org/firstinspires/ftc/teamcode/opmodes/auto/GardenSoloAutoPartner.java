@@ -11,17 +11,17 @@ import org.firstinspires.ftc.teamcode.planners.modules.FromShootLoadingPose;
 import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPose;
 
 /**
- * Garden solo auto, partner-PRESENT variant: garden start, shoot
- * preloads, garden intake to loading shoot, north flower intake (shoot
- * at loading), partner preloads intake -- the alliance partner parked
- * at the north part of the loading zone with his 4 POLLEN in a row on
- * the zone's north tape -- swept north up the zone to garden shoot,
- * west flower intake and garden shoot, then park. Pick this auto when
- * the partner is present and parked north of the zone; pick
- * GardenSoloAuto when he is a no-show (its wall-intake step runs empty
- * if he is present). The north flower shoot at loading is the second
- * cycle that tips the hive; the garden preload shoot is the first
- * (untipped) cycle.
+ * Garden solo auto, partner variant: garden start, shoot preloads,
+ * garden intake to loading shoot, north flower intake (shoot at
+ * loading), partner preloads intake -- the alliance partner lays his
+ * 4 POLLEN in a row at y = 70.75 and parks under the loading zone,
+ * so the sweep runs west along the row from x = 20 to the wall and
+ * shoots at garden -- west flower intake and garden shoot, then park.
+ * This fixed sequence is the partner variant of GardenSoloAuto; the
+ * dynamic cycle auto picks the same partner leg for its
+ * loading-to-garden step. The north flower shoot at loading is the
+ * second cycle that tips the hive; the garden preload shoot is the
+ * first (untipped) cycle.
  */
 @Autonomous(name = "Garden Solo Autonomous (Partner)", group = Constants.COMPETITION_GROUP, preselectTeleOp = MainTeleOp.NAME)
 public class GardenSoloAutoPartner extends PathPlannerOpMode {
