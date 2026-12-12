@@ -88,6 +88,9 @@ public class Vision {
     public final AllianceColor allianceColor;
 
     private double lastTxAvgIndicator;
+    /** True once stop() has closed the ArduCam portal. A closed portal
+     * cannot be reopened; the next OpMode builds a fresh Vision. */
+    private boolean arducamClosed;
     private LLResult latestResult;
     private List<AprilTagDetection> latestDetections = Collections.emptyList();
     private final FrameFreshness frameFreshness = new FrameFreshness();
@@ -162,12 +165,26 @@ public class Vision {
         if (!limelight3A.pipelineSwitch(getDesiredPipelineIndex())) {
             throw new IllegalStateException("Unable to switch Limelight pipeline to the detector pipeline.");
         }
-        arducam.resumeStreaming();
+        // The ArduCam portal already streams from construction (init);
+        // resume is a harmless no-op on a streaming portal. After stop()
+        // the portal is closed for good — skip instead of crashing.
+        if (!arducamClosed) {
+            arducam.resumeStreaming();
+        }
     }
 
+    /**
+     * End-of-OpMode teardown. Closes the ArduCam portal so the next
+     * OpMode's portal gets the camera cleanly — leaving it open (the old
+     * stopStreaming-only stop) made the next OpMode hang on start.
+     * Idempotent: a double stopEverything must not double-close.
+     */
     public void stop() {
         limelight3A.stop();
-        arducam.stopStreaming();
+        if (!arducamClosed) {
+            arducamClosed = true;
+            arducam.close();
+        }
     }
 
     /** Latest Limelight result (detector pipeline). Null until the first poll. */
@@ -176,6 +193,9 @@ public class Vision {
     }
 
     public void update() {
+        if (arducamClosed) {
+            return;
+        }
         latestResult = limelight3A.getLatestResult();
         ArrayList<AprilTagDetection> detections = arducam.getDetections();
         if (detections == null) {

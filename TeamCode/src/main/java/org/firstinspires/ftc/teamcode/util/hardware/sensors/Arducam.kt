@@ -30,16 +30,14 @@ class Arducam(lensIntrinsics: CameraIntrinsics,
             }
         }).build()
 
+    // The portal streams from build (standard FTC pattern): tag
+    // detection is live during init, and we never stop/resume-cycle a
+    // portal that has not streamed a frame yet. One portal per OpMode —
+    // the owner must close() it when the OpMode ends, or the next
+    // OpMode's portal fights this one for the camera and hangs.
     val visionPortal: VisionPortal = helper.apply(portalConfig, VisionPortal.Builder())
         .addProcessor(aprilTagProcessor)
         .build()
-
-    // The portal starts streaming on build; hold it stopped until the
-    // caller resumes it (e.g. after waitForStart). This init block must
-    // stay after visionPortal above: init blocks and property
-    // initializers run in the order they appear, and calling
-    // stopStreaming() before the portal exists crashes construction.
-    init { stopStreaming() }
 
     fun stopStreaming() = visionPortal.stopStreaming()
     fun resumeStreaming() = visionPortal.resumeStreaming()
