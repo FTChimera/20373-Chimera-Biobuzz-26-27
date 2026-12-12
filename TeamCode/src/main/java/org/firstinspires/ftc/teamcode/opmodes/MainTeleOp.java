@@ -43,6 +43,8 @@ public class MainTeleOp extends ArchitecturalOpMode {
     private boolean manualFastStarted;
     private boolean parkingInitiated;
     private boolean parkingRequested;
+    // Driver-commanded park ignores the feeding guard; automatic park waits.
+    private boolean parkingRequestedManually;
     private boolean automaticParkingCancelled;
     private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
     private boolean started;
@@ -58,7 +60,6 @@ public class MainTeleOp extends ArchitecturalOpMode {
         // clobbered a saved RED alliance to BLUE. The explicit reset lives
         // in ConfigOpMode.
         robot = createRobot();
-        robot.matchMode = OpModeStorage.matchMode.get();
         robot.debug = true;
         robot.setManualBrake(false);
         robot.setSmartIntakeControl(true);
@@ -154,6 +155,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
         }
         if (controls.moveToParkZone().risingEdge()) {
             parkingRequested = true;
+            parkingRequestedManually = true;
             parkingInitiated = false;
             automaticParkingCancelled = false;
         } else if (!automaticParkingCancelled && !parkingInitiated && robot.shouldPark()) {
@@ -163,8 +165,12 @@ public class MainTeleOp extends ArchitecturalOpMode {
             // Journey finished (or already parked): stay holding the
             // endpoint, and don't re-request until the driver asks again.
             parkingRequested = false;
+            parkingRequestedManually = false;
         }
-        if (parkingRequested && !parkingInitiated) {
+        // Automatic parking never interrupts a feed in progress; a
+        // driver-commanded park still starts immediately.
+        if (parkingRequested && !parkingInitiated
+                && (parkingRequestedManually || !robot.isFeeding())) {
             double now = robot.getOpModeTimeSeconds();
             if (now - lastParkAttemptTimeSec >= Constants.Robot.Park.RETRY_INTERVAL_SEC) {
                 lastParkAttemptTimeSec = now;
@@ -177,6 +183,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
     private void cancelParking() {
         robot.cancelPark();
         parkingRequested = false;
+        parkingRequestedManually = false;
         parkingInitiated = false;
         automaticParkingCancelled = true;
     }

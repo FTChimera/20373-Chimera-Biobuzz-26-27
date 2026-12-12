@@ -49,7 +49,6 @@ public class ShotTableCollector extends LinearOpMode {
             OpModeStorage.resetToDefault();
         }
         robot = new Robot(telemetry, hardwareMap, OpModeStorage.allianceColor.get(), RobotMode.TELEOP, OpModeStorage.pose.get());
-        robot.matchMode = OpModeStorage.matchMode.get();
         robot.debug = false;
         // The dashboard velocity drives the shooter directly; the shot
         // calculator must not override it.

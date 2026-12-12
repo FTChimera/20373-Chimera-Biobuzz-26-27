@@ -776,8 +776,16 @@ object Constants {
         }
 
         object AutoPark {
-            // From Robot.AUTOMATIC_PARK_START_TIME_REMAINING_SEC (renamed).
-            const val START_TIME_REMAINING_SEC = 5.0
+            // Automatic parking starts when the time remaining reaches the
+            // estimated park-path travel time plus this safety margin. The
+            // estimate is refreshed at most twice per second, and only in
+            // the final ESTIMATE_WINDOW_SEC, so A* does not run every loop.
+            const val SAFETY_SEC = 0.7
+            const val ESTIMATE_WINDOW_SEC = 12.0
+            const val ESTIMATE_REFRESH_SEC = 0.5
+            // Used only when the park path or its estimate cannot be
+            // generated; this was the old fixed automatic-park window.
+            const val FALLBACK_START_TIME_REMAINING_SEC = 5.0
         }
 
         object Park {

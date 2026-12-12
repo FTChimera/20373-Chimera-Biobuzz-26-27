@@ -83,7 +83,6 @@ public class PlannerTest extends ArchitecturalOpMode {
     protected void onInit() {
         OpModeStorage.pose.set(Constants.StartPoses.gardenArea);
         robot = new Robot(telemetry, hardwareMap, OpModeStorage.allianceColor.get(), RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
-        robot.matchMode = OpModeStorage.matchMode.get();
         robot.debug = true;
         robot.setSmartShooterControl(true);
         currentPose = Constants.StartPoses.gardenArea;

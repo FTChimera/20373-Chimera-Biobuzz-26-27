@@ -6,8 +6,10 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.pedropathing.api.Paths;
 import com.pedropathing.localization.MotionState;
 import com.pedropathing.math.Twist;
+import com.pedropathing.math.Vector2D;
 import com.pedropathing.math.Velocity;
 import com.pedropathing.paths.Path;
+import com.pedropathing.utils.Angle;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -25,7 +27,6 @@ import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.Clock;
-import com.rmsftc.utils.MatchMode;
 import com.rmsftc.utils.RobotMode;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.game.LeaveZone;
@@ -54,7 +55,6 @@ public class Robot {
     public MultipleTelemetry telemetry;
     public List<LynxModule> allHubs;
     public AllianceColor allianceColor;
-    public MatchMode matchMode = MatchMode.QUALIFICATIONS;
 
     public DriveVector drivePowers;
     public boolean holdIfNoInput;
@@ -69,6 +69,12 @@ public class Robot {
     // 0, not 1: a first-loop dt of 1 s would corrupt the first
     // setAutoAlign hold (calculateHold) and any first-tick control math.
     double dt = 0;
+
+    // Automatic-park travel-time estimate, refreshed at most twice per
+    // second in the endgame window (see parkTimeEstimateSeconds()).
+    private double cachedParkTimeEstimateSec =
+            Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
+    private double lastParkEstimateComputeSec = Double.NEGATIVE_INFINITY;
 
     public boolean smartIntakeControl = false;
     public boolean smartShooterControl = false;
@@ -486,14 +492,243 @@ public class Robot {
         return field.isRobotOverlappingLoadingZone(getPoseCompensatedForVelocity());
     }
 
-    public boolean shouldPark() {
-        return shouldAutomaticallyPark(matchMode, opModeTimeRemaining());
+    /**
+     * True while the transfer is actually pushing balls into the shooter.
+     * Automatic parking must not interrupt this; a hive-lineup wait or a
+     * spin-up wait is not feeding and may be interrupted. The transfer
+     * mode is the authoritative signal: ShotCommand sets SHOOT_ALL at
+     * exactly the moment its lifecycle enters FEEDING, and the teleop
+     * slow/panic/kick modes feed the same way.
+     */
+    public boolean isFeeding() {
+        switch (transfer.mode()) {
+            case SHOOT_ALL:
+            case SLOW:
+            case PANIC_SHOOT:
+            case KICK_ONE:
+                return true;
+            default:
+                return false;
+        }
     }
 
-    static boolean shouldAutomaticallyPark(MatchMode matchMode, double timeRemaining) {
-        return matchMode == MatchMode.QUALIFICATIONS
-                && timeRemaining > 0.0
-                && timeRemaining <= Constants.Robot.AutoPark.START_TIME_REMAINING_SEC;
+    /**
+     * Automatic parking applies in qualifications and playoffs alike:
+     * start when the time remaining reaches the estimated time to drive
+     * the actual park path (plus safety), not at a fixed number.
+     */
+    public boolean shouldPark() {
+        double timeRemaining = opModeTimeRemaining();
+        if (timeRemaining <= 0.0
+                || timeRemaining > Constants.Robot.AutoPark.ESTIMATE_WINDOW_SEC) {
+            return false;
+        }
+        return shouldAutomaticallyPark(timeRemaining, parkTimeEstimateSeconds());
+    }
+
+    static boolean shouldAutomaticallyPark(double timeRemaining, double parkTimeEstimateSec) {
+        return timeRemaining > 0.0
+                && Double.isFinite(parkTimeEstimateSec)
+                && timeRemaining <= parkTimeEstimateSec;
+    }
+
+    /**
+     * Estimated seconds to reach the selected park pose from the current
+     * pose, safety margin included. Generates the same A* transit path
+     * {@link #moveToParkZone()} would drive, so the estimate follows the
+     * route around the hive instead of a straight-line guess. Cached and
+     * refreshed at most twice per second; callers gate on the endgame
+     * window so this never runs A* during normal play. Any failure
+     * (no route, bad config values) falls back to the old fixed window.
+     */
+    public double parkTimeEstimateSeconds() {
+        double timeRemaining = opModeTimeRemaining();
+        if (timeRemaining <= 0.0
+                || timeRemaining > Constants.Robot.AutoPark.ESTIMATE_WINDOW_SEC) {
+            return cachedParkTimeEstimateSec;
+        }
+        double now = getOpModeTimeSeconds();
+        if (now - lastParkEstimateComputeSec
+                < Constants.Robot.AutoPark.ESTIMATE_REFRESH_SEC) {
+            return cachedParkTimeEstimateSec;
+        }
+        lastParkEstimateComputeSec = now;
+        try {
+            Pose correctedPose = getPoseCompensatedForVelocity();
+            if (field.isRobotOverlappingLoadingZone(correctedPose)) {
+                // moveToParkZone() holds in place here; no travel needed.
+                cachedParkTimeEstimateSec = Constants.Robot.AutoPark.SAFETY_SEC;
+                return cachedParkTimeEstimateSec;
+            }
+            Path path = field.generateTransitPath(correctedPose,
+                    Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), allianceColor));
+
+            double maxPathSpeed = Math.max(0.0, Math.min(1.0,
+                    org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
+                            .maxPathSpeed.get()));
+            double maxForwardVelocity = maxPathSpeed
+                    * org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
+                            .maxAchievableForwardVelocity.get();
+            double maxStrafeVelocity = maxPathSpeed
+                    * org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
+                            .maxAchievableStrafeVelocity.get();
+            double naturalForwardDeceleration =
+                    org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
+                            .naturalForwardDeceleration.get();
+            double naturalStrafeDeceleration =
+                    org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
+                            .naturalStrafeDeceleration.get();
+            // No configured angular limit exists. For a mecanum drive the
+            // wheel-speed limit gives omega_max = v_forward / (lx + ly),
+            // with lx/ly the half wheelbase/track. Using the body
+            // half-extents (wheels are inset from the body corners)
+            // underestimates omega, so the rotational time is conservative.
+            double maxAngularVelocity = maxForwardVelocity
+                    / ((field.botLength + field.botWidth) / 2.0);
+
+            Vector2D initialTangent = path.curve.tangent(0.0);
+            double currentSpeedAlongPath = initialTangent.magnitude() < 1e-9
+                    ? 0.0
+                    : Math.max(0.0, getVelocity().toVector2D()
+                            .dot(initialTangent.normalized()));
+
+            double estimate = estimateParkPath(path, maxForwardVelocity,
+                    maxStrafeVelocity, naturalForwardDeceleration,
+                    naturalStrafeDeceleration, maxAngularVelocity,
+                    currentSpeedAlongPath).seconds;
+            cachedParkTimeEstimateSec = Double.isFinite(estimate) && estimate > 0.0
+                    ? estimate
+                    : Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
+        } catch (RuntimeException failure) {
+            cachedParkTimeEstimateSec =
+                    Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
+        }
+        return cachedParkTimeEstimateSec;
+    }
+
+    /** Breakdown of one park-path travel-time estimate, for tests/telemetry. */
+    static final class ParkTimeEstimate {
+        final double distanceInches;
+        final double headingChangeRadians;
+        final double translationalSeconds;
+        final double rotationalSeconds;
+        final double seconds;
+
+        ParkTimeEstimate(double distanceInches, double headingChangeRadians,
+                         double translationalSeconds, double rotationalSeconds) {
+            this.distanceInches = distanceInches;
+            this.headingChangeRadians = headingChangeRadians;
+            this.translationalSeconds = translationalSeconds;
+            this.rotationalSeconds = rotationalSeconds;
+            this.seconds = Math.max(translationalSeconds, rotationalSeconds)
+                    + Constants.Robot.AutoPark.SAFETY_SEC;
+        }
+    }
+
+    /**
+     * Travel time along {@code path} at the drivetrain's max achievable
+     * velocities. The path is sampled by arc length: at each sample the
+     * travel direction relative to the interpolated heading gives the
+     * direction-dependent velocity limit (Pedro's mecanum envelope,
+     * 1 / (|cos|/vForward + |sin|/vStrafe), the same formula
+     * Mecanum.interpolateVelocity uses), and the heading samples sum to
+     * the total heading change the interpolation demands. Translation
+     * uses a trapezoidal profile (accelerate, cruise, decelerate to a
+     * stop at the park pose) with Pedro's natural deceleration as the
+     * acceleration magnitude — powered acceleration is stronger, so this
+     * errs toward parking earlier. Rotation and translation happen
+     * together, so the estimate takes the slower of the two, plus safety.
+     */
+    static ParkTimeEstimate estimateParkPath(Path path, double maxForwardVelocity,
+                                             double maxStrafeVelocity,
+                                             double naturalForwardDeceleration,
+                                             double naturalStrafeDeceleration,
+                                             double maxAngularVelocity,
+                                             double currentSpeedAlongPath) {
+        requirePositiveFinite(maxForwardVelocity, "maxForwardVelocity");
+        requirePositiveFinite(maxStrafeVelocity, "maxStrafeVelocity");
+        requirePositiveFinite(naturalForwardDeceleration, "naturalForwardDeceleration");
+        requirePositiveFinite(naturalStrafeDeceleration, "naturalStrafeDeceleration");
+        requirePositiveFinite(maxAngularVelocity, "maxAngularVelocity");
+
+        double distance = path.curve.length();
+        int samples = 200;
+
+        double headingChange = 0.0;
+        double previousHeading = path.heading(path.curve.parameter(0.0));
+        for (int i = 1; i <= samples; i++) {
+            double heading = path.heading(path.curve.parameter((double) i / samples));
+            headingChange += Math.abs(Angle.normalizeSigned(heading - previousHeading));
+            previousHeading = heading;
+        }
+
+        double translationalSeconds = 0.0;
+        if (distance > 1e-9) {
+            double segmentInches = distance / samples;
+            double cruiseSecondsPerInch = 0.0;
+            double accelSecondsPerInch = 0.0;
+            for (int i = 0; i < samples; i++) {
+                double t = path.curve.parameter((i + 0.5) / samples);
+                double relativeAngle = path.curve.tangent(t).theta() - path.heading(t);
+                cruiseSecondsPerInch += segmentInches / velocityEnvelope(
+                        maxForwardVelocity, maxStrafeVelocity, relativeAngle);
+                accelSecondsPerInch += segmentInches / velocityEnvelope(
+                        naturalForwardDeceleration, naturalStrafeDeceleration, relativeAngle);
+            }
+            // Harmonic means over the route: the single velocity and
+            // acceleration that reproduce the sampled totals.
+            double effectiveMaxVelocity = distance / cruiseSecondsPerInch;
+            double effectiveAcceleration = distance / accelSecondsPerInch;
+            translationalSeconds = trapezoidalSeconds(distance, effectiveMaxVelocity,
+                    effectiveAcceleration, currentSpeedAlongPath);
+        }
+
+        return new ParkTimeEstimate(distance, headingChange, translationalSeconds,
+                headingChange / maxAngularVelocity);
+    }
+
+    /** Pedro's mecanum velocity envelope in a robot-frame direction. */
+    private static double velocityEnvelope(double forwardLimit, double strafeLimit,
+                                           double relativeAngle) {
+        return 1.0 / (Math.abs(Math.cos(relativeAngle)) / forwardLimit
+                + Math.abs(Math.sin(relativeAngle)) / strafeLimit);
+    }
+
+    /**
+     * Time to cover {@code distance} starting at {@code initialSpeed},
+     * accelerating at {@code acceleration} up to {@code maxVelocity} and
+     * decelerating to a stop at the end. If the initial speed is too
+     * high to stop within the distance, the robot brakes past the target
+     * and drives back, and that return leg is included.
+     */
+    static double trapezoidalSeconds(double distance, double maxVelocity,
+                                     double acceleration, double initialSpeed) {
+        if (distance <= 0.0) return 0.0;
+        double startSpeed = Math.max(0.0, Math.min(maxVelocity,
+                Double.isFinite(initialSpeed) ? initialSpeed : 0.0));
+        double brakingDistance = startSpeed * startSpeed / (2.0 * acceleration);
+        if (brakingDistance > distance) {
+            return startSpeed / acceleration
+                    + trapezoidalSeconds(brakingDistance - distance,
+                            maxVelocity, acceleration, 0.0);
+        }
+        double accelDistance = (maxVelocity * maxVelocity
+                - startSpeed * startSpeed) / (2.0 * acceleration);
+        double decelDistance = maxVelocity * maxVelocity / (2.0 * acceleration);
+        if (accelDistance + decelDistance <= distance) {
+            return (maxVelocity - startSpeed) / acceleration
+                    + maxVelocity / acceleration
+                    + (distance - accelDistance - decelDistance) / maxVelocity;
+        }
+        double peakSpeed = Math.sqrt(acceleration * distance
+                + startSpeed * startSpeed / 2.0);
+        return (peakSpeed - startSpeed) / acceleration + peakSpeed / acceleration;
+    }
+
+    private static void requirePositiveFinite(double value, String name) {
+        if (!Double.isFinite(value) || value <= 0.0) {
+            throw new IllegalArgumentException(name + " must be positive and finite: " + value);
+        }
     }
 
     /** Hive state from whichever hive pose the robot is closest to: the

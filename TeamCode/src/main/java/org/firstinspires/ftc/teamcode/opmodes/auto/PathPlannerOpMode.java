@@ -97,7 +97,6 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         state.setPosition(startPosition);
         OpModeStorage.beginAuto(startPose());
         robot = createRobot();
-        robot.matchMode = OpModeStorage.matchMode.get();
         robot.debug = true;
         robot.setSmartShooterControl(true);
     }
@@ -132,7 +131,11 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         robot.update();
         addTelemetry();
 
-        if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan))) && !startParked && !startLeaved) {
+        // Never interrupt a feed already in progress: while the transfer
+        // is actually feeding, park waits, then starts on the first tick
+        // after feeding ends. A lineup/spin-up wait may be interrupted.
+        if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan)))
+                && !robot.isFeeding() && !startParked && !startLeaved) {
             double now = robot.getOpModeTimeSeconds();
             if (now - lastParkAttemptTimeSec >= Constants.Robot.Park.RETRY_INTERVAL_SEC) {
                 lastParkAttemptTimeSec = now;
