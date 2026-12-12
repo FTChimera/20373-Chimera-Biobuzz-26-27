@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.util.game.Field;
+import org.firstinspires.ftc.teamcode.util.control.DoubleCompositeController;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityController;
 import org.junit.Rule;
 import org.junit.Test;
@@ -48,10 +49,12 @@ public class RobotTestRigTest {
     }
 
     private static void assertVoltageScale(Robot robot, double expected) {
-        assertEquals(expected, ((DoubleFlywheelFullVelocityController)
-                robot.shooter.mainMotor.velocityController).getAppliedVoltageScale(), 1e-12);
-        assertEquals(expected, ((DoubleFlywheelFullVelocityController)
-                robot.shooter.counterRoller.velocityController).getAppliedVoltageScale(), 1e-12);
+        // Shooter wraps the flywheel controller in a DoubleCompositeController
+        // (near = flywheel controller); unwrap it to reach the voltage scale.
+        assertEquals(expected, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+                robot.shooter.mainMotor.velocityController).getConstants().getNearController()).getAppliedVoltageScale(), 1e-12);
+        assertEquals(expected, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+                robot.shooter.counterRoller.velocityController).getConstants().getNearController()).getAppliedVoltageScale(), 1e-12);
     }
 
     @Test

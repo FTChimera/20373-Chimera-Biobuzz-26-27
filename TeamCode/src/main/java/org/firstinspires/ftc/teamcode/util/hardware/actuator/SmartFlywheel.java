@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.teamcode.util.Direction;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.control.Controller;
+import org.firstinspires.ftc.teamcode.util.control.DoubleCompositeController;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityController;
 
 import java.util.function.DoubleUnaryOperator;
@@ -90,17 +91,36 @@ public class SmartFlywheel {
     public double getRPM() {return params.convertToRPM(getTicksPerSecond());}
 
     private void attachVoltageCompensationIfSupported(Iterable<VoltageSensor> voltageSensors) {
-        if (!(velocityController instanceof DoubleFlywheelFullVelocityController)) {
+        DoubleFlywheelFullVelocityController flywheelController = flywheelVelocityController();
+        if (flywheelController == null) {
             return;
         }
-        DoubleFlywheelFullVelocityController flywheelController =
-                (DoubleFlywheelFullVelocityController) velocityController;
         flywheelController.setVoltageSupplier(() ->
                 selectCompensationVoltage(
                         voltageSensors,
                         flywheelController.getConstants().nominalVoltage
                 )
         );
+    }
+
+    /**
+     * The flywheel velocity controller, unwrapping a composite: Shooter wraps
+     * it in a DoubleCompositeController (near = flywheel controller, far =
+     * bang-bang), and without the unwrap the voltage supplier is never
+     * attached and sag compensation silently stays inert at scale 1.0.
+     */
+    private DoubleFlywheelFullVelocityController flywheelVelocityController() {
+        if (velocityController instanceof DoubleFlywheelFullVelocityController) {
+            return (DoubleFlywheelFullVelocityController) velocityController;
+        }
+        if (velocityController instanceof DoubleCompositeController) {
+            Controller<Double, Double, Double> near =
+                    ((DoubleCompositeController) velocityController).getConstants().getNearController();
+            if (near instanceof DoubleFlywheelFullVelocityController) {
+                return (DoubleFlywheelFullVelocityController) near;
+            }
+        }
+        return null;
     }
 
     static double selectCompensationVoltage(Iterable<VoltageSensor> voltageSensors, double nominalVoltage) {

@@ -190,7 +190,12 @@ public class ShootOnMoveSimulationTest {
         assertFalse(rig.robot.shooter.upToSpeed());
         rig.assertNoFeed();
         int ticks = 0;
-        while (!rig.robot.shooter.upToSpeed() && ticks++ < 60) {
+        // Drive on the command outcome, not upToSpeed: the wheels can reach
+        // speed before the 150 ms align dwell elapses, and gating on
+        // upToSpeed would exit the loop before loop() ever gets the tick
+        // that ends aligning and starts the feed (the bang-bang phase
+        // spins up faster than the plain controller did).
+        while (command.outcome() == WAITING_FOR_SPEED && ticks++ < 60) {
             rig.step(1);
             command.loop();
         }
