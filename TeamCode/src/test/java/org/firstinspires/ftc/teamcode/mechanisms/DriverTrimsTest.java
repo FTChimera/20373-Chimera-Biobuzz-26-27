@@ -52,12 +52,15 @@ public class DriverTrimsTest {
         DriverTrims trims = new DriverTrims();
         trims.stepSpeedTrim(1);
         trims.stepSpeedTrim(1);
-        // Main and counter table targets both +2%: ratio preserved.
-        assertEquals(2040, trims.applySpeedTrim(2000));
-        assertEquals(1020, trims.applySpeedTrim(1000));
+        // Main and counter table targets scale by the same percent: ratio
+        // preserved. Expected values derive from the configured step so
+        // retuning SPEED_STEP_PERCENT does not break this test.
+        int step = Constants.TeleOp.Trims.SPEED_STEP_PERCENT;
+        assertEquals(2000 * (100 + 2 * step) / 100, trims.applySpeedTrim(2000));
+        assertEquals(1000 * (100 + 2 * step) / 100, trims.applySpeedTrim(1000));
         trims.stepSpeedTrim(-5);
-        assertEquals(1940, trims.applySpeedTrim(2000));
-        assertEquals(970, trims.applySpeedTrim(1000));
+        assertEquals(2000 * (100 - 3 * step) / 100, trims.applySpeedTrim(2000));
+        assertEquals(1000 * (100 - 3 * step) / 100, trims.applySpeedTrim(1000));
     }
 
     @Test
