@@ -8,7 +8,15 @@ import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.Clock;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
+import org.firstinspires.ftc.teamcode.util.control.BangBangConstants;
+import org.firstinspires.ftc.teamcode.util.control.BangBangController;
+import org.firstinspires.ftc.teamcode.util.control.CompositeConstants;
+import org.firstinspires.ftc.teamcode.util.control.CompositeController;
 import org.firstinspires.ftc.teamcode.util.control.Controller;
+import org.firstinspires.ftc.teamcode.util.control.DoubleBangBangConstants;
+import org.firstinspires.ftc.teamcode.util.control.DoubleBangBangController;
+import org.firstinspires.ftc.teamcode.util.control.DoubleCompositeConstants;
+import org.firstinspires.ftc.teamcode.util.control.DoubleCompositeController;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityConstants;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.Direction;
@@ -93,7 +101,7 @@ public class Shooter {
         this.color = color;
         mainMotor = new SmartFlywheel(
                 hardwareMap.get(DcMotorEx.class, Constants.Hardware.MAIN_SHOOTER_NAME),
-                Controller.doubleFlywheelFullVelocity(mainConstants, clock),
+                velocityController(mainConstants, clock),
                 new SmartFlywheel.Params(Constants.Shooter.SmartFlywheel.TICKS_PER_REV, 1),
                 hardwareMap.voltageSensor
         );
@@ -102,7 +110,7 @@ public class Shooter {
 
         counterRoller = new SmartFlywheel(
                 hardwareMap.get(DcMotorEx.class, Constants.Hardware.COUNTER_SHOOTER_NAME),
-                Controller.doubleFlywheelFullVelocity(counterConstants, clock),
+                velocityController(counterConstants, clock),
                 new SmartFlywheel.Params(Constants.Shooter.SmartFlywheel.TICKS_PER_REV, 1),
                 hardwareMap.voltageSensor
         );
@@ -110,6 +118,17 @@ public class Shooter {
         counterRoller.motor.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
         shotCalculator = ShotCalculator.table();
+    }
+
+    private static Controller<Double, Double, Double> velocityController(DoubleFlywheelFullVelocityConstants constants, DoubleBangBangConstants bangConstants, double threshold, Clock clock) {
+        return new DoubleCompositeController(new DoubleCompositeConstants(Controller.doubleFlywheelFullVelocity(constants, clock), new DoubleBangBangController(
+                bangConstants
+        ),threshold));
+    }
+
+    private static Controller<Double, Double, Double> velocityController(DoubleFlywheelFullVelocityConstants constants, Clock clock) {
+        return velocityController(constants,
+                new DoubleBangBangConstants(1, 0, 0, 0), 600, clock);
     }
 
     /** Sets velocity of both motors in ticks per second */

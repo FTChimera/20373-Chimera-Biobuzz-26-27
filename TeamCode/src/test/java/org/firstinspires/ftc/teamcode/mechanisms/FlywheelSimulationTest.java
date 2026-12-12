@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.firstinspires.ftc.teamcode.util.FakeClock;
 import org.firstinspires.ftc.teamcode.util.Timer;
 import org.firstinspires.ftc.teamcode.util.control.Controller;
+import org.firstinspires.ftc.teamcode.util.control.DoubleCompositeController;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityConstants;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityController;
 import org.firstinspires.ftc.teamcode.util.hardware.actuator.SmartFlywheel;
@@ -92,8 +93,11 @@ public class FlywheelSimulationTest {
     }
 
     static void configureSyntheticGains(SmartFlywheel wheel) {
+        // Shooter wraps the flywheel controller in a DoubleCompositeController
+        // (near = flywheel controller); unwrap it to reach the constants.
         DoubleFlywheelFullVelocityConstants c =
-                ((DoubleFlywheelFullVelocityController) wheel.velocityController).getConstants();
+                ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+                        wheel.velocityController).getConstants().getNearController()).getConstants();
         DoubleFlywheelFullVelocityConstants synthetic = plantGains();
         c.kP = synthetic.kP;
         c.kI = synthetic.kI;
@@ -163,8 +167,8 @@ public class FlywheelSimulationTest {
                 rig.main.getPower() > before + 0.1);
         rig.step(400);
         rig.assertReady();
-        assertEquals(1 / 9.6, ((DoubleFlywheelFullVelocityController)
-                rig.shooter.mainMotor.velocityController).getAppliedVoltageScale(), 1e-12);
+        assertEquals(1 / 9.6, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+                rig.shooter.mainMotor.velocityController).getConstants().getNearController()).getAppliedVoltageScale(), 1e-12);
         rig.voltage(12);
         rig.step(400);
         rig.assertReady();
