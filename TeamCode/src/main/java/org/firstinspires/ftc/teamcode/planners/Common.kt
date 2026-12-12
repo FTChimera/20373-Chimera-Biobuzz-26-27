@@ -561,7 +561,7 @@ object Constants {
         const val SHOOT_ALL_POWER = 1
         const val PANIC_SHOOT_POWER = 1.0
         const val SLOW_POWER = 0.5
-        const val REVERSE_EJECT_POWER = -0.5
+        const val REVERSE_EJECT_POWER = -0.7
         const val BLOCK_POWER = -0.05
     }
 
