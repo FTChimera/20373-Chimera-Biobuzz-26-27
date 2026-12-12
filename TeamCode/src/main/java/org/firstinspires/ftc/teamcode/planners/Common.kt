@@ -558,7 +558,7 @@ object Constants {
         const val POLLEN_KICK_TIME_MS = 300.0
         const val CACHE_INTERVAL_S = 0.01
         const val KICK_ONE_POWER = 0.5
-        const val SHOOT_ALL_POWER = 0.7
+        const val SHOOT_ALL_POWER = 1
         const val PANIC_SHOOT_POWER = 1.0
         const val SLOW_POWER = 0.5
         const val REVERSE_EJECT_POWER = -0.5
