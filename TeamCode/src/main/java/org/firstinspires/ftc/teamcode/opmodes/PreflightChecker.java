@@ -16,6 +16,7 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
+import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.planners.Constants.Hardware;
 import org.firstinspires.ftc.teamcode.util.BuildInfo;
@@ -213,6 +214,9 @@ public class PreflightChecker extends LinearOpMode {
             telemetry.addLine("Robot state: " + safeRead(OpModeStorage.matchState::get)
                     + " (auto initialized: "
                     + safeRead(OpModeStorage.initialized::get) + ")");
+            // Read-only static check: an OPEN portal here leaked from a
+            // previous OpMode and would hang the next auto/teleop start.
+            telemetry.addLine(Vision.portalGuardStatus());
             telemetry.addLine(buildLine(BuildInfo.BUILD_TIME,
                     BuildInfo.BUILD_EPOCH_MILLIS, System.currentTimeMillis()));
 

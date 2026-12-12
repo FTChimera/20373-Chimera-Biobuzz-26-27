@@ -6,7 +6,12 @@ import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
+import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+
+import android.app.Activity;
 
 import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.AllianceColor;
@@ -14,6 +19,7 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraIntrinsics;
+import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTags;
 import org.firstinspires.ftc.teamcode.util.game.Field;
@@ -87,6 +93,91 @@ public class Vision {
     public final BiobuzzAprilTags tags;
     public final AllianceColor allianceColor;
 
+    // ---- Portal guard -------------------------------------------------
+    // One VisionPortal per process, and it must be closed before the next
+    // OpMode builds its own: an open portal holds the camera, and the next
+    // portal hangs on start ("Robot stuck in stop()"). stop() closes it on
+    // the normal path, but ArchitecturalOpMode has no try/finally, so any
+    // exception in onInit/build/onLoop skips stop() entirely. The guard
+    // covers that path two ways: the SDK's OpModeManagerNotifier calls
+    // onOpModePostStop itself even when the OpMode threw, and a new Vision
+    // closes a still-open predecessor before building its own portal.
+    // The static reference is what gives both paths a portal to close.
+    private static Arducam openArducam;
+    /** Last portal the guard closed, so that Vision's own stop() can tell
+     * its portal is already closed and not double-close it. */
+    private static Arducam guardClosedArducam;
+    /** Leaked portals recovered this app session, for Preflight. */
+    private static int recoveredLeaks;
+    private static boolean guardRegistered;
+
+    // Held in a static final field on purpose: the SDK keeps listeners in
+    // a WeakReferenceSet, so an unreferenced listener would be GC'd and
+    // the guard would silently stop firing.
+    private static final OpModeManagerNotifier.Notifications PORTAL_GUARD =
+            new OpModeManagerNotifier.Notifications() {
+                @Override
+                public void onOpModePreInit(OpMode opMode) {}
+
+                @Override
+                public void onOpModePreStart(OpMode opMode) {}
+
+                @Override
+                public void onOpModePostStop(OpMode opMode) {
+                    closeOpenArducam();
+                }
+            };
+
+    /** Closes the statically tracked portal, if any. The reference is
+     * nulled before close() so a throw cannot leave it open-but-retryable
+     * or double-closed. Safe to call when nothing is open. */
+    private static synchronized void closeOpenArducam() {
+        Arducam toClose = openArducam;
+        openArducam = null;
+        if (toClose != null) {
+            guardClosedArducam = toClose;
+            toClose.close();
+        }
+    }
+
+    /** Registers the post-stop guard once. Any failure (sim, unit tests,
+     * no Activity yet) is ignored: the constructor self-recovery below
+     * still covers the leak, just one OpMode later. */
+    private static synchronized void registerPortalGuard() {
+        if (guardRegistered) {
+            return;
+        }
+        try {
+            Activity activity = AppUtil.getInstance().getActivity();
+            if (activity == null) {
+                return;
+            }
+            OpModeManagerImpl.getOpModeManagerOfActivity(activity)
+                    .registerListener(PORTAL_GUARD);
+            guardRegistered = true;
+        } catch (Throwable ignored) {
+            // No robot controller app around us; nothing to guard.
+        }
+    }
+
+    /** Portal state for PreflightChecker, which must not construct Vision
+     * (or a portal) to ask. Read-only. */
+    public static synchronized String portalGuardStatus() {
+        if (openArducam != null) {
+            return "ArduCam portal: OPEN from a previous OpMode (leaked)"
+                    + leakSuffix();
+        }
+        return "ArduCam portal: closed" + leakSuffix();
+    }
+
+    private static String leakSuffix() {
+        return recoveredLeaks == 0
+                ? ""
+                : " (" + recoveredLeaks + " leaked portal"
+                        + (recoveredLeaks == 1 ? "" : "s")
+                        + " recovered this session)";
+    }
+
     private double lastTxAvgIndicator;
     /** True once stop() has closed the ArduCam portal. A closed portal
      * cannot be reopened; the next OpMode builds a fresh Vision. */
@@ -129,7 +220,20 @@ public class Vision {
                     runtimeException
             );
         }
+        // Self-recovery: a predecessor portal still open here means the
+        // previous OpMode never reached stop() (exception leak). Close it
+        // before building ours, or our portal hangs on the held camera.
+        synchronized (Vision.class) {
+            if (openArducam != null) {
+                recoveredLeaks++;
+                closeOpenArducam();
+            }
+        }
         arducam = buildArducam(hardwareMap);
+        synchronized (Vision.class) {
+            openArducam = arducam;
+        }
+        registerPortalGuard();
     }
 
     /** Builds the ArduCam exactly as ArducamTest does (same intrinsics, tag family, units, camera, resolution). */
@@ -180,10 +284,23 @@ public class Vision {
      * Idempotent: a double stopEverything must not double-close.
      */
     public void stop() {
-        limelight3A.stop();
-        if (!arducamClosed) {
-            arducamClosed = true;
-            arducam.close();
+        try {
+            limelight3A.stop();
+        } finally {
+            // Portal close runs even if the Limelight stop throws, and
+            // goes through the static reference so the guard and this
+            // stop() can never double-close the same portal.
+            synchronized (Vision.class) {
+                if (!arducamClosed) {
+                    arducamClosed = true;
+                    if (openArducam == arducam) {
+                        closeOpenArducam();
+                    } else if (guardClosedArducam != arducam) {
+                        arducam.close();
+                    }
+                    // else: the post-stop guard already closed it.
+                }
+            }
         }
     }
 
