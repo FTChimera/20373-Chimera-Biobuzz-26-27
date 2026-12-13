@@ -51,9 +51,13 @@ class Arducam(lensIntrinsics: CameraIntrinsics,
         return aprilTagProcessor.detections
     }
 
+    /** Non-null once per processed frame, null between frames: the real frame-arrival signal. */
     fun getFreshDetections(): ArrayList<AprilTagDetection>? {
         return aprilTagProcessor.freshDetections
     }
+
+    fun getCameraState(): VisionPortal.CameraState = visionPortal.cameraState
+    fun getFps(): Float = visionPortal.fps
 
     fun getSingleDetections(): ArrayList<AprilTagSingleDetection> {
         return getDetections()?.filterIsInstanceTo(ArrayList<AprilTagSingleDetection>()) ?: ArrayList()

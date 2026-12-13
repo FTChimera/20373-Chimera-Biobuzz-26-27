@@ -7,9 +7,10 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * FrameFreshness for the ArduCam tag stream: the poll time is the capture
- * estimate (the ArduCam reports no SDK staleness or latencies), so there is
- * no pipeline check and no latency bookkeeping — only the observation time.
+ * FrameFreshness for the ArduCam tag stream: stamped only when a frame
+ * actually finished processing (freshDetections non-null), never on a bare
+ * poll, so there is no pipeline check and no latency bookkeeping — only
+ * the frame-processed time.
  */
 public class VisionFreshnessTest {
     private static final long NOW = 1_000_000_000L;

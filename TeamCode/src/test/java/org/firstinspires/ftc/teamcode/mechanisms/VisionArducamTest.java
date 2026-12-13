@@ -13,6 +13,8 @@ import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTags;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
+import org.firstinspires.ftc.vision.apriltag.AprilTagMetadata;
 import org.firstinspires.ftc.vision.apriltag.AprilTagPoseFtc;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 import org.json.JSONObject;
@@ -245,6 +247,28 @@ public class VisionArducamTest {
         assertEquals(42.0, vision.getDistance(), EPS);
         vision.injectDetections(detections(tag(midTwo[0], 320, 25)), Clock.SYSTEM.nowNanos());
         assertEquals(-1.0, vision.getDistance(), EPS);
+    }
+
+    /**
+     * Regression guard for the cluster-library bug: the SDK default
+     * BIOBUZZ library registers hive tags as clusters, and the processor
+     * emits cluster members only as cluster detections, which Vision
+     * discards. Every hive ID must resolve as an individual tag and must
+     * NOT resolve as a cluster member.
+     */
+    @Test
+    public void hiveTagsAreRegisteredAsSinglesNotClusters() {
+        AprilTagLibrary library = Vision.hiveTagLibrary();
+        assertEquals(16, library.getAllTags().length);
+        assertEquals(0, library.getAllClusters().length);
+        for (int id = 30; id <= 45; id++) {
+            AprilTagMetadata metadata = library.lookupTag(id);
+            assertTrue("tag " + id + " must be registered", metadata != null);
+            assertEquals(id, metadata.id);
+            assertEquals(Vision.ARDUCAM_TAG_SIZE_IN, metadata.tagsize, EPS);
+            assertNull("tag " + id + " must not be a cluster member",
+                    library.lookupCluster(id));
+        }
     }
 
     @Test

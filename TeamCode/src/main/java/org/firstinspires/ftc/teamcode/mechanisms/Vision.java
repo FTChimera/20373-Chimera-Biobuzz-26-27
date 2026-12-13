@@ -27,6 +27,7 @@ import org.firstinspires.ftc.teamcode.util.hardware.sensors.Arducam;
 import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMath;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 import org.opencv.core.Point;
@@ -82,6 +83,15 @@ public class Vision {
     public static double ARDUCAM_CY = 250.80;
     public static int ARDUCAM_IMAGE_WIDTH = 640;
     public static int ARDUCAM_IMAGE_HEIGHT = 480;
+
+    /** BIOBUZZ hive tag size, inches (matches the SDK game library). */
+    public static double ARDUCAM_TAG_SIZE_IN = 3.25;
+    /**
+     * AprilTag decimation. The SDK default is 3.0, which at 640x480 only
+     * finds a 3.25 in tag from roughly 6-7 ft; 2 trades frame rate for
+     * detection range during lineup/approach.
+     */
+    public static float ARDUCAM_DECIMATION = 2.0f;
 
     /** Limelight neural-detector class names (pipeline 1). */
     public static String POLLEN_CLASS = "yellow_pollen";
@@ -236,16 +246,61 @@ public class Vision {
         registerPortalGuard();
     }
 
-    /** Builds the ArduCam exactly as ArducamTest does (same intrinsics, tag family, units, camera, resolution). */
+    /**
+     * Tag library registering the 16 hive tags (IDs 30-45) as individual
+     * tags. This MUST override the SDK default: AprilTagProcessor.Builder
+     * defaults to the BIOBUZZ game library, which registers the hive tags
+     * as four clusters, and the processor emits cluster members ONLY as
+     * AprilTagClusterDetection — never as AprilTagSingleDetection. Vision
+     * reads singles (center pixel, corners, per-tag id), so with the
+     * default library every hive tag was silently discarded: TagCount 0
+     * facing the hive, tag-seen never true, auto lineup always timing
+     * out. Registered as singles with their real size, the tags come back
+     * with center/corners and, given the lens intrinsics, ftcPose.
+     */
+    public static AprilTagLibrary hiveTagLibrary() {
+        AprilTagLibrary.Builder builder = new AprilTagLibrary.Builder();
+        addClusterAsSingles(builder, "RED_OPPOSITE", Constants.Field.AprilTags.RED_OPPOSITE);
+        addClusterAsSingles(builder, "RED_AUDIENCE", Constants.Field.AprilTags.RED_AUDIENCE);
+        addClusterAsSingles(builder, "BLUE_AUDIENCE", Constants.Field.AprilTags.BLUE_AUDIENCE);
+        addClusterAsSingles(builder, "BLUE_OPPOSITE", Constants.Field.AprilTags.BLUE_OPPOSITE);
+        return builder.build();
+    }
+
+    private static void addClusterAsSingles(AprilTagLibrary.Builder builder, String name, int[] ids) {
+        for (int id : ids) {
+            builder.addTag(id, name + "_" + id, ARDUCAM_TAG_SIZE_IN, DistanceUnit.INCH);
+        }
+    }
+
+    /**
+     * Shared AprilTagProcessor configuration for production Vision and
+     * ArducamTest — one place, so the test OpMode can never drift from
+     * what the robot actually runs (that drift is how the cluster-library
+     * bug stayed invisible).
+     */
+    public static void configureArducamProcessor(AprilTagProcessor.Builder builder) {
+        builder.setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS);
+        builder.setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11);
+        builder.setTagLibrary(hiveTagLibrary());
+    }
+
+    /** Post-construction processor setup shared by Vision and ArducamTest. */
+    public static Arducam finishArducamSetup(Arducam arducam) {
+        // Decimation lives on the processor instance, not the Builder.
+        arducam.getAprilTagProcessor().setDecimation(ARDUCAM_DECIMATION);
+        return arducam;
+    }
+
+    /** Builds the ArduCam exactly as ArducamTest does (same intrinsics, processor config, camera, resolution). */
     private static Arducam buildArducam(HardwareMap hardwareMap) {
         CameraIntrinsics intrinsics = new CameraIntrinsics(
                 (float) ARDUCAM_FX, (float) ARDUCAM_FY,
                 (float) ARDUCAM_CX, (float) ARDUCAM_CY, new float[8]);
         try {
-            return new Arducam(intrinsics,
+            return finishArducamSetup(new Arducam(intrinsics,
                     c -> {
-                        c.setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS);
-                        c.setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11);
+                        configureArducamProcessor(c);
                         return Unit.INSTANCE;
                     },
                     c -> {
@@ -253,7 +308,7 @@ public class Vision {
                         c.setStreamFormat(VisionPortal.StreamFormat.MJPEG);
                         c.setCameraResolution(new Size(ARDUCAM_IMAGE_WIDTH, ARDUCAM_IMAGE_HEIGHT));
                         return Unit.INSTANCE;
-                    });
+                    }));
         } catch (RuntimeException runtimeException) {
             throw new IllegalStateException(
                     "Vision requires Arducam webcam named '" + Constants.Hardware.ARDUCAM_NAME + "' in Robot Configuration.",
@@ -314,12 +369,16 @@ public class Vision {
             return;
         }
         latestResult = limelight3A.getLatestResult();
-        ArrayList<AprilTagDetection> detections = arducam.getDetections();
-        if (detections == null) {
-            latestDetections = Collections.emptyList();
-            frameFreshness.invalidate();
-        } else {
-            latestDetections = Collections.unmodifiableList(new ArrayList<>(detections));
+        // Fresh means a frame was actually processed, not that update()
+        // ran: getFreshDetections() returns the new list once per
+        // processed frame and null otherwise. The old poll-time stamp
+        // reported Fresh=true forever even with a dead portal (the
+        // processor's detections list is never null). Between frames the
+        // latest list stands, so detections()/anyAllianceFiducialLatest
+        // keep reading the most recent processed frame.
+        ArrayList<AprilTagDetection> fresh = arducam.getFreshDetections();
+        if (fresh != null) {
+            latestDetections = Collections.unmodifiableList(new ArrayList<>(fresh));
             frameFreshness.observe(Clock.SYSTEM.nowNanos());
         }
         inferredHiveState = inferFieldHiveStateFromTags(inferredHiveState);
@@ -375,8 +434,9 @@ public class Vision {
      * usual before querying; this method does not poll the camera.
      *
      * The ArduCam reports no SDK staleness or capture/targeting/parse
-     * latencies, so the poll time is the capture estimate: an observation
-     * counts when Vision polled the processor after the boundary.
+     * latencies, so the frame-processed time is the capture estimate: an
+     * observation counts when a frame finished processing after the
+     * boundary (see update()'s fresh-detections stamp).
      */
     public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
         if (!frameFreshness.isFreshAfter(
@@ -414,9 +474,10 @@ public class Vision {
 
     /**
      * Monotonic freshness bookkeeping for the ArduCam tag stream, kept
-     * independent of SDK hardware for unit tests. The ArduCam reports no
-     * SDK staleness or latencies, so the poll time is the capture estimate:
-     * a frame is fresh when it was observed within the staleness window.
+     * independent of SDK hardware for unit tests. Stamped only when a
+     * frame actually finished processing (freshDetections non-null in
+     * update()), never on a bare poll: a frame is fresh when it was
+     * processed within the staleness window.
      */
     static final class FrameFreshness {
         private boolean observed;
@@ -482,6 +543,11 @@ public class Vision {
                 + " AnyAllianceTag=" + anyAllianceFiducial()
                 + " Fresh=" + frameFreshness.isFresh(Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS)
                 + " FrameAge(ms)=" + String.format("%.0f", frameFreshness.estimatedAgeMs(Clock.SYSTEM.nowNanos()))
+                // Dead portal vs live portal seeing no tags must be
+                // distinguishable on the DS: STREAMING + fps > 0 with
+                // TagCount 0 means the camera works and sees no tags.
+                + " CamState=" + (arducam == null || arducamClosed ? "closed" : arducam.getCameraState())
+                + " Fps=" + (arducam == null || arducamClosed ? "0" : String.format("%.0f", arducam.getFps()))
                 + " Hive=" + inferredHiveState
                 + " Balls=" + getBallDetections().size();
     }

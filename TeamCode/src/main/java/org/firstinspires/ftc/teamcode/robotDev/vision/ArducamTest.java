@@ -6,14 +6,11 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraIntrinsics;
 import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.hardware.sensors.Arducam;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
-import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
 import java.util.ArrayList;
@@ -36,11 +33,14 @@ public class ArducamTest extends LinearOpMode {
         CameraIntrinsics intrinsics = new CameraIntrinsics(
                 (float) Vision.ARDUCAM_FX, (float) Vision.ARDUCAM_FY,
                 (float) Vision.ARDUCAM_CX, (float) Vision.ARDUCAM_CY, new float[8]);
-        Arducam arducam = new Arducam(
+        // Shared processor config + decimation with production Vision:
+        // this test must run exactly what the robot runs, or it cannot
+        // catch config bugs like the SDK cluster tag library swallowing
+        // hive tags (see Vision.hiveTagLibrary).
+        Arducam arducam = Vision.finishArducamSetup(new Arducam(
                 intrinsics,
                 (c) -> {
-                    c.setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS);
-                    c.setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11);
+                    Vision.configureArducamProcessor(c);
                     return Unit.INSTANCE;
                 },
                 (c) -> {
@@ -48,7 +48,7 @@ public class ArducamTest extends LinearOpMode {
                     c.setCameraResolution(new Size(Vision.ARDUCAM_IMAGE_WIDTH, Vision.ARDUCAM_IMAGE_HEIGHT));
                     return Unit.INSTANCE;
                 }
-        );
+        ));
 
         try {
             waitForStart();
