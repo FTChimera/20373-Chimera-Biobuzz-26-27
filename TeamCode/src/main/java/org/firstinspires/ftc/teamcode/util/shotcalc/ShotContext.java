@@ -61,6 +61,13 @@ public class ShotContext {
         Objects.requireNonNull(robotPose, "Robot pose is required for shot calculation.");
         Objects.requireNonNull(hiveState, "Hive state is required for shot calculation.");
         Objects.requireNonNull(allianceColor, "Alliance color is required for shot calculation.");
+        if (!Double.isFinite(robotPose.x()) || !Double.isFinite(robotPose.y())
+                || !Double.isFinite(robotPose.heading())) {
+            throw new IllegalArgumentException("Shot calculation pose must be finite.");
+        }
+        if (allianceColor.isUnknown()) {
+            throw new IllegalArgumentException("Shot calculation requires RED or BLUE alliance.");
+        }
     }
 
     public ShotContext copy() {

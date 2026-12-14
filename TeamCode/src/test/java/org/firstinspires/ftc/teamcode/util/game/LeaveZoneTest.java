@@ -99,6 +99,31 @@ public class LeaveZoneTest {
         }
     }
 
+    @Test public void angledFootprintsUseTheirRotatedExtentRatherThanHalfTheWidth() {
+        Pose angled = new Pose(12, 70.75, Math.PI / 4);
+        assertEquals(12 - 8.5 * Math.sqrt(2), leave.distanceToNearestWall(angled), EPSILON);
+        assertTrue(leave.isTouchingWall(angled));
+        Pose target = leave.leaveTarget(angled);
+        assertEquals(8.5 * Math.sqrt(2) + LeaveZone.WALL_MARGIN_IN, target.x(), EPSILON);
+        assertFalse(leave.isTouchingWall(target));
+    }
+
+    @Test public void exitTargetsClearAllFourWallsAtEveryHeading() {
+        Field field = new Field(com.rmsftc.utils.AllianceColor.RED, 17, 17);
+        for (int degrees = 0; degrees < 360; degrees++) {
+            for (Pose start : new Pose[]{new Pose(5, 5, Math.toRadians(degrees)),
+                    new Pose(136.5, 136.5, Math.toRadians(degrees))}) {
+                Pose target = leave.leaveTarget(start);
+                org.locationtech.jts.geom.Envelope bounds = field.createRobotGeom(target).getEnvelopeInternal();
+                assertTrue(bounds.getMinX() >= LeaveZone.WALL_MARGIN_IN - EPSILON);
+                assertTrue(bounds.getMinY() >= LeaveZone.WALL_MARGIN_IN - EPSILON);
+                assertTrue(bounds.getMaxX() <= LeaveZone.FIELD_SIZE_IN - LeaveZone.WALL_MARGIN_IN + EPSILON);
+                assertTrue(bounds.getMaxY() <= LeaveZone.FIELD_SIZE_IN - LeaveZone.WALL_MARGIN_IN + EPSILON);
+                assertFalse("Target still touching at heading " + degrees, leave.isTouchingWall(target));
+            }
+        }
+    }
+
     private static void assertPoseEquals(Pose expected, Pose actual) {
         assertEquals(expected.x(), actual.x(), EPSILON);
         assertEquals(expected.y(), actual.y(), EPSILON);

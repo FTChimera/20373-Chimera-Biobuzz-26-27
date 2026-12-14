@@ -254,6 +254,19 @@ public class FlywheelSimulationTest {
         }
     }
 
+    @Test public void aFailedShotCalculationCutsExistingMotorPowerImmediately() {
+        ShooterRig rig = new ShooterRig();
+        rig.shooter.panic();
+        assertEquals(1, rig.main.getPower(), 0);
+        assertThrows(IllegalArgumentException.class, () -> rig.shooter.solveAndSetVelocity(
+                new com.rmsftc.utils.math.Pose(20, 60, 0),
+                com.pedropathing.math.Velocity.zero(),
+                org.firstinspires.ftc.teamcode.util.game.Field.HiveState.UNTIPPED, Double.NaN));
+        assertEquals(0, rig.main.getPower(), 0);
+        assertEquals(0, rig.counter.getPower(), 0);
+        assertFalse(rig.shooter.hasNonzeroVelocityTarget());
+    }
+
     @Test public void timerAndTransferKickUseStrictFakeClockBoundaryAndRestorePreviousMode() {
         FakeHardwareMap hardware = hardwareMap();
         FakeDcMotorEx motor = plantMotor();

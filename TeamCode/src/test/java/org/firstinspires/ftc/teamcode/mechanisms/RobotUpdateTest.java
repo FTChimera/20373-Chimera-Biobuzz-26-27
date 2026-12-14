@@ -380,6 +380,118 @@ public class RobotUpdateTest {
         }
     }
 
+    @Test public void shutdownAttemptsEveryStageWhenASubsystemStopThrows() {
+        for (int stage = 0; stage < 8; stage++) {
+            try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+                Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                        RobotMode.TELEOP, new Pose(50, 50, 0));
+                robot.start();
+                robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+                robot.intake.setFullPower();
+                robot.transfer.reverse();
+                robot.shooter.reverseOuttake();
+                robot.update();
+                for (FakeDcMotorEx motor : rig.motors) {
+                    assertNotEquals("Every motor must be powered before shutdown",
+                            0, motor.getPower(), 0);
+                }
+
+                IllegalStateException failure = new IllegalStateException("Stop failure " + stage);
+                Answer<Object> failAfterStop = call -> {
+                    call.callRealMethod();
+                    throw failure;
+                };
+                switch (stage) {
+                    case 0:
+                        robot.intake = spy(robot.intake);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.intake).stopImmediately();
+                        break;
+                    case 1:
+                        robot.transfer = spy(robot.transfer);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.transfer).stopImmediately();
+                        break;
+                    case 2:
+                        robot.shooter = spy(robot.shooter);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.shooter).stopImmediately();
+                        break;
+                    case 3:
+                        robot.lights = spy(robot.lights);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.lights).stop();
+                        break;
+                    case 4:
+                        robot.vision = spy(robot.vision);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.vision).stop();
+                        break;
+                    case 5:
+                        robot.follower = spy(robot.follower);
+                        doThrow(failure).doCallRealMethod().when(robot.follower).stop();
+                        break;
+                    case 6:
+                        robot.shooter.mainMotor.velocityController =
+                                spy(robot.shooter.mainMotor.velocityController);
+                        doThrow(failure).doCallRealMethod()
+                                .when(robot.shooter.mainMotor.velocityController).reset();
+                        break;
+                    case 7:
+                        robot.shooter.counterRoller.velocityController =
+                                spy(robot.shooter.counterRoller.velocityController);
+                        doThrow(failure).doCallRealMethod()
+                                .when(robot.shooter.counterRoller.velocityController).reset();
+                        break;
+                    default:
+                        throw new AssertionError(stage);
+                }
+
+                assertSame(failure, assertThrows(IllegalStateException.class, robot::stopEverything));
+                for (FakeDcMotorEx motor : rig.motors) {
+                    assertEquals("Shutdown stage " + stage + " must not leave a motor powered",
+                            0, motor.getPower(), 0);
+                }
+                assertThrows(IllegalStateException.class, robot::update);
+            }
+        }
+    }
+
+    @Test public void startupAndLoopFailuresStopOwnedMotorsBeforePropagating() {
+        for (boolean duringStart : new boolean[]{true, false}) {
+            try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+                Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                        RobotMode.TELEOP, new Pose(50, 50, 0));
+                if (duringStart) {
+                    robot.follower.manual(0.5, 0, 0);
+                    robot.follower.update(0.02);
+                    robot.intake.setFullPower();
+                    robot.intake.update();
+                    robot.transfer.shootAll();
+                    robot.transfer.update();
+                    robot.shooter.panic();
+                } else {
+                    robot.start();
+                    robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+                    robot.intake.setFullPower();
+                    robot.transfer.shootAll();
+                    robot.shooter.panic();
+                    robot.update();
+                }
+                for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+                robot.vision = spy(robot.vision);
+                IllegalStateException failure = new IllegalStateException("Vision unavailable");
+                if (duringStart) {
+                    doThrow(failure).when(robot.vision).start();
+                    assertSame(failure, assertThrows(IllegalStateException.class, robot::start));
+                } else {
+                    doThrow(failure).when(robot.vision).update();
+                    assertSame(failure, assertThrows(IllegalStateException.class, robot::update));
+                }
+                for (FakeDcMotorEx motor : rig.motors) {
+                    assertEquals("Motor index " + rig.motors.indexOf(motor) + ", startup=" + duringStart,
+                            0, motor.getPower(), 0);
+                }
+                assertThrows(IllegalStateException.class, robot::update);
+            }
+        }
+    }
+
     @Test public void twoRobotsUpdateTheirOwnSubsystemsAndClocksIndependently() {
         LoopRig first = new LoopRig(new FakeClock());
         LoopRig second = new LoopRig(new FakeClock());

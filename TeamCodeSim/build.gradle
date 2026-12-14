@@ -27,6 +27,10 @@ dependencies { implementation fileTree(dir: ftcsimLibs, include: ['*.jar']) }
 // Copy dependency declarations, excluding Android project outputs.
 evaluationDependsOn(':TeamCode')
 def robot = project(':TeamCode')
+// PreflightChecker reads the same generated build stamp on Android and desktop.
+def generateBuildInfo = robot.tasks.named('generateBuildInfo')
+sourceSets.main.java.srcDir(generateBuildInfo)
+tasks.named('compileKotlin') { dependsOn generateBuildInfo }
 ['api', 'implementation', 'compileOnly', 'runtimeOnly'].each { name ->
     def source = robot.configurations.findByName(name)
     source?.allDependencies?.each { dependency ->

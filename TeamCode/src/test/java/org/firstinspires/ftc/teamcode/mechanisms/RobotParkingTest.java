@@ -22,6 +22,41 @@ import org.junit.Test;
 public class RobotParkingTest {
     @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
 
+    @Test public void parkingDiagnosticDoesNotCancelStagingOrTreatOverlapAsArrival() throws Exception {
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(8.5, 111.5, Math.PI / 2));
+            robot.start();
+            org.firstinspires.ftc.teamcode.robotDev.drivetrain.ParkingTest diagnostic =
+                    new org.firstinspires.ftc.teamcode.robotDev.drivetrain.ParkingTest();
+            java.lang.reflect.Field robotField = diagnostic.getClass().getDeclaredField("robot");
+            robotField.setAccessible(true);
+            robotField.set(diagnostic, robot);
+            java.lang.reflect.Field timer = diagnostic.getClass().getDeclaredField("parkTimer");
+            timer.setAccessible(true);
+            timer.set(diagnostic, new org.firstinspires.ftc.teamcode.util.Timer(
+                    java.util.concurrent.TimeUnit.SECONDS, simulation.clock));
+            java.lang.reflect.Field state = diagnostic.getClass().getDeclaredField("parkState");
+            state.setAccessible(true);
+            java.lang.reflect.Method request = diagnostic.getClass().getDeclaredMethod("requestParking", String.class);
+            request.setAccessible(true);
+            java.lang.reflect.Method evaluate = diagnostic.getClass().getDeclaredMethod("evaluateParkingProgress");
+            evaluate.setAccessible(true);
+            request.invoke(diagnostic, "test");
+            assertTrue("The diagnostic must retain the clearance hold", robot.follower.holding());
+            assertEquals("FOLLOWING", state.get(diagnostic).toString());
+            for (int tick = 0; tick < 1000 && state.get(diagnostic).toString().equals("FOLLOWING"); tick++) {
+                simulation.clock.add(20_000_000);
+                rig.advance(0.02);
+                robot.update();
+                evaluate.invoke(diagnostic);
+            }
+            assertEquals("ARRIVED", state.get(diagnostic).toString());
+            assertTrue(robot.settledAtSelectedParkPose());
+        }
+    }
+
     @Test
     public void automaticParkingBeginsWhenEstimateReachesTimeRemaining() {
         assertTrue(Robot.shouldAutomaticallyPark(4.25, 4.25));
@@ -107,6 +142,26 @@ public class RobotParkingTest {
         }
     }
 
+    @Test public void stagedParkEstimateIncludesBothStopsTheTurnAndMeasuredDwells() {
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(8.5, 111.5, Math.PI / 2));
+            robot.start();
+            simulation.clock.add(26_000_000_000L);
+            double distance = Math.hypot(17, 17) / 2
+                    + org.firstinspires.ftc.teamcode.planners.Constants.Field.TRANSIT_CLEARANCE_INCHES - 8.5;
+            double outbound = 2 * Math.sqrt(distance / Constants.FORESIGHT_CONFIG.naturalStrafeDeceleration.get());
+            double inbound = 2 * Math.sqrt(distance / Constants.FORESIGHT_CONFIG.naturalForwardDeceleration.get());
+            double turn = (Math.PI / 2) / (Constants.FORESIGHT_CONFIG.maxPathSpeed.get()
+                    * Constants.FORESIGHT_CONFIG.maxAchievableForwardVelocity.get() / 17);
+            double expected = outbound + inbound + turn
+                    + 2 * org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park.SETTLE_DWELL_MS / 1000
+                    + org.firstinspires.ftc.teamcode.planners.Constants.Robot.AutoPark.SAFETY_SEC;
+            assertEquals(expected, robot.parkTimeEstimateSeconds(), 1e-6);
+        }
+    }
+
     @Test
     public void feedingSignalFollowsTransferMode() throws Exception {
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
@@ -171,6 +226,39 @@ public class RobotParkingTest {
             Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
             assertEquals(9.0, end.x(), 1e-9);
             assertEquals(91.0, end.y(), 1e-9);
+        }
+    }
+
+    @Test
+    public void parkingPhysicallySettlesAtBothTargetsInBothAlliances() {
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            for (ParkPosition position : ParkPosition.values()) {
+                OpModeStorage.parkPosition.set(position);
+                Pose target = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses.poseFor(position, color);
+                for (int nearTarget = 0; nearTarget < 3; nearTarget++) {
+                    Pose start = nearTarget > 0
+                            ? new Pose(target.x() + (nearTarget == 2 ? (color.isRed() ? 0.2 : -0.2) : 0),
+                            target.y() + (nearTarget == 2 ? 0.3 : 0), target.heading() + Math.PI / 2)
+                            : (color.isRed() ? new Pose(58.75, 120, -Math.PI / 2)
+                                    : new Pose(82.75, 21.5, Math.PI / 2));
+                    try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+                        Robot robot = rig.createRobot(new RecordingTelemetry(), color,
+                                RobotMode.AUTONOMOUS, start);
+                        robot.start();
+                        assertTrue("Park must start from " + start, robot.moveToParkZone());
+                        for (int tick = 0; tick < 1000; tick++) {
+                            simulation.clock.add(20_000_000);
+                            rig.advance(0.02);
+                            robot.update();
+                            if (robot.atSelectedParkPose()
+                                    && robot.getVelocity().linSpeed() <= 2) break;
+                        }
+                        assertTrue(color + " " + position + " from " + start
+                                + " stopped at " + robot.getPose(), robot.atSelectedParkPose());
+                        assertTrue(robot.getVelocity().linSpeed() <= 2);
+                    }
+                }
+            }
         }
     }
 }

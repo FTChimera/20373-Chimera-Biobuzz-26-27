@@ -1,12 +1,17 @@
 package org.firstinspires.ftc.teamcode;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorageSimTest;
+import org.firstinspires.ftc.teamcode.config.ConfigOpModeTest;
 import org.firstinspires.ftc.teamcode.mechanisms.DriverTrimsTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotUpdateTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotDashboardSimTest;
 import org.firstinspires.ftc.teamcode.mechanisms.RobotParkingTest;
 import org.firstinspires.ftc.teamcode.mechanisms.SimFakesTest;
 import org.firstinspires.ftc.teamcode.mechanisms.VisionArducamTest;
+import org.firstinspires.ftc.teamcode.mechanisms.VisionLifecycleTest;
+import org.firstinspires.ftc.teamcode.planners.DynamicCycleCommandTest;
+import org.firstinspires.ftc.teamcode.planners.commands.ParkingCommandTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.ParkAutoSimulationTest;
 import org.firstinspires.ftc.teamcode.pedro.procedures.EKFPinpointTuningMathTest;
 import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPositionTest;
@@ -27,6 +32,7 @@ import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityCon
 import org.firstinspires.ftc.teamcode.util.control.filters.ExtendedKalmanFilterConvergenceTest;
 import org.firstinspires.ftc.teamcode.util.control.filters.ExtendedKalmanFilterTest;
 import org.firstinspires.ftc.teamcode.util.game.AStarPathfinderTest;
+import org.firstinspires.ftc.teamcode.util.game.FieldTransitTest;
 import org.firstinspires.ftc.teamcode.util.game.AuditCorrectionsTest;
 import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTagsTest;
 import org.firstinspires.ftc.teamcode.util.game.LeaveZoneTest;
@@ -41,14 +47,14 @@ import org.junit.runners.Suite;
 /**
  * Harness entry point for the unit tests.
  *
- * <p>Note the double count under Gradle: Gradle also discovers every test
- * class individually, so this suite's members run twice — 624 total test
- * executions vs 400 unique tests as of 2026-12-09. Intentional, left as
- * is (Shlok's call); behavior is unchanged either way.
+ * <p>Gradle also discovers member classes individually, so this suite's members
+ * run twice in a full test-task invocation. This is intentional and unchanged;
+ * select only this suite to run its members once.
  */
 @RunWith(Suite.class)
 @Suite.SuiteClasses({
         OpModeStorageSimTest.class,
+        ConfigOpModeTest.class,
         RobotDashboardSimTest.class,
         RobotUpdateTest.class,
         DriveDiagnosticProgressTest.class,
@@ -59,6 +65,9 @@ import org.junit.runners.Suite;
         RobotParkingTest.class,
         SimFakesTest.class,
         VisionArducamTest.class,
+        VisionLifecycleTest.class,
+        ParkingCommandTest.class,
+        DynamicCycleCommandTest.class,
         EKFPinpointTuningMathTest.class,
         UtilityPosesTest.class,
         NullPlannerTest.class,
@@ -72,6 +81,7 @@ import org.junit.runners.Suite;
         AuditCorrectionsTest.class,
         BiobuzzAprilTagsTest.class,
         AStarPathfinderTest.class,
+        FieldTransitTest.class,
         LeaveZoneTest.class,
         SmartFlywheelParamsTest.class,
         DriveVectorTest.class,
@@ -80,6 +90,7 @@ import org.junit.runners.Suite;
         ShotCalculatorTest.class,
         DriverTrimsTest.class,
         GardenSoloAutoSimulationTest.class,
+        ParkAutoSimulationTest.class,
         GardenSoloSimAutoTest.class,
         PedroToFtcTest.class,
         RlogWriterTest.class

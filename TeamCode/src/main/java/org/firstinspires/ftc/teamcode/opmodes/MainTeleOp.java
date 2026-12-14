@@ -160,7 +160,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
             parkingRequested = true;
         }
         if (parkingInitiated && !robot.follower.following()
-                && robot.atSelectedParkPose()) {
+                && robot.settledAtSelectedParkPose()) {
             // Journey finished on the selected pose: stay holding the
             // endpoint, and don't re-request until the driver asks again.
             // Merely overlapping the zone is not arrival, and a follower
@@ -231,7 +231,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
         // RT is a manual burst: speed-gated on entry, not interrupted by each
         // ball's speed dip. Explicit shutdown or an override ends that burst.
         if (!fast || shooterMode != ShooterMode.SMART || eject
-                || previous != ShooterMode.SMART) {
+                || previous != ShooterMode.SMART || !robot.shooter.hasNonzeroVelocityTarget()) {
             manualFastStarted = false;
         }
         if (fast && shooterMode == ShooterMode.SMART && !eject

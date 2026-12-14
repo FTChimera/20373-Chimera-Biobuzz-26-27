@@ -19,6 +19,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.commands.ParkingCommand;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import com.rmsftc.utils.DriveVector;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
@@ -60,6 +61,7 @@ public class Robot {
     public boolean holdIfNoInput;
     public boolean setTeleOpDrive;
     private boolean autoAlignRequested = false;
+    private ParkingCommand parkCommand;
 
     /** FTCUtils clock: Helper tracks per-loop dt; startNanos anchors
      * op-mode elapsed time. Both (re)started in {@link #start()}. */
@@ -157,15 +159,31 @@ public class Robot {
     public void start() {
         clockHelper = new Clock.Helper(clock);
         startNanos = clock.nowNanos();
-        lights.start();
-        vision.start();
-        running = true;
+        boolean started = false;
+        try {
+            lights.start();
+            vision.start();
+            running = true;
+            started = true;
+        } finally {
+            if (!started) stopEverything();
+        }
     }
 
     public void update() {
         if (!running) {
             throw new IllegalStateException("Robot must be started before update()");
         }
+        boolean updated = false;
+        try {
+            updateRunningRobot();
+            updated = true;
+        } finally {
+            if (!updated) stopEverything();
+        }
+    }
+
+    private void updateRunningRobot() {
         clockHelper.update();
         dt = clockHelper.dtSeconds();
         getBatteryVoltage();
@@ -187,6 +205,7 @@ public class Robot {
         // Y released (setAutoAlign not called this loop): drop the
         // shoot-on-the-move heading override before the follower runs.
         if (!autoAlignRequested) follower.headingOverride = null;
+        if (parkCommand != null && !parkCommand.execute().isRunning()) parkCommand = null;
         follower.update(dt);
         autoAlignRequested = false;
         if (smartIntakeControl) smartIntakeUpdate();
@@ -216,12 +235,24 @@ public class Robot {
         telemetry.addData("=== SHOT CALC DEBUG ===", "\n"+shooter.shotCalculator.getDebugString());
     }
     public void stopAllSubsystems() {
-        //allHubs.forEach(LynxModule::close);
-        intake.stopImmediately();
-        transfer.stopImmediately();
-        shooter.stopImmediately();
-        lights.stop();
-        vision.stop();
+        // A failed device stop must not prevent the remaining devices from stopping.
+        try {
+            intake.stopImmediately();
+        } finally {
+            try {
+                transfer.stopImmediately();
+            } finally {
+                try {
+                    shooter.stopImmediately();
+                } finally {
+                    try {
+                        lights.stop();
+                    } finally {
+                        vision.stop();
+                    }
+                }
+            }
+        }
     }
 
     public void stopEverything() {
@@ -229,9 +260,16 @@ public class Robot {
         smartIntakeControl = false;
         smartShooterControl = false;
         setTeleOpDrive = false;
-        stopAllSubsystems();
-        follower.stop();
-        follower.drivetrain.drive(DriveVector.ZERO, false); // this coasts
+        parkCommand = null;
+        try {
+            stopAllSubsystems();
+        } finally {
+            try {
+                follower.stop();
+            } finally {
+                follower.drivetrain.drive(DriveVector.ZERO, false); // this coasts
+            }
+        }
     }
 
     /* UTILS/MATH/GEOM */
@@ -317,7 +355,10 @@ public class Robot {
         return autoAimerCalculator.getCorrectedPoseOrFallback(follower.localizer.pose());
     }
 
-    public void breakFollowing() {follower.stop();}
+    public void breakFollowing() {
+        parkCommand = null;
+        follower.stop();
+    }
     public void setTeleOpDrive(DriveVector DriveVector, boolean fieldCentric, boolean holdIfNoInput) {
         if (follower.following()) return;
         if (follower.holding() && follower.holdEnd.get() && !follower.hasInput(DriveVector, Constants.Robot.Drive.INPUT_DEADBAND)) return;
@@ -408,17 +449,22 @@ public class Robot {
                         Constants.Robot.Park.ARRIVAL_HEADING_TOLERANCE_DEG);
     }
 
+    public boolean settledAtSelectedParkPose() {
+        return ParkingCommand.settledAt(follower, selectedParkPose());
+    }
+
     /**
      * Drives to the selected park pose, or holds that pose if already
      * there. Merely overlapping the loading zone is not arrival: the
      * robot keeps driving to the pose. Target is the stored park
      * position (ConfigOpMode), alliance-mirrored, reached by the A*
-     * transit route, collision-checked for the whole body. Never throws:
+     * transit route, collision-checked for the whole body. A successful start
+     * also includes near-target clearance/turn holds, not only FOLLOW mode.
+     * Never throws for unavailable geometry:
      * any path-generation failure returns false, and every caller retries
-     * on a 0.5 s interval. A failure before a new follow starts (path
-     * generation, no route) leaves a running path alone; only a failure
-     * from {@code follower.follow()} itself stops the follower, so a
-     * half-started path cannot run.
+     * on a 0.5 s interval. Failure before control starts leaves a running
+     * path alone; failure after parking takes ownership stops that control
+     * so a partial staging maneuver or path cannot keep running.
      */
     public boolean moveToParkZone() {
         boolean previousHoldEnd = follower.holdEnd.get();
@@ -428,23 +474,23 @@ public class Robot {
         try {
             Pose target = selectedParkPose();
             if (atSelectedParkPose()) {
+                parkCommand = null;
                 follower.hold(target);
                 setTeleOpDrive = false;
                 return true;
             }
-            // Generate the path before starting any follow: a failure here
-            // means no new path was started.
-            Path path = field.generateTransitPath(getPoseCompensatedForVelocity(), target);
-            try {
-                follower.follow(path);
-            } catch (RuntimeException followFailure) {
-                // A follow was attempted: stop so a half-started path cannot run.
-                follower.stop();
-                throw followFailure;
+            ParkingCommand command = new ParkingCommand(follower, field, target, clock,
+                    reason -> telemetry.addData("Park path unavailable", reason));
+            boolean running = command.execute().isRunning();
+            if (command.failed()) {
+                follower.holdEnd.set(previousHoldEnd);
+                org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(previousBrakeAtEnd);
+                return false;
             }
+            parkCommand = running ? command : null;
             // Prevent the queued manual command from replacing the path this loop.
             setTeleOpDrive = false;
-            return true;
+            return !command.failed();
         } catch (RuntimeException failure) {
             // Path generation (or the overlap check) failed before any new
             // follow started: restore the shared follower flags and report
@@ -465,11 +511,12 @@ public class Robot {
      * pose with heading held, mirroring the LeaveTest OpMode.
      */
     public boolean moveToLeaveZone() {
-        Pose correctedPose = getPoseCompensatedForVelocity();
-        if (inParkZone()) {
-            return false;
-        }
-        if (!leaveZone.isTouchingWall(correctedPose)) {
+        Pose correctedPose;
+        try {
+            correctedPose = getPoseCompensatedForVelocity();
+            if (inParkZone() || !leaveZone.isTouchingWall(correctedPose)) return false;
+        } catch (IllegalArgumentException invalidPose) {
+            telemetry.addData("Leave path unavailable", invalidPose.getMessage());
             return false;
         }
         // Float mode, not the park's endpoint hold: once the leave path
@@ -496,6 +543,7 @@ public class Robot {
             telemetry.addData("Leave path unavailable", followFailure.getMessage());
             return false;
         }
+        parkCommand = null;
         // Prevent the queued manual command from replacing the path this loop.
         setTeleOpDrive = false;
         return true;
@@ -507,6 +555,7 @@ public class Robot {
     }
 
     public void cancelPark() {
+        parkCommand = null;
         follower.stop();
         follower.drivetrain.stop();
         follower.holdEnd.set(false);
@@ -586,8 +635,10 @@ public class Robot {
                 cachedParkTimeEstimateSec = Constants.Robot.AutoPark.SAFETY_SEC;
                 return cachedParkTimeEstimateSec;
             }
-            Path path = field.generateTransitPath(
-                    getPoseCompensatedForVelocity(), selectedParkPose());
+            Pose start = getPose();
+            Pose target = selectedParkPose();
+            Pose staging = field.parkingStagingPose(start, target);
+            Path path = field.generateParkingPath(start, target);
 
             double maxPathSpeed = Math.max(0.0, Math.min(1.0,
                     org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
@@ -622,10 +673,25 @@ public class Robot {
                     maxStrafeVelocity, naturalForwardDeceleration,
                     naturalStrafeDeceleration, maxAngularVelocity,
                     currentSpeedAlongPath).seconds;
+            if (staging != null) {
+                ParkTimeEstimate outbound = estimateParkPath(
+                        Paths.line(start, staging).constant(start.heading()), maxForwardVelocity,
+                        maxStrafeVelocity, naturalForwardDeceleration, naturalStrafeDeceleration,
+                        maxAngularVelocity, currentSpeedAlongPath);
+                ParkTimeEstimate inbound = estimateParkPath(
+                        Paths.line(staging, target).constant(target.heading()), maxForwardVelocity,
+                        maxStrafeVelocity, naturalForwardDeceleration, naturalStrafeDeceleration,
+                        maxAngularVelocity, 0);
+                estimate = outbound.translationalSeconds + inbound.translationalSeconds
+                        + Math.abs(Angle.normalizeSigned(target.heading() - start.heading())) / maxAngularVelocity
+                        + 2 * Constants.Robot.Park.SETTLE_DWELL_MS / 1000.0
+                        + Constants.Robot.AutoPark.SAFETY_SEC;
+            }
             cachedParkTimeEstimateSec = Double.isFinite(estimate) && estimate > 0.0
                     ? estimate
                     : Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
         } catch (RuntimeException failure) {
+            telemetry.addData("Park estimate unavailable", failure.getMessage());
             cachedParkTimeEstimateSec =
                     Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
         }

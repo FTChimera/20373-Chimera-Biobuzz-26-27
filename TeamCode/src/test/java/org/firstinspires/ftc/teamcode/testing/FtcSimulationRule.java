@@ -7,6 +7,7 @@ import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
@@ -32,6 +33,7 @@ public final class FtcSimulationRule implements TestRule {
                     // Set simulation BEFORE first touching the storage class's initializer.
                     AllianceColor alliance = OpModeStorage.allianceColor.get();
                     MatchMode matchMode = OpModeStorage.matchMode.get();
+                    ParkPosition parkPosition = OpModeStorage.parkPosition.get();
                     Pose pose = OpModeStorage.pose.get();
                     OpModeStorage.MatchState matchState = OpModeStorage.matchState.get();
                     boolean initialized = OpModeStorage.initialized.get();
@@ -47,6 +49,7 @@ public final class FtcSimulationRule implements TestRule {
                         SimEnvironment.setOverride(true);
                         OpModeStorage.allianceColor.set(alliance);
                         OpModeStorage.matchMode.set(matchMode);
+                        OpModeStorage.parkPosition.set(parkPosition);
                         OpModeStorage.pose.set(pose);
                         OpModeStorage.matchState.set(matchState);
                         OpModeStorage.initialized.set(initialized);

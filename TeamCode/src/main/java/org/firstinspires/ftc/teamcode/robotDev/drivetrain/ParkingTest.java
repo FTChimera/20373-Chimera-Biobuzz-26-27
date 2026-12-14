@@ -128,10 +128,6 @@ public class ParkingTest extends LinearOpMode {
     }
 
     private void setupRobot() {
-        if (!OpModeStorage.initialized.get()) {
-            OpModeStorage.resetToDefault();
-        }
-
         selectedAlliance = USE_OPMODE_STORAGE
                 ? OpModeStorage.allianceColor.get()
                 : AllianceColor.Companion.from(RED_ALLIANCE);
@@ -194,29 +190,12 @@ public class ParkingTest extends LinearOpMode {
             return;
         }
 
-        parkPathStarted = robot.follower.following();
-        if (parkPathStarted) {
-            parkTimer.reset();
-            parkElapsedAtArrivalSec = Double.NaN;
-            parkArrived = false;
-            parkState = ParkState.FOLLOWING;
-            parkStatusReason = source + " succeeded; following path to loading zone.";
-            return;
-        }
-
-        Pose correctedPose = robot.getPoseCompensatedForVelocity();
-        parkArrived = robot.field.isRobotOverlappingLoadingZone(correctedPose);
-        if (parkArrived) {
-            robot.breakFollowing();
-            parkState = ParkState.ARRIVED;
-            parkElapsedAtArrivalSec = 0.0;
-            parkStatusReason = "Already overlapping loading zone; no path required.";
-        } else {
-            parkState = ParkState.FAILED;
-            parkElapsedAtArrivalSec = Double.NaN;
-            parkStatusReason = "Park request ended without active follower path. Press X to retry.";
-            restoreFollowerParkSettings();
-        }
+        parkPathStarted = true;
+        parkTimer.reset();
+        parkElapsedAtArrivalSec = Double.NaN;
+        parkArrived = false;
+        parkState = ParkState.FOLLOWING;
+        parkStatusReason = source + " succeeded; parking control includes measured staging and arrival.";
     }
 
     private void evaluateParkingProgress() {
@@ -224,24 +203,20 @@ public class ParkingTest extends LinearOpMode {
             return;
         }
 
-        Pose compensatedPose = robot.getPoseCompensatedForVelocity();
-        boolean overlap = robot.field.isRobotOverlappingLoadingZone(compensatedPose);
-        boolean pathComplete = !robot.follower.following() || (robot.follower.atParametricEnd() && !robot.follower.isBusy());
-
-        if (overlap && pathComplete) {
+        if (robot.settledAtSelectedParkPose()) {
             parkArrived = true;
             parkState = ParkState.ARRIVED;
             parkElapsedAtArrivalSec = parkTimer.get(TimeUnit.SECONDS);
-            parkStatusReason = "Path completed and loading-zone overlap confirmed.";
+            parkStatusReason = "Selected park pose and measured linear/angular settling confirmed.";
             return;
         }
 
-        if (pathComplete && !overlap) {
+        if (robot.follower.idle()) {
             parkState = ParkState.FAILED;
             parkPathStarted = false;
             parkArrived = false;
             parkElapsedAtArrivalSec = Double.NaN;
-            parkStatusReason = "Follower settled outside loading zone. Press X to retry.";
+            parkStatusReason = "Parking control ended before measured arrival. Press X to retry.";
             robot.breakFollowing();
             restoreFollowerParkSettings();
         }

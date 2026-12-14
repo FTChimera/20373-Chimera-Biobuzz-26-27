@@ -8,6 +8,52 @@ process for adding OpModes is straightforward.
 
 ## BIOBUZZ ftcsim component diagnostics
 
+Android and `TeamCodeSim` both compile the build stamp from
+`:TeamCode:generateBuildInfo`; no manually created `BuildInfo.java` is needed.
+The current Android lint tooling emits Kotlin metadata compatibility diagnostics
+for Sloth/Sinister's requested Kotlin 2.4.10 runtime; the runtime is not downgraded.
+Every autonomous INIT resets to the selected start pose, including re-INIT.
+Shutdown attempts the remaining subsystem and drivetrain stops even if a stop
+or saving the autonomous end pose throws; the error still propagates.
+Before match use, verify Driver Station STOP with an empty shooter, the chassis
+securely supported, and mechanisms clear: all motor commands must become zero.
+Also verify INIT followed by STOP without START, and repeated autonomous INIT
+at the displayed start pose. Desktop checks do not establish robot-safe behavior.
+
+### Autonomous and feed behavior
+
+Parking uses `Field.generateParkingPath` through `ParkingCommand`, preserving
+the selected RED 0-degree / BLUE 180-degree heading. A near-wall reversal first
+moves inboard without turning, waits for measured settling, turns with clearance,
+then approaches at the park heading. Clearance and turn phases are bounded;
+failure is reported and the existing retry/fallback policy applies. The time
+estimate includes both stopped moves, turning and dwell. Arrival requires
+position <=0.5 in, heading <=5 degrees, translation <=2 in/s and rotation
+<=5 degrees/s; touching the zone or briefly passing the heading is not arrival.
+Ordinary non-parking transit retains its existing tangential/cardinal headings.
+
+ArduCam freshness-gated waits use SDK frame capture time, not the time a queued
+frame was delivered. The tree's deliberate latest-result rule is unchanged:
+it can accept an old alliance tag, and blind-feed/one-switch policies still
+apply. A seen tag is not proof of a score or of current hive visibility.
+Camera startup/setup failures close acquired resources, and recovered portals
+are closed only once. Reused runtime planner legs reselect their current side
+each time. Invalid shot poses/alliances are rejected; failed solves cut shooter
+power, and a zero velocity target ends a latched TeleOp fast-feed burst.
+
+Before match use, exercise both alliances and both park selections, including a
+wrong-heading start near each park target, a blocked clearance move, cancellation
+during staging, and measured angular settling at arrival. Test both side-switch
+directions with visible tags, no tags, interrupted travel and a stalled drive.
+Cycle INIT/STOP and switch OpModes repeatedly with the ArduCam connected; verify
+live frame ages and distinguish the tree's cached-result rule from fresh-frame
+confirmation. Run the shooter empty for feed/STOP checks before using game pieces.
+
+The field model assumes a rectangular 17x17 in body. At the configured garden
+shoot pose (40,10,65 degrees), that box extends about 1.3 in beyond the modeled
+south wall. Verify actual body shape, pose calibration and turning clearance on
+the robot; measured/tuned coordinates were not changed to hide that discrepancy.
+
 `robotDev/sim/` contains six independent, numbered diagnostics. They are the
 default `TeamCodeSim` menu; competition OpModes are not run automatically.
 With ftcsim running, connect using `./gradlew runSimulator --console=plain`,
@@ -22,7 +68,7 @@ These tests do not supply or guess hub ports or wheelbase measurements.
 | #2 `SimSotmAimTest` | Two 3-second drive-and-Y-aim phases, SOTM OFF then ON; 0.15 forward power is a command, not a measured speed. Logs both wheel targets/velocities, heading error, and actual feed-gate decisions. PASS in each phase requires measured movement, moving heading error <=3 degrees, simultaneous auto-fire gates, and a 0.3-second dual-wheel settle. |
 | #3 `SimShooterStepTest` | Both real SmartFlywheel controllers, current positive shot-table targets, from verified rest. Logs first entry and sustained 0.3-second settle inside 40 ticks/second; timeout 8 seconds. About 1.5 seconds is a prior, not a robot specification. |
 | #4 `SimHoldJitterTest` | SOTM ON, neutral Y-aim, no feed. After bounded heading acquisition, records a full 5-second sampled window, circular peak-to-peak and maximum heading error. PASS requires every error <=3 degrees, drift <=0.5 inches and speed <=0.5 inches/second. |
-| #5 `SimAStarParkingTest` | Production 6-inch-cell A* route from RED garden, exact followed waypoints in telemetry. PASS requires full route completion, live Pinpoint/encoder movement and measured robot-body overlap with the park zone; timeout 40 seconds. |
+| #5 `SimAStarParkingTest` | Production 141.5/24-inch-cell A* parking route from RED garden. Telemetry shows path-segment endpoints, not every bend inside a compound curve. PASS requires full route completion, live Pinpoint/encoder movement and the measured production park-arrival tolerances above; timeout 40 seconds. This single-route diagnostic does not exercise near-target staging. |
 | #6 `SimIntakeTransferTest` | 5.5-second STOP/STOW, deploy-only, intake, intake-plus-transfer, STOP/STOW sequence. Compares observed applied powers and SDK servo command with expected values (tolerance 0.005), requires sampled phase coverage and measured motion from both motors. No follower required. |
 
 **Run #1 first.** If wheels move but Pinpoint remains fixed for 2 seconds,

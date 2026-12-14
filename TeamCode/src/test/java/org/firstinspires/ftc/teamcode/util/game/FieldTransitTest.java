@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.util.game;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import com.pedropathing.paths.Path;
 import com.rmsftc.utils.AllianceColor;
@@ -16,13 +17,13 @@ import org.locationtech.jts.geom.Geometry;
 public class FieldTransitTest {
     @Test
     public void allParkStartsClearHiveBasesWithTheWholeBody() {
-        assertParkClear(new Field(AllianceColor.RED, 17, 17).generateTransitPath(
+        assertParkClear(new Field(AllianceColor.RED, 17, 17).generateParkingPath(
                 Constants.ParkAutoStartPoses.redUntippedStart(), Constants.ParkAutoStartPoses.destination(AllianceColor.RED)));
-        assertParkClear(new Field(AllianceColor.RED, 17, 17).generateTransitPath(
+        assertParkClear(new Field(AllianceColor.RED, 17, 17).generateParkingPath(
                 Constants.ParkAutoStartPoses.redTippedStart(), Constants.ParkAutoStartPoses.destination(AllianceColor.RED)));
-        assertParkClear(new Field(AllianceColor.BLUE, 17, 17).generateTransitPath(
+        assertParkClear(new Field(AllianceColor.BLUE, 17, 17).generateParkingPath(
                 Constants.ParkAutoStartPoses.blueUntippedStart(), Constants.ParkAutoStartPoses.destination(AllianceColor.BLUE)));
-        assertParkClear(new Field(AllianceColor.BLUE, 17, 17).generateTransitPath(
+        assertParkClear(new Field(AllianceColor.BLUE, 17, 17).generateParkingPath(
                 Constants.ParkAutoStartPoses.blueTippedStart(), Constants.ParkAutoStartPoses.destination(AllianceColor.BLUE)));
     }
 
@@ -54,16 +55,80 @@ public class FieldTransitTest {
                     : new Pose(82.75, 21.5, Math.PI / 2);
             for (ParkPosition position : new ParkPosition[]{ParkPosition.UPPER, ParkPosition.LOWER}) {
                 Pose target = Constants.ParkPoses.poseFor(position, color);
-                Path path = field.generateTransitPath(loading, target);
+                Path path = field.generateParkingPath(loading, target);
                 assertParkClear(path);
                 assertEquals(target.x(), Pose.fromPedro(path.endPose()).x(), 1e-9);
                 assertEquals(target.y(), Pose.fromPedro(path.endPose()).y(), 1e-9);
+                assertEquals(0.0, headingError(target.heading(), path.endPose().heading()), 1e-9);
                 // Both targets end overlapping the loading zone: upper
                 // is the maximum-overlap pose inside it, lower's body
                 // reaches 3.5 in past its edge.
                 assertEquals(true, field.isRobotOverlappingLoadingZone(Pose.fromPedro(path.endPose())));
             }
         }
+    }
+
+    @Test
+    public void parkingFromNearTheTargetPreservesTheRequestedHeading() {
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            Field field = new Field(color, 17, 17);
+            for (ParkPosition position : ParkPosition.values()) {
+                Pose target = Constants.ParkPoses.poseFor(position, color);
+                for (double offset : new double[]{0, 0.1, 0.4, 3, 10}) {
+                    Pose start = new Pose(target.x() + (color.isRed() ? offset : -offset),
+                            target.y(), target.heading() + Math.PI / 2);
+                    Path path = field.generateParkingPath(start, target);
+                    assertEquals(target.x(), path.endPose().x(), 1e-9);
+                    assertEquals(target.y(), path.endPose().y(), 1e-9);
+                    assertEquals(0.0, headingError(target.heading(), path.endPose().heading()), 1e-9);
+                    assertParkClear(path);
+                }
+            }
+
+        }
+    }
+
+    @Test public void alignedWallApproachDoesNotRetraceTheClearanceMove() {
+        Field field = new Field(AllianceColor.RED, 17, 17);
+        Pose target = Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED);
+        double radius = Math.hypot(17, 17) / 2 + Constants.Field.TRANSIT_CLEARANCE_INCHES;
+        Pose start = new Pose(radius - Constants.Robot.Park.ARRIVAL_POSITION_TOLERANCE_IN,
+                target.y() + 0.1, 0.01);
+        Path path = field.generateParkingPath(start, target);
+        assertEquals(start.distance(target), path.curve.length(), 1e-9);
+        for (int i = 0; i <= 100; i++) {
+            assertTrue("An aligned approach must not first move away from the wall",
+                    path.get(i / 100.0).x() <= start.x() + 1e-9);
+        }
+        assertParkClear(path);
+    }
+
+    @Test
+    public void parkingRoutesStayBodyClearAcrossSeededLegalStarts() {
+        java.util.Random random = new java.util.Random(20373);
+        int routed = 0;
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            Field field = new Field(color, 17, 17);
+            for (int i = 0; i < 30; i++) {
+                Pose start = new Pose(13.1 + random.nextDouble() * 115,
+                        13.1 + random.nextDouble() * 115, random.nextDouble() * Math.PI * 2);
+                Pose target = Constants.ParkPoses.poseFor(ParkPosition.values()[i % 2], color);
+                Path path;
+                try {
+                    path = field.generateParkingPath(start, target);
+                } catch (Field.NoRouteException blockedStart) {
+                    continue;
+                }
+                assertParkClear(path);
+                assertEquals(0.0, headingError(target.heading(), path.endPose().heading()), 1e-9);
+                routed++;
+            }
+        }
+        assertTrue("Exercise routes rather than only rejected obstacle starts", routed >= 20);
+    }
+
+    private static double headingError(double a, double b) {
+        return Math.atan2(Math.sin(a - b), Math.cos(a - b));
     }
 
     // Covers the deprecated closest-boundary method, kept unchanged:

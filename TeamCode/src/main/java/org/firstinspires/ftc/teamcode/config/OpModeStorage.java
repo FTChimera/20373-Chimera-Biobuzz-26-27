@@ -170,16 +170,10 @@ public class OpModeStorage {
         initialized.set(true);
     }
 
-    /** An auto is starting: record the AUTO phase and put the stored pose
-     * back to this auto's start pose — but only on the transition INTO
-     * auto. If the phase is already AUTO (an auto re-initing, or a second
-     * auto starting straight after one), the robot is mid-match, not at
-     * the start, so the pose is left alone. The caller passes its own
-     * start pose (garden or loading). */
+    /** Record AUTO and reset the stored pose on every autonomous INIT,
+     * including reinitialization. The caller passes the selected start
+     * pose (garden or loading). */
     public static void beginAuto(Pose startPose) {
-        if (matchState.get() != MatchState.AUTO) {
-            //pose.set(startPose);
-        }
         pose.set(startPose);
         matchState.set(MatchState.AUTO);
     }

@@ -17,7 +17,9 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
+import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -45,6 +47,7 @@ import java.util.function.Supplier;
  * previous leg ended on.
  */
 public class FromShootAnyPositionTest {
+    @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
     private Robot robot;
     private TreeState state;
 
@@ -184,6 +187,19 @@ public class FromShootAnyPositionTest {
         // Still no write-back: the leg has not run yet.
         assertEquals(Position.LOADING_SHOOT, state.position());
         assertTrue(state.intakesDone().isEmpty());
+    }
+
+    @Test
+    public void reusedRuntimeLegReselectsTheCurrentSideOnEveryRun() {
+        for (Supplier<PathPlanner> factory : inferredTreeStateFactories()) {
+            state.setPosition(Position.GARDEN_SHOOT);
+            PathPlanner leg = factory.get();
+            leg.preparePaths(Constants.ShootPoses.garden);
+            assertTrue(leg.toString(), leg.toString().startsWith("From Shoot Garden"));
+            state.setPosition(Position.LOADING_SHOOT);
+            leg.preparePaths(Constants.ShootPoses.garden);
+            assertTrue(leg.toString(), leg.toString().startsWith("From Shoot Loading"));
+        }
     }
 
     @Test

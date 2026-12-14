@@ -98,7 +98,13 @@ public final class DynamicCycleCommand extends Command {
             done = true;
             return;
         }
-        current.execute();
+        if (!current.execute().isRunning()) {
+            current = null;
+            if (selector.legFailed()) {
+                failed = true;
+                done = true;
+            }
+        }
     }
 
     @Override

@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import com.rmsftc.utils.AllianceColor;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -86,10 +87,7 @@ public class Field {
         Polygon hiveBase1 = geometryFactory.createPolygon(Constants.FieldCoordinates.westHiveBase());
         Polygon hiveBase2 = geometryFactory.createPolygon(Constants.FieldCoordinates.eastHiveBase());
         obstacles = hiveBase1.union(hiveBase2);
-        // FLAGGED CHANGE: FLOWER footprints, flush against the perimeter walls.
-        // Kept separate from `obstacles`: the safety-radius buffer applies to the
-        // hive only, so flowers join the forbidden space RAW (see the
-        // forbidden-space line in transitWaypoints).
+        // Perimeter flowers are inflated along with the hive bases during transit planning.
         Polygon flowerWest = geometryFactory.createPolygon(Constants.FieldCoordinates.westFlower());
         Polygon flowerNorth = geometryFactory.createPolygon(Constants.FieldCoordinates.northFlower());
         Polygon flowerEast = geometryFactory.createPolygon(Constants.FieldCoordinates.eastFlower());
@@ -116,13 +114,19 @@ public class Field {
     public Geometry createRobotGeom(Pose robotPose) {
         double halfLength = botLength / 2;
         double halfWidth = botWidth / 2;
-        return geometryFactory.createPolygon(new Coordinate[]{
-                new Coordinate(robotPose.x() - halfLength, robotPose.y() - halfWidth),
-                new Coordinate(robotPose.x() + halfLength, robotPose.y() - halfWidth),
-                new Coordinate(robotPose.x() + halfLength, robotPose.y() + halfWidth),
-                new Coordinate(robotPose.x() - halfLength, robotPose.y() + halfWidth),
-                new Coordinate(robotPose.x() - halfLength, robotPose.y() - halfWidth)
-        });
+        double cos = Math.cos(robotPose.heading());
+        double sin = Math.sin(robotPose.heading());
+        double[][] offsets = {{-halfLength, -halfWidth}, {halfLength, -halfWidth},
+                {halfLength, halfWidth}, {-halfLength, halfWidth}};
+        Coordinate[] corners = new Coordinate[5];
+        for (int i = 0; i < offsets.length; i++) {
+            double x = offsets[i][0];
+            double y = offsets[i][1];
+            corners[i] = new Coordinate(robotPose.x() + x * cos - y * sin,
+                    robotPose.y() + x * sin + y * cos);
+        }
+        corners[4] = new Coordinate(corners[0]);
+        return geometryFactory.createPolygon(corners);
     }
 
     /**
@@ -186,26 +190,111 @@ public class Field {
         return generateTransitPath(startPose, endPose);
     }
 
-    /** Collision-checked transit with clearance for the body at every heading. */
+    /** Body-clear transit retaining the legacy tangential/cardinal heading policy. */
     public Path generateTransitPath(Pose startPose, Pose endPose) {
-        return transitPath(transitWaypoints(startPose, endPose));
+        double radius = Math.hypot(botLength, botWidth) / 2.0 + Constants.Field.TRANSIT_CLEARANCE_INCHES;
+        return transitPath(transitWaypoints(startPose, endPose, radius), radius, false);
     }
 
-    private List<Pose> transitWaypoints(Pose startPose, Pose endPose) {
+    /** Parking also preserves the exact target heading through the final wall approach. */
+    public Path generateParkingPath(Pose startPose, Pose endPose) {
+        requireLegalBody(startPose, false);
+        requireLegalBody(endPose, true);
+        double error = endPose.heading() - startPose.heading();
+        if (startPose.distance(endPose) > 1e-6
+                && Math.abs(Math.atan2(Math.sin(error), Math.cos(error)))
+                <= Math.toRadians(Constants.Robot.Park.ARRIVAL_HEADING_TOLERANCE_DEG)) {
+            Geometry approach = connectorSweep(startPose, endPose, endPose.heading());
+            if (insideField(approach.getEnvelopeInternal()) && hasObstacleClearance(approach)) {
+                return Paths.line(startPose, endPose).constant(endPose.heading());
+            }
+        }
         double radius = Math.hypot(botLength, botWidth) / 2.0 + Constants.Field.TRANSIT_CLEARANCE_INCHES;
+        return transitPath(transitWaypoints(startPose, endPose, radius), radius, true);
+    }
+
+    /** A near-wall reversal must move clear and turn before returning along the same line. */
+    public Pose parkingStagingPose(Pose startPose, Pose endPose) {
+        double radius = Math.hypot(botLength, botWidth) / 2.0 + Constants.Field.TRANSIT_CLEARANCE_INCHES;
+        Pose staging = insetForTurning(startPose, radius);
+        if (startPose.distance(staging) <= 1e-6
+                || staging.distance(insetForTurning(endPose, radius))
+                > Constants.Field.AStar.CELL_SIZE_IN) return null;
+        requireLegalBody(startPose, false);
+        requireLegalBody(endPose, true);
+        requireLegalBody(staging, true);
+        requireClearConnector(startPose, staging, startPose.heading());
+        return staging;
+    }
+
+    private List<Pose> transitWaypoints(Pose startPose, Pose endPose, double radius) {
+        requireLegalBody(startPose, false);
+        requireLegalBody(endPose, false);
         BufferParameters parameters = new BufferParameters();
         parameters.setJoinStyle(BufferParameters.JOIN_MITRE);
+        Geometry walls = geometryFactory.toGeometry(new Envelope(0, Constants.Field.SIZE_IN, 0, Constants.Field.SIZE_IN))
+                .difference(geometryFactory.toGeometry(new Envelope(radius,
+                        Constants.Field.SIZE_IN - radius, radius, Constants.Field.SIZE_IN - radius)));
         Geometry forbidden = BufferOp.bufferOp(obstacles, radius, parameters)
-                .union(flowerObstacles.buffer(radius));
+                .union(flowerObstacles.buffer(radius)).union(walls);
         Pose insetStart = insetForTurning(startPose, radius);
         Pose insetEnd = insetForTurning(endPose, radius);
         List<Pose> poses = pathfinder.findPath(insetStart, insetEnd, forbidden);
-        if (poses.size() < 2) {
+        if (poses.isEmpty()) {
             throw new NoRouteException("No body-clear transit route from " + startPose + " to " + endPose);
         }
-        if (startPose.distance(insetStart) > 1e-6) poses.add(0, Pose.fromPedro(startPose));
-        if (endPose.distance(insetEnd) > 1e-6) poses.add(Pose.fromPedro(endPose));
+        poses = new ArrayList<>(poses);
+        if (startPose.distance(insetStart) > 1e-6) {
+            requireClearConnector(startPose, insetStart, startPose.heading());
+            poses.add(0, Pose.fromPedro(startPose));
+        }
+        if (endPose.distance(insetEnd) > 1e-6) {
+            requireClearConnector(insetEnd, endPose, endPose.heading());
+            poses.add(Pose.fromPedro(endPose));
+        }
+        if (poses.size() < 2) {
+            throw new NoRouteException("Transit requires distinct positions; hold the destination pose instead");
+        }
         return poses;
+    }
+
+    private void requireLegalBody(Pose pose, boolean checkWalls) {
+        if (pose == null || !Double.isFinite(pose.x()) || !Double.isFinite(pose.y())
+                || !Double.isFinite(pose.heading())) {
+            throw new IllegalArgumentException("Transit pose must be finite");
+        }
+        Geometry body = createRobotGeom(pose);
+        Envelope bounds = body.getEnvelopeInternal();
+        if ((checkWalls && !insideField(bounds))
+                || body.intersects(obstacles) || body.intersects(flowerObstacles)) {
+            throw new NoRouteException("Transit pose has no body clearance: " + pose);
+        }
+    }
+
+    private void requireClearConnector(Pose from, Pose to, double heading) {
+        if (!isClearConnector(from, to, heading)) {
+            throw new NoRouteException("Wall approach/departure intersects an obstacle");
+        }
+    }
+
+    private boolean isClearConnector(Pose from, Pose to, double heading) {
+        return hasObstacleClearance(connectorSweep(from, to, heading));
+    }
+
+    private Geometry connectorSweep(Pose from, Pose to, double heading) {
+        return createRobotGeom(new Pose(from.x(), from.y(), heading))
+                .union(createRobotGeom(new Pose(to.x(), to.y(), heading))).convexHull();
+    }
+
+    private boolean hasObstacleClearance(Geometry body) {
+        Geometry buffered = body.buffer(Constants.Field.TRANSIT_CLEARANCE_INCHES);
+        return !buffered.intersects(obstacles) && !buffered.intersects(flowerObstacles);
+    }
+
+    private static boolean insideField(Envelope bounds) {
+        return bounds.getMinX() >= -1e-6 && bounds.getMinY() >= -1e-6
+                && bounds.getMaxX() <= Constants.Field.SIZE_IN + 1e-6
+                && bounds.getMaxY() <= Constants.Field.SIZE_IN + 1e-6;
     }
 
     private static Pose insetForTurning(Pose pose, double radius) {
@@ -223,14 +312,15 @@ public class Field {
      * end of every leg, because its remaining distance is measured within
      * the current segment's curve only.
      *
-     * <p>Heading is tangential, not per-leg linear: {@code
+     * <p>Heading is tangential through the body-clear interior: {@code
      * CommonKt.reversingTangent} follows the current leg's tangent until
      * 0.7 completion, blends to the end heading by 0.9, then holds it —
-     * and drives backward instead of spinning when the initial tangent
-     * points more than 90 degrees away from the start heading. The end
-     * heading is the final leg's approach direction rounded to the nearest
-     * cardinal, set here (not the start-to-end chord, which disagrees with
-     * the final approach whenever the route bends). Tangential on a
+     * and drives backward when the initial tangent points more than
+     * 90 degrees away from the start heading. The requested destination
+     * heading is preserved for parking. Wall departure keeps the initial heading until
+     * there is turning clearance; final wall approach keeps the destination
+     * heading throughout. Non-parking transit retains its legacy tangent/cardinal
+     * interpolation. Tangential on a
      * polyline means the heading target steps at each corner, where the
      * direction of travel changes; that is the same behavior as Pedro's
      * own {@code Interpolator.tangent} on a chain.
@@ -243,29 +333,43 @@ public class Field {
      * CompoundCurve of lines IS the verified polyline (zero deviation),
      * so the A* line-of-sight guarantee carries over unchanged.
      */
-    private static Path transitPath(List<Pose> poses) {
-        if (poses.size() >= 2) {
-            Pose prev = poses.get(poses.size() - 2);
-            Pose end = poses.get(poses.size() - 1);
-            end.setHeading(roundToCardinal(Math.atan2(end.y() - prev.y(), end.x() - prev.x())));
-        }
+    private static Path transitPath(List<Pose> poses, double radius, boolean parking) {
+        Pose start = poses.get(0);
+        Pose end = poses.get(poses.size() - 1);
+        boolean departure = start.distance(insetForTurning(start, radius)) > 1e-6;
+        boolean arrival = end.distance(insetForTurning(end, radius)) > 1e-6;
         List<Curve> legs = new ArrayList<>(poses.size() - 1);
         for (int i = 0; i < poses.size() - 1; i++) {
             legs.add(Paths.line(poses.get(i), poses.get(i + 1)).curve);
         }
+        CompoundCurve wholeCurve = new CompoundCurve(legs);
+        if (!parking) {
+            Pose previous = poses.get(poses.size() - 2);
+            double approach = Math.atan2(end.y() - previous.y(), end.x() - previous.x());
+            double cardinal = Math.round(approach / (Math.PI / 2)) * (Math.PI / 2);
+            return Paths.path(wholeCurve).heading(CommonKt.reversingTangent(
+                    start.heading(), cardinal, Constants.Values.fastInterpolationStartTValue,
+                    Constants.Values.fastInterpolationEndTValue));
+        }
+        int interiorStart = departure ? 1 : 0;
+        int interiorEnd = legs.size() - (arrival ? 1 : 0);
+        Curve interior = interiorStart < interiorEnd
+                ? new CompoundCurve(legs.subList(interiorStart, interiorEnd)) : null;
+        double departureLength = departure ? legs.get(0).length() : 0;
+        double interiorLength = interior == null ? 0 : interior.length();
         Interpolator tangent = CommonKt.reversingTangent(
-                poses.get(0).heading(), poses.get(poses.size() - 1).heading(),
+                start.heading(), end.heading(),
                 Constants.Values.fastInterpolationStartTValue,
-                Constants.Values.fastInterpolationEndTValue);
-        return Paths.path(new CompoundCurve(legs)).heading(tangent);
-    }
-
-    /** Rounds a heading in radians to the nearest cardinal, returned in [0, 2*PI). */
-    private static double roundToCardinal(double headingRad) {
-        double deg = Math.toDegrees(headingRad) % 360.0;
-        if (deg < 0) deg += 360.0;
-        double rounded = Math.round(deg / 90.0) * 90.0 % 360.0;
-        return Math.toRadians(rounded);
+                Constants.Values.fastInterpolationEndTValue, false);
+        return Paths.path(wholeCurve).heading(Interpolator.geometric((curve, t) -> {
+            double distance = curve.pathCompletion(t) * wholeCurve.length();
+            if (departure && distance < departureLength) return start.heading();
+            if (interior == null || interiorLength <= 1e-9
+                    || distance >= departureLength + interiorLength) return end.heading();
+            double completion = Math.max(0, Math.min(1,
+                    (distance - departureLength) / interiorLength));
+            return tangent.interpolate(interior, interior.parameter(completion));
+        }));
     }
 
     /*

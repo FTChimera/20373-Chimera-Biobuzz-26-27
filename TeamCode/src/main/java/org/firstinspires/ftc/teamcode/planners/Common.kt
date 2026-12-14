@@ -64,18 +64,21 @@ fun fastInterpolation(pos1: Pose, pos2: Pose, startTValue: Double, endTValue: Do
 // direction). When
 // the path is reversed, it is ignored: the robot stays reversed and ends
 // facing the reversed final tangent, so there is no spin at the end
-// either.
+// either. Set [keepReversedEndHeading] false when an exact destination
+// heading is required, such as a park pose next to a wall.
 //
 // The reversal decision is made from the curve's INITIAL tangent
 // (t = 0), not from whichever t the interpolator is first evaluated
 // at — PathTracker evaluates it at t = 1.0 during construction, which
 // used to latch the decision onto the final tangent. It must not be
 // shared across paths: construct one interpolator per path.
+@JvmOverloads
 fun reversingTangent(
     startHeading: Double,
     forwardEndHeading: Double,
     startTValue: Double = Constants.Values.fastInterpolationStartTValue,
-    endTValue: Double = Constants.Values.fastInterpolationEndTValue
+    endTValue: Double = Constants.Values.fastInterpolationEndTValue,
+    keepReversedEndHeading: Boolean = true
 ): Interpolator {
     var reversed: Boolean? = null
     return object : Interpolator {
@@ -100,7 +103,7 @@ fun reversingTangent(
 
             val completion = curve.pathCompletion(t)
             if (completion <= startTValue) return facing(tangentAt(t))
-            val endTarget = if (reversed == true) facing(tangentAt(1.0))
+            val endTarget = if (reversed == true && keepReversedEndHeading) facing(tangentAt(1.0))
                 else MathUtils.units.normalizeHeading(forwardEndHeading, MathUtils.AngleUnit.RADIANS, MathUtils.HeadingNormSettings.POSITIVE)
             if (completion >= endTValue) return endTarget
             val boundaryFacing = facing(tangentAt(curve.parameter(startTValue)))
@@ -797,6 +800,11 @@ object Constants {
         }
 
         object Park {
+            const val CLEARANCE_TIMEOUT_MS = 3500.0
+            const val ALIGN_TIMEOUT_MS = 2500.0
+            const val SETTLE_DWELL_MS = 150.0
+            const val LINEAR_SPEED_TOLERANCE_IN_PER_SEC = 2.0
+            const val ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC = 5.0
             // One shared leaf replacing the 9 PARK_RETRY_INTERVAL_SEC
             // declarations (8 autos + MainTeleOp), all 0.5 s.
             const val RETRY_INTERVAL_SEC = 0.5

@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import android.app.Activity;
 
@@ -114,9 +115,7 @@ public class Vision {
     // closes a still-open predecessor before building its own portal.
     // The static reference is what gives both paths a portal to close.
     private static Arducam openArducam;
-    /** Last portal the guard closed, so that Vision's own stop() can tell
-     * its portal is already closed and not double-close it. */
-    private static Arducam guardClosedArducam;
+    private static Vision openArducamOwner;
     /** Leaked portals recovered this app session, for Preflight. */
     private static int recoveredLeaks;
     private static boolean guardRegistered;
@@ -144,16 +143,22 @@ public class Vision {
     private static synchronized void closeOpenArducam() {
         Arducam toClose = openArducam;
         openArducam = null;
+        Vision owner = openArducamOwner;
+        openArducamOwner = null;
+        if (owner != null) {
+            owner.frameFreshness.invalidate();
+            owner.latestDetections = Collections.emptyList();
+            owner.arducamClosed = true;
+        }
         if (toClose != null) {
-            guardClosedArducam = toClose;
             toClose.close();
         }
     }
 
-    /** Registers the post-stop guard once. Any failure (sim, unit tests,
-     * no Activity yet) is ignored: the constructor self-recovery below
-     * still covers the leak, just one OpMode later. */
+    /** Registers the post-stop guard once on the robot. Registration failures
+     * are logged; constructor recovery still covers a missed post-stop callback. */
     private static synchronized void registerPortalGuard() {
+        if (org.firstinspires.ftc.teamcode.util.SimEnvironment.isSimulation()) return;
         if (guardRegistered) {
             return;
         }
@@ -165,8 +170,9 @@ public class Vision {
             OpModeManagerImpl.getOpModeManagerOfActivity(activity)
                     .registerListener(PORTAL_GUARD);
             guardRegistered = true;
-        } catch (Throwable ignored) {
-            // No robot controller app around us; nothing to guard.
+        } catch (RuntimeException failure) {
+            RobotLog.ee("ArduCam", failure,
+                    "Unable to register post-stop portal guard; constructor recovery remains active");
         }
     }
 
@@ -191,7 +197,7 @@ public class Vision {
     private double lastTxAvgIndicator;
     /** True once stop() has closed the ArduCam portal. A closed portal
      * cannot be reopened; the next OpMode builds a fresh Vision. */
-    private boolean arducamClosed;
+    private volatile boolean arducamClosed;
     private LLResult latestResult;
     private List<AprilTagDetection> latestDetections = Collections.emptyList();
     private final FrameFreshness frameFreshness = new FrameFreshness();
@@ -238,10 +244,9 @@ public class Vision {
                 recoveredLeaks++;
                 closeOpenArducam();
             }
-        }
-        arducam = buildArducam(hardwareMap);
-        synchronized (Vision.class) {
+            arducam = buildArducam(hardwareMap);
             openArducam = arducam;
+            openArducamOwner = this;
         }
         registerPortalGuard();
     }
@@ -288,8 +293,14 @@ public class Vision {
     /** Post-construction processor setup shared by Vision and ArducamTest. */
     public static Arducam finishArducamSetup(Arducam arducam) {
         // Decimation lives on the processor instance, not the Builder.
-        arducam.getAprilTagProcessor().setDecimation(ARDUCAM_DECIMATION);
-        return arducam;
+        boolean configured = false;
+        try {
+            arducam.getAprilTagProcessor().setDecimation(ARDUCAM_DECIMATION);
+            configured = true;
+            return arducam;
+        } finally {
+            if (!configured) arducam.close();
+        }
     }
 
     /** Builds the ArduCam exactly as ArducamTest does (same intrinsics, processor config, camera, resolution). */
@@ -320,15 +331,20 @@ public class Vision {
     // USUAL
 
     public void start() {
-        limelight3A.start();
-        if (!limelight3A.pipelineSwitch(getDesiredPipelineIndex())) {
-            throw new IllegalStateException("Unable to switch Limelight pipeline to the detector pipeline.");
+        if (arducamClosed) {
+            throw new IllegalStateException("A closed Vision instance cannot restart its ArduCam portal");
         }
-        // The ArduCam portal already streams from construction (init);
-        // resume is a harmless no-op on a streaming portal. After stop()
-        // the portal is closed for good — skip instead of crashing.
-        if (!arducamClosed) {
+        boolean started = false;
+        try {
+            limelight3A.start();
+            if (!limelight3A.pipelineSwitch(getDesiredPipelineIndex())) {
+                throw new IllegalStateException("Unable to switch Limelight pipeline to the detector pipeline.");
+            }
+            // The portal already streams from construction.
             arducam.resumeStreaming();
+            started = true;
+        } finally {
+            if (!started) stop();
         }
     }
 
@@ -350,10 +366,9 @@ public class Vision {
                     arducamClosed = true;
                     if (openArducam == arducam) {
                         closeOpenArducam();
-                    } else if (guardClosedArducam != arducam) {
+                    } else {
                         arducam.close();
                     }
-                    // else: the post-stop guard already closed it.
                 }
             }
         }
@@ -379,7 +394,9 @@ public class Vision {
         ArrayList<AprilTagDetection> fresh = arducam.getFreshDetections();
         if (fresh != null) {
             latestDetections = Collections.unmodifiableList(new ArrayList<>(fresh));
-            frameFreshness.observe(Clock.SYSTEM.nowNanos());
+            // Fresh delivery is not fresh capture: a queued frame may predate arrival.
+            frameFreshness.observe(fresh.isEmpty() ? Clock.SYSTEM.nowNanos()
+                    : fresh.get(0).frameAcquisitionNanoTime);
         }
         inferredHiveState = inferFieldHiveStateFromTags(inferredHiveState);
     }
@@ -399,6 +416,7 @@ public class Vision {
 
     /** Single-tag detections from the latest ArduCam poll (cluster detections carry no tag id and are skipped). */
     public List<AprilTagSingleDetection> detections() {
+        if (arducamClosed) return Collections.emptyList();
         List<AprilTagSingleDetection> singles = new ArrayList<>();
         for (AprilTagDetection detection : latestDetections) {
             if (detection instanceof AprilTagSingleDetection) {
@@ -433,10 +451,9 @@ public class Vision {
      * {@link System#nanoTime()} at settle end. Call {@link #update()} as
      * usual before querying; this method does not poll the camera.
      *
-     * The ArduCam reports no SDK staleness or capture/targeting/parse
-     * latencies, so the frame-processed time is the capture estimate: an
-     * observation counts when a frame finished processing after the
-     * boundary (see update()'s fresh-detections stamp).
+     * AprilTagDetection.frameAcquisitionNanoTime is the SDK's monotonic
+     * capture time. A buffered frame captured before the boundary does
+     * not count merely because update() received it afterward.
      */
     public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
         if (!frameFreshness.isFreshAfter(
@@ -475,9 +492,8 @@ public class Vision {
     /**
      * Monotonic freshness bookkeeping for the ArduCam tag stream, kept
      * independent of SDK hardware for unit tests. Stamped only when a
-     * frame actually finished processing (freshDetections non-null in
-     * update()), never on a bare poll: a frame is fresh when it was
-     * processed within the staleness window.
+     * frame arrives (freshDetections non-null in update()), never on a bare
+     * poll. Tag-bearing frames use the SDK capture time, not delivery time.
      */
     static final class FrameFreshness {
         private boolean observed;

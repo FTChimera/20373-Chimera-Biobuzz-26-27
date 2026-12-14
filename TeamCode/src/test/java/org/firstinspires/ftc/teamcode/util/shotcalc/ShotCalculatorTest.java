@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.util.shotcalc;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 import com.pedropathing.math.Velocity;
 
@@ -114,6 +115,27 @@ public class ShotCalculatorTest {
         assertEquals(800.0, solution.flywheelTicksPerSecond, EPSILON);
     }
 
+    @Test public void rejectsNonfinitePoseInsteadOfSelectingTheMaximumTableSpeed() {
+        for (ShotCalculator calculator : new ShotCalculator[]{ShotCalculator.table(), ShotCalculator.ideal()}) {
+            for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+                for (Pose pose : new Pose[]{new Pose(invalid, 60, 0), new Pose(20, invalid, 0),
+                        new Pose(20, 60, invalid)}) {
+                    ShotContext context = pollenContext(pose);
+                    assertThrows(IllegalArgumentException.class, () -> calculator.calculateShot(context));
+                }
+            }
+        }
+    }
+
+    @Test public void rejectsUnknownAllianceRatherThanAimingAtTheFieldOrigin() {
+        for (AllianceColor color : AllianceColor.values()) {
+            if (!color.isUnknown()) continue;
+            ShotContext context = pollenContext(new Pose(20, 60, 0));
+            context.allianceColor = color;
+            assertThrows(IllegalArgumentException.class, () -> ShotCalculator.table().calculateShot(context));
+        }
+    }
+
     private ShotContext pollenContext(Pose robotPose) {
         ShotContext context = new ShotContext();
         context.robotPose = robotPose;
@@ -123,4 +145,3 @@ public class ShotCalculatorTest {
         return context;
     }
 }
-

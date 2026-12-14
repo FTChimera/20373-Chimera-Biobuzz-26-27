@@ -128,10 +128,6 @@ public class LeaveTest extends LinearOpMode {
     }
 
     private void setupRobot() {
-        if (!OpModeStorage.initialized.get()) {
-            OpModeStorage.resetToDefault();
-        }
-
         selectedAlliance = USE_OPMODE_STORAGE
                 ? OpModeStorage.allianceColor.get()
                 : AllianceColor.Companion.from(RED_ALLIANCE);
