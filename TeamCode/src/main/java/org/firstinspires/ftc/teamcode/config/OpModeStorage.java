@@ -116,7 +116,7 @@ public class OpModeStorage {
             storedVar("opmodeStorage.allianceColor", ALLIANCE_VALUE, AllianceColor.BLUE);
     public static final Var<MatchMode> matchMode =
             storedVar("opmodeStorage.matchMode", MATCH_MODE_VALUE, MatchMode.QUALIFICATIONS);
-    /** Park target (UPPER in the loading zone, LOWER just south of it).
+    /** Park target (UPPER/LOWER: upper/lower side of the loading zone).
      * Stored like alliance color / match mode, so it survives OpMode
      * switches and app restarts, is visible on the dashboard, and is
      * configured in ConfigOpMode. Default UPPER: the old behaviour

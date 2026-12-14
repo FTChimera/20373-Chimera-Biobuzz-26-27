@@ -129,7 +129,7 @@ public class RobotParkingTest {
         // Centre (16, 111.5): the 17 in body spans x 7.5..24.5, so it
         // overlaps the red loading zone (x 0..12) while sitting 7.5 in
         // east of the Upper pose. Overlap must not count as parked:
-        // moveToParkZone has to drive to (8.5, 111.5), not hold here.
+        // moveToParkZone has to drive to (10, 111.5), not hold here.
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
@@ -140,7 +140,7 @@ public class RobotParkingTest {
             assertTrue(robot.moveToParkZone());
             assertTrue(robot.follower.following());
             Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
-            assertEquals(8.5, end.x(), 1e-9);
+            assertEquals(10.0, end.x(), 1e-9);
             assertEquals(111.5, end.y(), 1e-9);
         }
     }
@@ -151,7 +151,7 @@ public class RobotParkingTest {
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
-                    RobotMode.TELEOP, new Pose(8.5, 111.5, 0.0));
+                    RobotMode.TELEOP, new Pose(10.0, 111.5, 0.0));
             assertTrue(robot.atSelectedParkPose());
             assertTrue(robot.moveToParkZone());
             assertTrue(robot.follower.holding());
@@ -161,7 +161,7 @@ public class RobotParkingTest {
     @Test
     public void moveToParkZoneTargetsSelectedParkPosition() throws Exception {
         // LOWER proves selection: the default is UPPER, so a path ending
-        // on (9, 91) can only come from the stored position.
+        // on (10, 104.5) can only come from the stored position.
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.parkPosition.set(ParkPosition.LOWER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
@@ -169,8 +169,8 @@ public class RobotParkingTest {
                     RobotMode.AUTONOMOUS, new Pose(58.75, 120, -Math.PI / 2));
             assertTrue(robot.moveToParkZone());
             Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
-            assertEquals(9.0, end.x(), 1e-9);
-            assertEquals(91.0, end.y(), 1e-9);
+            assertEquals(10.0, end.x(), 1e-9);
+            assertEquals(104.5, end.y(), 1e-9);
         }
     }
 }
