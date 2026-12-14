@@ -123,7 +123,13 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
             robot.start();
             started = true;
         }
-        if (robot.opModeTimeRemaining() <= 0 || (startParked&&robot.inParkZone()&&robot.getVelocity().toVector2D().magnitude()<=2)) {
+        // Park-stop requires the selected park pose, not merely overlap
+        // with the loading zone: overlap starts when any part of the
+        // body crosses the zone edge, and stopping there left the robot
+        // only partly in. The deadline remains the backstop.
+        if (robot.opModeTimeRemaining() <= 0 || (startParked
+                && robot.atSelectedParkPose()
+                && robot.getVelocity().toVector2D().magnitude() <= 2)) {
             stopAutonomous();
             return;
         }
@@ -131,11 +137,18 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         robot.update();
         addTelemetry();
 
+        // A park follow that ended idle short of the selected pose gets
+        // retried; a follower still holding the endpoint is correcting
+        // toward it and is left alone.
+        boolean parkEndedShort = startParked && robot.follower.idle()
+                && !robot.atSelectedParkPose();
         // Never interrupt a feed already in progress: while the transfer
         // is actually feeding, park waits, then starts on the first tick
         // after feeding ends. A lineup/spin-up wait may be interrupted.
-        if ((robot.shouldPark() || (plan != null && !manager.scheduler().isScheduled(plan)))
-                && !robot.isFeeding() && !startParked && !startLeaved) {
+        if ((parkEndedShort || robot.shouldPark()
+                || (plan != null && !manager.scheduler().isScheduled(plan)))
+                && !robot.isFeeding() && (!startParked || parkEndedShort)
+                && !startLeaved) {
             double now = robot.getOpModeTimeSeconds();
             if (now - lastParkAttemptTimeSec >= Constants.Robot.Park.RETRY_INTERVAL_SEC) {
                 lastParkAttemptTimeSec = now;

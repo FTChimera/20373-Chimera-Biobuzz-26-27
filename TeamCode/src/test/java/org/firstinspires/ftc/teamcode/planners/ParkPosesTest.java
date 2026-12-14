@@ -12,8 +12,12 @@ public class ParkPosesTest {
     private static final double EPS = 1e-9;
 
     @Test
-    public void redUpperIsInsideTheLoadingZone() {
-        assertPose(9.0, 115.0, 0.0,
+    public void redUpperMaximizesLoadingZoneOverlap() {
+        // Zone x 0..12, y 96..120; 17x17 body at centre (8.5, 111.5)
+        // spans x 0..17, y 103..120: flush with the west wall and the
+        // zone's north edge, the maximum overlap geometry allows (the
+        // 17 in body cannot fit the zone's 12 in width).
+        assertPose(8.5, 111.5, 0.0,
                 Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED));
     }
 
@@ -25,7 +29,7 @@ public class ParkPosesTest {
 
     @Test
     public void bluePosesArePointMirrorsWithFlippedHeading() {
-        assertPose(132.5, 26.5, Math.PI,
+        assertPose(133.0, 30.0, Math.PI,
                 Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.BLUE));
         assertPose(132.5, 50.5, Math.PI,
                 Constants.ParkPoses.poseFor(ParkPosition.LOWER, AllianceColor.BLUE));

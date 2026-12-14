@@ -58,9 +58,9 @@ public class FieldTransitTest {
                 assertParkClear(path);
                 assertEquals(target.x(), Pose.fromPedro(path.endPose()).x(), 1e-9);
                 assertEquals(target.y(), Pose.fromPedro(path.endPose()).y(), 1e-9);
-                // Both targets end parked by the production definition
-                // (body overlapping the loading zone): upper's center is
-                // inside it, lower's body reaches 3.5 in past its edge.
+                // Both targets end overlapping the loading zone: upper
+                // is the maximum-overlap pose inside it, lower's body
+                // reaches 3.5 in past its edge.
                 assertEquals(true, field.isRobotOverlappingLoadingZone(Pose.fromPedro(path.endPose())));
             }
         }

@@ -131,6 +131,29 @@ public class MatchOpModeSimulationTest {
         }
     }
 
+    @Test public void teleOpDoesNotSelfStopWhenMatchTimerRunsOut() throws Exception {
+        // Regression: MainTeleOp used to cleanup()+interrupt() when the
+        // 120 s timer hit zero, stopping the OpMode mid-park-leg in the
+        // endgame. TeleOp must run until the driver/FMS stops it.
+        configureMatch();
+        OpModeStorage.pose.set(new Pose(36, 36, 0));
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            RecordingTelemetry telemetry = new RecordingTelemetry();
+            OpModeRunner<TeleOpExample> runner = new OpModeRunner<>(
+                    new TeleOpExample(rig), rig.hardwareMap, telemetry,
+                    simulation.clock, 100_000_000L, 2000)
+                    .startAfterTicks(5).stopAfterTicks(1305)
+                    .beforeTick(r -> rig.advance(0.1));
+            OpModeRunner.Result result = runner.run();
+            assertEquals(OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
+            assertEquals(1305, result.ticks);
+            assertTrue("TeleOp must run past the 120 s timer: "
+                            + rig.robot.getOpModeTimeSeconds(),
+                    rig.robot.getOpModeTimeSeconds() > 120);
+            assertStopped(rig);
+        }
+    }
+
     @Test public void gardenRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
         // One feed, not two: with the 10 s no-tag lineup wait each shoot
         // burns 10 s before feeding blind, so a 30 s no-tag auto only

@@ -76,21 +76,19 @@ public class MainTeleOp extends ArchitecturalOpMode {
     @Override
     protected void onLoop() {
         if (cleanedUp) return;
-        // Start FIRST: startNanos is 0 until start(), so opModeTimeRemaining()
-        // reads deeply negative on tick 1 if the timer check runs before this
-        // (Clock.SYSTEM is nanoTime, monotonic since boot — any device up
-        // more than ~2 minutes ends the OpMode before start() ever runs).
+        // Start FIRST: robot.start() stamps the match timer, and the
+        // loops below (parking estimate, lights) read elapsed/remaining
+        // time from it, so it must run before any of them on tick 1.
+        // TeleOp has no timer self-stop: the driver/FMS ends the OpMode,
+        // and cleanup runs from onStop(). A remaining-time check here
+        // stopped the OpMode mid-park-leg when the 2-minute timer ran
+        // out during the endgame park.
         if (!started) {
             // TeleOp starts: phase TELEOP. No pose reset — teleop resumes
             // from the pose the auto left (setEndVals in the auto's onStop).
             OpModeStorage.beginTeleOp();
             robot.start();
             started = true;
-        }
-        if (robot.opModeTimeRemaining() <= 0) {
-            cleanup();
-            super.interrupt();
-            return;
         }
         controls.update();
         trimLoop();
@@ -161,11 +159,21 @@ public class MainTeleOp extends ArchitecturalOpMode {
         } else if (!automaticParkingCancelled && !parkingInitiated && robot.shouldPark()) {
             parkingRequested = true;
         }
-        if (parkingInitiated && !robot.follower.following()) {
-            // Journey finished (or already parked): stay holding the
+        if (parkingInitiated && !robot.follower.following()
+                && robot.atSelectedParkPose()) {
+            // Journey finished on the selected pose: stay holding the
             // endpoint, and don't re-request until the driver asks again.
+            // Merely overlapping the zone is not arrival, and a follower
+            // still holding the endpoint is still correcting toward it,
+            // so neither clears the request here.
             parkingRequested = false;
             parkingRequestedManually = false;
+        } else if (parkingInitiated && robot.follower.idle()
+                && !robot.atSelectedParkPose()) {
+            // The follow ended short of the pose and nothing is holding
+            // it: re-request so the retry below drives the rest of the way.
+            parkingInitiated = false;
+            parkingRequested = true;
         }
         // Automatic parking never interrupts a feed in progress; a
         // driver-commanded park still starts immediately.
@@ -298,9 +306,9 @@ public class MainTeleOp extends ArchitecturalOpMode {
                 }
             }
         } finally {
-            // Match over (teleop ended or the 2-minute timer ran out):
-            // phase back to OFF, pose + alliance back to normal (match
-            // mode untouched). The end pose is NOT saved — the next match
+            // Match over (teleop ended): phase back to OFF, pose +
+            // alliance back to normal (match mode untouched). The end
+            // pose is NOT saved — the next match
             // starts from the start pose, not from where teleop ended.
             OpModeStorage.endMatch();
         }

@@ -407,13 +407,21 @@ object Constants {
 
     object ParkPoses {
         // Park targets, red coordinates; blue mirrors point-wise (x/y)
-        // with heading +180, like the other pose tables. Upper sits
-        // inside the red loading zone (x 0..12, y 96..120); lower sits
-        // just south of it (y = 91 < 96), for when the partner needs
-        // the zone. Heading 0 red (180 blue) is the existing
-        // park-target convention (ParkAutoStartPoses.destination).
-        // Selected in ConfigOpMode, stored in OpModeStorage.parkPosition.
-        @JvmField val upper = red(pose(9.0, 115.0, 0.0))
+        // with heading +180, like the other pose tables. The red loading
+        // zone is x 0..12, y 96..120 (12x24), while the modelled body is
+        // 17x17, so the whole body cannot literally fit inside the zone:
+        // its 17 in width exceeds the zone's 12 in width at every heading.
+        // Upper is therefore the maximum-overlap pose that stays in the
+        // upper part of the zone: centre (8.5, 111.5) puts the body at
+        // x 0..17, y 103..120 -- flush with the west wall and the zone's
+        // north edge, with the full 17 in body length inside the zone's
+        // y-range and the maximum possible 12 in of its width inside the
+        // zone's x-range (204 of 289 sq in overlapping). Lower sits just
+        // south of the zone (y = 91 < 96), for when the partner needs the
+        // zone. Heading 0 red (180 blue) is the existing park-target
+        // convention (ParkAutoStartPoses.destination). Selected in
+        // ConfigOpMode, stored in OpModeStorage.parkPosition.
+        @JvmField val upper = red(pose(8.5, 111.5, 0.0))
         @JvmField val lower = red(pose(9.0, 91.0, 0.0))
 
         fun init(color: AllianceColor) {
@@ -792,6 +800,14 @@ object Constants {
             // One shared leaf replacing the 9 PARK_RETRY_INTERVAL_SEC
             // declarations (8 autos + MainTeleOp), all 0.5 s.
             const val RETRY_INTERVAL_SEC = 0.5
+            // Arrival at the selected park pose, not merely overlapping
+            // the loading zone: overlap starts as soon as any part of the
+            // 17 in body crosses the zone edge, long before the centre
+            // reaches the target. Half an inch / five degrees is well
+            // inside the follower's own 0.1 in end constraint once it
+            // settles, while still tolerating normal hold correction.
+            const val ARRIVAL_POSITION_TOLERANCE_IN = 0.5
+            const val ARRIVAL_HEADING_TOLERANCE_DEG = 5.0
         }
 
         object Drive {

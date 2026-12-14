@@ -125,6 +125,40 @@ public class RobotParkingTest {
     }
 
     @Test
+    public void overlappingZoneIsNotArrivalAndParkDrivesToPose() throws Exception {
+        // Centre (16, 111.5): the 17 in body spans x 7.5..24.5, so it
+        // overlaps the red loading zone (x 0..12) while sitting 7.5 in
+        // east of the Upper pose. Overlap must not count as parked:
+        // moveToParkZone has to drive to (8.5, 111.5), not hold here.
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(16.0, 111.5, 0.0));
+            assertTrue(robot.inParkZone());
+            assertFalse(robot.atSelectedParkPose());
+            assertTrue(robot.moveToParkZone());
+            assertTrue(robot.follower.following());
+            Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
+            assertEquals(8.5, end.x(), 1e-9);
+            assertEquals(111.5, end.y(), 1e-9);
+        }
+    }
+
+    @Test
+    public void atSelectedParkPoseOnlyOnThePose() throws Exception {
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(8.5, 111.5, 0.0));
+            assertTrue(robot.atSelectedParkPose());
+            assertTrue(robot.moveToParkZone());
+            assertTrue(robot.follower.holding());
+        }
+    }
+
+    @Test
     public void moveToParkZoneTargetsSelectedParkPosition() throws Exception {
         // LOWER proves selection: the default is UPPER, so a path ending
         // on (9, 91) can only come from the stored position.

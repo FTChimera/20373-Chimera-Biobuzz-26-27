@@ -43,6 +43,7 @@ public class ParkAuto extends ArchitecturalOpMode {
     private StartPose selectedPose = StartPose.RED_TIPPED;
     private Follower follower;
     private Field field;
+    private Pose parkPose;
     private final LeaveZone leaveZone = new LeaveZone();
     private boolean parkStarted;
     private boolean leaveStarted;
@@ -89,7 +90,7 @@ public class ParkAuto extends ArchitecturalOpMode {
                         : AllianceColor.BLUE;
 
         follower = Constants.createFollower(hardwareMap).withLogger(followerLog -> telemetry.addLine(followerLog.toString()));
-        Pose parkPose = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses.poseFor(
+        parkPose = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses.poseFor(
                 OpModeStorage.parkPosition.get(), alliance);
         follower.localizer.setPose(selectedPose.pose);
         field = new Field(alliance, 17, 17);
@@ -98,21 +99,43 @@ public class ParkAuto extends ArchitecturalOpMode {
                 field.generateTransitPath(selectedPose.pose, parkPose)));
     }
 
+    private boolean atParkPose(Pose current) {
+        if (parkPose == null) return false;
+        double headingError = Math.atan2(
+                Math.sin(parkPose.heading() - current.heading()),
+                Math.cos(parkPose.heading() - current.heading()));
+        return current.distance(parkPose)
+                <= org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park
+                        .ARRIVAL_POSITION_TOLERANCE_IN
+                && Math.abs(headingError) <= Math.toRadians(
+                        org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park
+                                .ARRIVAL_HEADING_TOLERANCE_DEG);
+    }
+
     @Override
     protected void onLoop() {
         follower.update();
+        Pose current = PoseFactory.of(follower.localizer.pose());
         // Same stop rule as the other autos: turn off only once the robot
-        // has settled in the park zone (velocity under 2 in/s), but still
-        // stop at the 30-second auto deadline even if it never settles.
+        // has settled on the selected park pose (velocity under 2 in/s),
+        // not merely overlapping the zone, but still stop at the
+        // 30-second auto deadline even if it never settles.
         if (getRuntime() >= RobotMode.AUTONOMOUS.getTimeLimit()
-                || (!follower.following()
-                && field.isRobotOverlappingLoadingZone(PoseFactory.of(follower.localizer.pose()))
+                || (!follower.following() && atParkPose(current)
                 && follower.localizer.velocity().toVector2D().magnitude() <= 2)) {
             interrupt();
         }
-        Pose current = PoseFactory.of(follower.localizer.pose());
         if (follower.following()) {
             parkStarted = true;
+        }
+        // A park follow that ended idle short of the pose (overlapping
+        // the zone or not) is retried; a follower still holding the
+        // endpoint is correcting toward it and is left alone.
+        if (parkStarted && follower.idle() && !atParkPose(current)
+                && (field.isRobotOverlappingLoadingZone(current)
+                || !leaveZone.isTouchingWall(current))) {
+            manager.schedule(DrivetrainCommands.follow(follower,
+                    field.generateTransitPath(current, parkPose)));
         }
         // Leave is the fallback when the park follow ran and ended outside
         // the zone: drive straight off the wall. It goes through the same

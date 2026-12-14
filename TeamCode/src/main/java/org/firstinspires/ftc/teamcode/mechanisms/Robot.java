@@ -384,15 +384,41 @@ public class Robot {
         return true;
     }
 
+    /** The stored park target for this robot's alliance. */
+    public Pose selectedParkPose() {
+        return Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), allianceColor);
+    }
+
     /**
-     * Drives to the loading zone (park), or holds if already overlapping it.
-     * Target is the stored park position (ConfigOpMode), alliance-mirrored,
-     * reached by the A* transit route, collision-checked for the whole body.
-     * Never throws: any path-generation failure returns false, and every
-     * caller retries on a 0.5 s interval. A failure before a new follow
-     * starts (overlap check, path generation, no route) leaves a running
-     * path alone; only a failure from {@code follower.follow()} itself
-     * stops the follower, so a half-started path cannot run.
+     * True only at the selected park pose (within the arrival tolerances),
+     * not merely overlapping the loading zone. Overlap begins when any
+     * part of the body crosses the zone edge; treating that as arrival
+     * held the robot wherever it first touched the zone instead of
+     * driving it to the pose.
+     */
+    public boolean atSelectedParkPose() {
+        Pose pose = getPose();
+        Pose target = selectedParkPose();
+        double headingError = Math.atan2(
+                Math.sin(target.heading() - pose.heading()),
+                Math.cos(target.heading() - pose.heading()));
+        return pose.distance(target)
+                <= Constants.Robot.Park.ARRIVAL_POSITION_TOLERANCE_IN
+                && Math.abs(headingError) <= Math.toRadians(
+                        Constants.Robot.Park.ARRIVAL_HEADING_TOLERANCE_DEG);
+    }
+
+    /**
+     * Drives to the selected park pose, or holds that pose if already
+     * there. Merely overlapping the loading zone is not arrival: the
+     * robot keeps driving to the pose. Target is the stored park
+     * position (ConfigOpMode), alliance-mirrored, reached by the A*
+     * transit route, collision-checked for the whole body. Never throws:
+     * any path-generation failure returns false, and every caller retries
+     * on a 0.5 s interval. A failure before a new follow starts (path
+     * generation, no route) leaves a running path alone; only a failure
+     * from {@code follower.follow()} itself stops the follower, so a
+     * half-started path cannot run.
      */
     public boolean moveToParkZone() {
         boolean previousHoldEnd = follower.holdEnd.get();
@@ -400,16 +426,15 @@ public class Robot {
         follower.holdEnd.set(true); // alliance partner does not push
         org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(false);
         try {
-            Pose correctedPose = getPoseCompensatedForVelocity();
-            if (field.isRobotOverlappingLoadingZone(correctedPose)) {
-                follower.hold(getPose());
+            Pose target = selectedParkPose();
+            if (atSelectedParkPose()) {
+                follower.hold(target);
                 setTeleOpDrive = false;
                 return true;
             }
             // Generate the path before starting any follow: a failure here
             // means no new path was started.
-            Path path = field.generateTransitPath(correctedPose,
-                    Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), allianceColor));
+            Path path = field.generateTransitPath(getPoseCompensatedForVelocity(), target);
             try {
                 follower.follow(path);
             } catch (RuntimeException followFailure) {
@@ -554,14 +579,15 @@ public class Robot {
         }
         lastParkEstimateComputeSec = now;
         try {
-            Pose correctedPose = getPoseCompensatedForVelocity();
-            if (field.isRobotOverlappingLoadingZone(correctedPose)) {
-                // moveToParkZone() holds in place here; no travel needed.
+            if (atSelectedParkPose()) {
+                // Already on the selected pose; no travel needed. Merely
+                // overlapping the zone still needs the drive to the pose,
+                // so it goes through the path estimate below.
                 cachedParkTimeEstimateSec = Constants.Robot.AutoPark.SAFETY_SEC;
                 return cachedParkTimeEstimateSec;
             }
-            Path path = field.generateTransitPath(correctedPose,
-                    Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), allianceColor));
+            Path path = field.generateTransitPath(
+                    getPoseCompensatedForVelocity(), selectedParkPose());
 
             double maxPathSpeed = Math.max(0.0, Math.min(1.0,
                     org.firstinspires.ftc.teamcode.pedro.Constants.FORESIGHT_CONFIG
