@@ -7,6 +7,7 @@ import com.rmsftc.utils.AllianceColor
 import org.firstinspires.ftc.teamcode.util.math.MathUtils
 import org.firstinspires.ftc.teamcode.util.poses.AlliancePose
 import com.rmsftc.utils.math.Pose
+import org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc
 import org.locationtech.jts.geom.Coordinate
 import kotlin.math.*
 
@@ -443,10 +444,10 @@ object Constants {
         // Hive goals move with the hive bases: the bases shifted -1.25 in
         // in x (centre-based, 70.75 +/- 24) and did not move in y (50-94),
         // so the goal x values shift -1.25 and the y values stay.
-        private val redTippedHiveGoal = pose(58.75, 84.0)
+        private val redTippedHiveGoal = pose(58.75, 72.0)
         private val redUntippedHiveGoal = pose(58.75, 60.0)
-        private val blueTippedHiveGoal = pose(82.75, 60.0)
-        private val blueUntippedHiveGoal = pose(82.75, 84.0)
+        private val blueTippedHiveGoal = mirrorPose(redTippedHiveGoal)
+        private val blueUntippedHiveGoal = mirrorPose(redUntippedHiveGoal)
 
         @JvmStatic fun redTippedHiveGoal(): Pose = Pose.fromPedro(redTippedHiveGoal)
         @JvmStatic fun redUntippedHiveGoal(): Pose = Pose.fromPedro(redUntippedHiveGoal)
@@ -612,7 +613,7 @@ object Constants {
             // From Shooter.upToSpeed(): error within 40 ticks/s on both
             // motors. FLAG: this 40 differs from the 30.0 tolerances above
             // (inventory discrepancy #2) — kept as-is, NOT "fixed".
-            const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 40
+            const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 20
             // From DoubleFlywheelFullVelocityController's plausibility window
             // [0.75 * nominal, 1.20 * nominal].
             const val MIN_VALID_COMPENSATION_RATIO = 0.75
@@ -640,14 +641,18 @@ object Constants {
             // Fully-qualified TableEntry: no new import was added to this file.
             // @JvmField so Java call sites can use them directly.
             @JvmField val shooterMap = listOf(
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(36.9, 800.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(49.5, 820.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(69.5, 880.0)
+                TableShotCalc.TableEntry(36.9, 760.0),
+                TableShotCalc.TableEntry(49.5, 780.0),
+                TableShotCalc.TableEntry(59.6, 800.0),
+                TableShotCalc.TableEntry(69.5, 880.0),
+                TableShotCalc.TableEntry(72.5, 900.0)
             )
             @JvmField val counterRollerMap = listOf(
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(30.0, 600.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(40.0, 940.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(69.5, 880.0)
+                TableShotCalc.TableEntry(30.0, 600.0),
+                TableShotCalc.TableEntry(49.0, 680.0),
+                TableShotCalc.TableEntry(60.0, 820.0),
+                TableShotCalc.TableEntry(69.5, 840.0),
+                TableShotCalc.TableEntry(72.5, 860.0)
             )
         }
 
