@@ -24,9 +24,12 @@ public class RobotParkingTest {
 
     @Test public void parkingDiagnosticDoesNotCancelStagingOrTreatOverlapAsArrival() throws Exception {
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        Pose target = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses
+                .poseFor(ParkPosition.UPPER, AllianceColor.RED);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
-                    RobotMode.AUTONOMOUS, new Pose(8.5, 111.5, Math.PI / 2));
+                    RobotMode.AUTONOMOUS,
+                    new Pose(target.x(), target.y(), target.heading() + Math.PI / 2));
             robot.start();
             org.firstinspires.ftc.teamcode.robotDev.drivetrain.ParkingTest diagnostic =
                     new org.firstinspires.ftc.teamcode.robotDev.drivetrain.ParkingTest();
@@ -144,13 +147,20 @@ public class RobotParkingTest {
 
     @Test public void stagedParkEstimateIncludesBothStopsTheTurnAndMeasuredDwells() {
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        // Start on the selected park pose turned 90 degrees from its
+        // heading, so parking stages out to the turning-clearance radius
+        // and back: each leg is that radius minus the target's x.
+        Pose target = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses
+                .poseFor(ParkPosition.UPPER, AllianceColor.RED);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
-                    RobotMode.AUTONOMOUS, new Pose(8.5, 111.5, Math.PI / 2));
+                    RobotMode.AUTONOMOUS,
+                    new Pose(target.x(), target.y(), target.heading() + Math.PI / 2));
             robot.start();
             simulation.clock.add(26_000_000_000L);
             double distance = Math.hypot(17, 17) / 2
-                    + org.firstinspires.ftc.teamcode.planners.Constants.Field.TRANSIT_CLEARANCE_INCHES - 8.5;
+                    + org.firstinspires.ftc.teamcode.planners.Constants.Field.TRANSIT_CLEARANCE_INCHES
+                    - target.x();
             double outbound = 2 * Math.sqrt(distance / Constants.FORESIGHT_CONFIG.naturalStrafeDeceleration.get());
             double inbound = 2 * Math.sqrt(distance / Constants.FORESIGHT_CONFIG.naturalForwardDeceleration.get());
             double turn = (Math.PI / 2) / (Constants.FORESIGHT_CONFIG.maxPathSpeed.get()
@@ -184,7 +194,7 @@ public class RobotParkingTest {
         // Centre (16, 111.5): the 17 in body spans x 7.5..24.5, so it
         // overlaps the red loading zone (x 0..12) while sitting 7.5 in
         // east of the Upper pose. Overlap must not count as parked:
-        // moveToParkZone has to drive to (8.5, 111.5), not hold here.
+        // moveToParkZone has to drive to (10, 111.5), not hold here.
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
@@ -195,7 +205,7 @@ public class RobotParkingTest {
             assertTrue(robot.moveToParkZone());
             assertTrue(robot.follower.following());
             Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
-            assertEquals(8.5, end.x(), 1e-9);
+            assertEquals(10.0, end.x(), 1e-9);
             assertEquals(111.5, end.y(), 1e-9);
         }
     }
@@ -206,7 +216,7 @@ public class RobotParkingTest {
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
-                    RobotMode.TELEOP, new Pose(8.5, 111.5, 0.0));
+                    RobotMode.TELEOP, new Pose(10.0, 111.5, 0.0));
             assertTrue(robot.atSelectedParkPose());
             assertTrue(robot.moveToParkZone());
             assertTrue(robot.follower.holding());
@@ -216,7 +226,7 @@ public class RobotParkingTest {
     @Test
     public void moveToParkZoneTargetsSelectedParkPosition() throws Exception {
         // LOWER proves selection: the default is UPPER, so a path ending
-        // on (9, 91) can only come from the stored position.
+        // on (10, 104.5) can only come from the stored position.
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.parkPosition.set(ParkPosition.LOWER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
@@ -224,8 +234,8 @@ public class RobotParkingTest {
                     RobotMode.AUTONOMOUS, new Pose(58.75, 120, -Math.PI / 2));
             assertTrue(robot.moveToParkZone());
             Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
-            assertEquals(9.0, end.x(), 1e-9);
-            assertEquals(91.0, end.y(), 1e-9);
+            assertEquals(10.0, end.x(), 1e-9);
+            assertEquals(104.5, end.y(), 1e-9);
         }
     }
 

@@ -60,9 +60,8 @@ public class FieldTransitTest {
                 assertEquals(target.x(), Pose.fromPedro(path.endPose()).x(), 1e-9);
                 assertEquals(target.y(), Pose.fromPedro(path.endPose()).y(), 1e-9);
                 assertEquals(0.0, headingError(target.heading(), path.endPose().heading()), 1e-9);
-                // Both targets end overlapping the loading zone: upper
-                // is the maximum-overlap pose inside it, lower's body
-                // reaches 3.5 in past its edge.
+                // Both targets end overlapping the loading zone, one
+                // clearly on its upper side, one on its lower side.
                 assertEquals(true, field.isRobotOverlappingLoadingZone(Pose.fromPedro(path.endPose())));
             }
         }

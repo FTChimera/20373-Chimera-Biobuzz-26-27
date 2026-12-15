@@ -59,6 +59,13 @@ class MathUtils private constructor() {
                 0.0
             )
         )
+
+        val LINEAR_FUNCTION = Polynomial(
+            doubleArrayOf(
+                1.0,
+                0.0
+            )
+        )
         val SMOOTHER_STEP_FUNCTION = Polynomial(
             doubleArrayOf(
                 6.0,
@@ -306,6 +313,10 @@ class MathUtils private constructor() {
 
         fun smoothFunc(): Polynomial {
             return SMOOTH_STEP_FUNCTION
+        }
+
+        fun linearFunc(): Polynomial {
+            return LINEAR_FUNCTION
         }
         // Now add smooth interp
         fun evalSmoothF(t: Double): Double {

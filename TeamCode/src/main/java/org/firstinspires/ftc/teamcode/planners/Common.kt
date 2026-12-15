@@ -7,6 +7,7 @@ import com.rmsftc.utils.AllianceColor
 import org.firstinspires.ftc.teamcode.util.math.MathUtils
 import org.firstinspires.ftc.teamcode.util.poses.AlliancePose
 import com.rmsftc.utils.math.Pose
+import org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc
 import org.locationtech.jts.geom.Coordinate
 import kotlin.math.*
 
@@ -114,9 +115,10 @@ fun reversingTangent(
 }
 
 /**
- * Which park target the autos drive to. UPPER sits inside the loading
- * zone; LOWER sits just south of it, for when the partner needs the
- * zone. Selected in ConfigOpMode, stored in OpModeStorage.parkPosition
+ * Which park target the autos drive to. Both sit in the loading zone,
+ * UPPER clearly on its upper side and LOWER clearly on its lower side,
+ * so the partner can take the other side. Selected in ConfigOpMode,
+ * stored in OpModeStorage.parkPosition
  * (same responsibilities as alliance color / match mode).
  */
 enum class ParkPosition { UPPER, LOWER }
@@ -414,18 +416,19 @@ object Constants {
         // zone is x 0..12, y 96..120 (12x24), while the modelled body is
         // 17x17, so the whole body cannot literally fit inside the zone:
         // its 17 in width exceeds the zone's 12 in width at every heading.
-        // Upper is therefore the maximum-overlap pose that stays in the
-        // upper part of the zone: centre (8.5, 111.5) puts the body at
-        // x 0..17, y 103..120 -- flush with the west wall and the zone's
-        // north edge, with the full 17 in body length inside the zone's
-        // y-range and the maximum possible 12 in of its width inside the
-        // zone's x-range (204 of 289 sq in overlapping). Lower sits just
-        // south of the zone (y = 91 < 96), for when the partner needs the
-        // zone. Heading 0 red (180 blue) is the existing park-target
-        // convention (ParkAutoStartPoses.destination). Selected in
-        // ConfigOpMode, stored in OpModeStorage.parkPosition.
-        @JvmField val upper = red(pose(8.5, 111.5, 0.0))
-        @JvmField val lower = red(pose(9.0, 91.0, 0.0))
+        // Both targets instead sit clearly on their own side of the zone
+        // (centres 7 in apart) with the full 17 in body length inside the
+        // zone's y-range and 1.5 in of clearance from the west wall, so
+        // the robot never touches the wall and the partner can take the
+        // other side: Upper centre (10, 111.5) puts the body at
+        // x 1.5..18.5, y 103..120 (north edge flush with the zone top);
+        // Lower centre (10, 104.5) puts it at x 1.5..18.5, y 96..113
+        // (south edge flush with the zone bottom). Heading 0 red (180
+        // blue) is the existing park-target convention
+        // (ParkAutoStartPoses.destination). Selected in ConfigOpMode,
+        // stored in OpModeStorage.parkPosition.
+        @JvmField val upper = red(pose(10.0, 111.5, 0.0))
+        @JvmField val lower = red(pose(10.0, 104.5, 0.0))
 
         fun init(color: AllianceColor) {
             upper.setAllianceColor(color)
@@ -444,10 +447,10 @@ object Constants {
         // Hive goals move with the hive bases: the bases shifted -1.25 in
         // in x (centre-based, 70.75 +/- 24) and did not move in y (50-94),
         // so the goal x values shift -1.25 and the y values stay.
-        private val redTippedHiveGoal = pose(58.75, 84.0)
+        private val redTippedHiveGoal = pose(58.75, 72.0)
         private val redUntippedHiveGoal = pose(58.75, 60.0)
-        private val blueTippedHiveGoal = pose(82.75, 60.0)
-        private val blueUntippedHiveGoal = pose(82.75, 84.0)
+        private val blueTippedHiveGoal = mirrorPose(redTippedHiveGoal)
+        private val blueUntippedHiveGoal = mirrorPose(redUntippedHiveGoal)
 
         @JvmStatic fun redTippedHiveGoal(): Pose = Pose.fromPedro(redTippedHiveGoal)
         @JvmStatic fun redUntippedHiveGoal(): Pose = Pose.fromPedro(redUntippedHiveGoal)
@@ -547,8 +550,8 @@ object Constants {
         // EJECTING is conditional in the source: -0.5 if the previous mode
         // was LOW_POWER, else -0.7. EJECT_POWER is the -0.7 branch.
         const val FULL_POWER = 1.0
-        const val LOW_POWER = 0.7
-        const val REVERSE_POWER = -0.5
+        const val LOW_POWER = 1
+        const val REVERSE_POWER = -0.7
         const val EJECT_POWER = -0.7
         // CachedMotor cache interval in the Intake constructor.
         const val CACHE_INTERVAL_S = 0.1
@@ -613,7 +616,7 @@ object Constants {
             // From Shooter.upToSpeed(): error within 40 ticks/s on both
             // motors. FLAG: this 40 differs from the 30.0 tolerances above
             // (inventory discrepancy #2) — kept as-is, NOT "fixed".
-            const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 40
+            const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 20
             // From DoubleFlywheelFullVelocityController's plausibility window
             // [0.75 * nominal, 1.20 * nominal].
             const val MIN_VALID_COMPENSATION_RATIO = 0.75
@@ -641,21 +644,25 @@ object Constants {
             // Fully-qualified TableEntry: no new import was added to this file.
             // @JvmField so Java call sites can use them directly.
             @JvmField val shooterMap = listOf(
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(36.9, 800.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(49.5, 820.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(69.5, 880.0)
+                TableShotCalc.TableEntry(36.9, 760.0),
+                TableShotCalc.TableEntry(49.5, 780.0),
+                TableShotCalc.TableEntry(59.6, 800.0),
+                TableShotCalc.TableEntry(69.5, 880.0),
+                TableShotCalc.TableEntry(72.5, 900.0)
             )
             @JvmField val counterRollerMap = listOf(
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(30.0, 600.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(40.0, 940.0),
-                org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc.TableEntry(69.5, 880.0)
+                TableShotCalc.TableEntry(30.0, 600.0),
+                TableShotCalc.TableEntry(49.0, 680.0),
+                TableShotCalc.TableEntry(60.0, 820.0),
+                TableShotCalc.TableEntry(69.5, 840.0),
+                TableShotCalc.TableEntry(72.5, 860.0)
             )
         }
 
         object Aimer {
             // From AutoAimerCalculator.calculateTurningPower(): gain 0.5 on
             // both branches, clamped to ±1.0.
-            const val TURNING_POWER_GAIN = 0.5
+            const val TURNING_POWER_GAIN = 1.0
             const val TURNING_POWER_MAX = 1.0
         }
     }

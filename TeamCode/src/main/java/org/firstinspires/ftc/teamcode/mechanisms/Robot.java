@@ -14,6 +14,7 @@ import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -159,63 +160,179 @@ public class Robot {
     public void start() {
         clockHelper = new Clock.Helper(clock);
         startNanos = clock.nowNanos();
-        boolean started = false;
         try {
             lights.start();
             vision.start();
             running = true;
-            started = true;
-        } finally {
-            if (!started) stopEverything();
+        } catch (RuntimeException failure) {
+            // A real stop: a robot that never started must not leave
+            // motors or cameras running. Cleanup failures are suppressed
+            // onto the start failure so the original cause is not masked.
+            try {
+                stopEverything();
+            } catch (RuntimeException stopFailure) {
+                suppress(failure, stopFailure);
+            }
+            throw failure;
         }
     }
 
+    /**
+     * One loop tick, degrade-and-continue: a transient throw must not
+     * fail-stop the robot. The old contract called stopEverything() on
+     * any update exception, which closes the ArduCam portal — and a
+     * closed Vision instance cannot restart — so one bad tick (a NaN
+     * pose in the shot solve, a debug-string throw) killed driving and
+     * cameras until re-INIT. Now non-drivetrain stages are isolated in
+     * {@link #updateRunningRobot()}, and a genuine core-stage failure
+     * zeroes the outputs that can hurt (drive, shooter, feed), surfaces
+     * the error, and retries the whole loop next tick: {@code running}
+     * stays true and vision/lights are never stopped here. Only
+     * {@link #stopEverything()} (real stop) closes the portal.
+     */
     public void update() {
         if (!running) {
             throw new IllegalStateException("Robot must be started before update()");
         }
-        boolean updated = false;
         try {
             updateRunningRobot();
-            updated = true;
+        } catch (RuntimeException failure) {
+            stopShooterAndFeed(failure);
+            try {
+                follower.drivetrain.drive(DriveVector.ZERO, false); // this coasts
+            } catch (RuntimeException driveFailure) {
+                suppress(failure, driveFailure);
+            }
+            reportUpdateFailure("Robot update", failure);
         } finally {
-            if (!updated) stopEverything();
+            // A requested auto-align is consumed by this tick even if a
+            // stage threw before the follower ran; it must not leak a
+            // stale heading override into the next tick.
+            autoAlignRequested = false;
         }
     }
 
     private void updateRunningRobot() {
         clockHelper.update();
         dt = clockHelper.dtSeconds();
-        getBatteryVoltage();
+        // A battery-read throw is not worth stopping the robot for.
+        runDegradedStage("Battery voltage", this::getBatteryVoltage);
         if (setTeleOpDrive) {
-            if (holdIfNoInput) {
-                follower.driveOrHold(drivePowers);
-            } else {
-                follower.manual(drivePowers);
+            try {
+                if (holdIfNoInput) {
+                    follower.driveOrHold(drivePowers);
+                } else {
+                    follower.manual(drivePowers);
+                }
+            } finally {
+                // Consumed even if dispatch threw: stale drive powers
+                // must not replay next tick.
+                setTeleOpDrive = false;
             }
-            setTeleOpDrive = false;
         }
 
-        vision.update();
-        updateHiveStateFromClosestHivePose();
-
-        autoAimerCalculator.setHiveState(field.getHiveState());
-        autoAimerCalculator.updatePedro(getPose(), getVelocity(), dt, Shooter.useSotm.get());
+        // Camera failure degrades to no new frames this tick; the portal
+        // stays open and vision is retried next tick.
+        runDegradedStage("Vision update", vision::update);
+        // A bad pose/alliance must not block manual driving; the shot
+        // solve below is what turns the shooter and feed off for it.
+        runDegradedStage("Auto-aim update", () -> {
+            updateHiveStateFromClosestHivePose();
+            autoAimerCalculator.setHiveState(field.getHiveState());
+            autoAimerCalculator.updatePedro(getPose(), getVelocity(), dt, Shooter.useSotm.get());
+        });
 
         // Y released (setAutoAlign not called this loop): drop the
         // shoot-on-the-move heading override before the follower runs.
         if (!autoAlignRequested) follower.headingOverride = null;
-        if (parkCommand != null && !parkCommand.execute().isRunning()) parkCommand = null;
+        if (parkCommand != null) {
+            try {
+                if (!parkCommand.execute().isRunning()) parkCommand = null;
+            } catch (RuntimeException failure) {
+                // Drop the broken park command so it cannot block the
+                // follower every tick; OpMode retry logic can re-request.
+                parkCommand = null;
+                reportUpdateFailure("Park command", failure);
+            }
+        }
         follower.update(dt);
         autoAlignRequested = false;
-        if (smartIntakeControl) smartIntakeUpdate();
-        if (smartShooterControl) smartShooterUpdate();
+        if (smartIntakeControl) runDegradedStage("Smart intake", this::smartIntakeUpdate);
+        if (smartShooterControl) {
+            try {
+                smartShooterUpdate();
+            } catch (RuntimeException failure) {
+                // Shot-solve validation (NaN pose, UNKNOWN alliance) or
+                // any solve failure: shooter and feed off, everything
+                // else keeps running. Smart control stays on, so the
+                // solve retries next tick and recovers on its own when
+                // the pose/alliance is valid again; the feed stays IDLE
+                // until a command re-feeds, it does not auto-restart.
+                stopShooterAndFeed(failure);
+                reportUpdateFailure("Shot solve", failure);
+            }
+        }
         intake.update(/*follower.twist()*/);
         transfer.update();
         shooter.update();
-        lightsControl();
-        lights.update();
-        if (debug) debug();
+        runDegradedStage("Lights", () -> {
+            lightsControl();
+            lights.update();
+        });
+        if (debug) runDegradedStage("Debug telemetry", this::debug);
+    }
+
+    /**
+     * Runs a non-drivetrain stage in isolation: a throw is surfaced and
+     * the rest of the tick still runs. The stage is retried next tick;
+     * nothing is stopped or closed here.
+     */
+    private void runDegradedStage(String stage, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException failure) {
+            reportUpdateFailure(stage, failure);
+        }
+    }
+
+    /** Zeroes shooter and feed, suppressing stop failures onto {@code failure}. */
+    private void stopShooterAndFeed(RuntimeException failure) {
+        try {
+            shooter.stopImmediately();
+        } catch (RuntimeException stopFailure) {
+            suppress(failure, stopFailure);
+        }
+        try {
+            transfer.stopImmediately();
+        } catch (RuntimeException stopFailure) {
+            suppress(failure, stopFailure);
+        }
+    }
+
+    private static void suppress(RuntimeException failure, RuntimeException suppressed) {
+        if (suppressed != failure) failure.addSuppressed(suppressed);
+    }
+
+    /**
+     * Surfaces a degraded-tick failure in telemetry. Reporting itself
+     * must never kill the loop: if telemetry is the broken stage, fall
+     * back to the robot log and swallow even that.
+     */
+    private void reportUpdateFailure(String stage, RuntimeException failure) {
+        StringBuilder message = new StringBuilder()
+                .append(stage).append(" failed; degraded this tick: ").append(failure);
+        for (Throwable suppressed : failure.getSuppressed()) {
+            message.append(" (suppressed: ").append(suppressed).append(')');
+        }
+        try {
+            telemetry.addData("Robot update degraded", message.toString());
+        } catch (RuntimeException telemetryFailure) {
+            try {
+                RobotLog.ee("Robot", failure, "%s", message.toString());
+            } catch (RuntimeException ignored) {
+                // Nowhere left to report to; the loop still continues.
+            }
+        }
     }
 
 
@@ -235,41 +352,40 @@ public class Robot {
         telemetry.addData("=== SHOT CALC DEBUG ===", "\n"+shooter.shotCalculator.getDebugString());
     }
     public void stopAllSubsystems() {
-        // A failed device stop must not prevent the remaining devices from stopping.
-        try {
-            intake.stopImmediately();
-        } finally {
-            try {
-                transfer.stopImmediately();
-            } finally {
-                try {
-                    shooter.stopImmediately();
-                } finally {
-                    try {
-                        lights.stop();
-                    } finally {
-                        vision.stop();
-                    }
-                }
-            }
-        }
+        // Every device stop is attempted even if an earlier one throws;
+        // the first failure is rethrown with later ones suppressed onto
+        // it, so a cleanup throw never masks the original.
+        RuntimeException failure = null;
+        failure = collectStopFailure(failure, intake::stopImmediately);
+        failure = collectStopFailure(failure, transfer::stopImmediately);
+        failure = collectStopFailure(failure, shooter::stopImmediately);
+        failure = collectStopFailure(failure, lights::stop);
+        failure = collectStopFailure(failure, vision::stop);
+        if (failure != null) throw failure;
     }
 
+    /** Real stop: everything off, Vision portal closed, update() guarded. */
     public void stopEverything() {
         running = false;
         smartIntakeControl = false;
         smartShooterControl = false;
         setTeleOpDrive = false;
         parkCommand = null;
+        RuntimeException failure = collectStopFailure(null, this::stopAllSubsystems);
+        failure = collectStopFailure(failure, follower::stop);
+        failure = collectStopFailure(failure,
+                () -> follower.drivetrain.drive(DriveVector.ZERO, false)); // this coasts
+        if (failure != null) throw failure;
+    }
+
+    private static RuntimeException collectStopFailure(RuntimeException first, Runnable stop) {
         try {
-            stopAllSubsystems();
-        } finally {
-            try {
-                follower.stop();
-            } finally {
-                follower.drivetrain.drive(DriveVector.ZERO, false); // this coasts
-            }
+            stop.run();
+        } catch (RuntimeException failure) {
+            if (first == null) return failure;
+            suppress(first, failure);
         }
+        return first;
     }
 
     /* UTILS/MATH/GEOM */

@@ -27,7 +27,7 @@ public final class ParkingCommand extends Command {
     private long phaseStarted;
     private long readySince;
     private boolean dwelling;
-    private long pathRunId;
+    private long pathRunId = -1;
     private boolean failed;
 
     public ParkingCommand(Follower follower, Field field, Pose target,
@@ -55,9 +55,12 @@ public final class ParkingCommand extends Command {
     @Override public void start() {
         failed = false;
         dwelling = false;
+        hold = null;
+        pathRunId = -1;
         try {
             Pose current = Pose.fromPedro(follower.localizer.pose());
             if (atTarget(current)) {
+                hold = target;
                 follower.hold(target);
                 phase = Phase.DONE;
                 return;
@@ -74,6 +77,10 @@ public final class ParkingCommand extends Command {
         } catch (RuntimeException failure) {
             failed = true;
             phase = Phase.DONE;
+            // Failure before parking took ownership leaves existing control
+            // alone; failure after it started a hold/path stops that
+            // control so a partial staging maneuver cannot keep running.
+            if (ownsControl()) follower.stop();
             warning.accept("Park unavailable: " + failure.getMessage());
         }
     }
@@ -81,6 +88,7 @@ public final class ParkingCommand extends Command {
     private void beginApproach() {
         Pose current = Pose.fromPedro(follower.localizer.pose());
         if (atTarget(current)) {
+            hold = target;
             follower.hold(target);
             phase = Phase.DONE;
             return;
@@ -145,11 +153,25 @@ public final class ParkingCommand extends Command {
                 <= Math.toRadians(Constants.Robot.Park.ARRIVAL_HEADING_TOLERANCE_DEG);
     }
 
+    /**
+     * True only while the follower is still running control this command
+     * started: our exact staging/align/target hold pose, or our exact
+     * approach path run. Manual drive, another owner's hold or path, and
+     * idle (already stopped) are not ours to stop.
+     */
+    private boolean ownsControl() {
+        if (follower.holding()) return follower.holdPose == hold;
+        if (follower.following()) return follower.pathRunId() == pathRunId;
+        return false;
+    }
+
     private void abort(String reason) {
         failed = true;
         phase = Phase.DONE;
         try {
-            follower.stop();
+            // A replacement owner that took the follower mid-park (the
+            // usual reason for aborting) must survive the abort.
+            if (ownsControl()) follower.stop();
         } finally {
             warning.accept(reason);
         }
@@ -160,6 +182,6 @@ public final class ParkingCommand extends Command {
     }
 
     @Override public void end(EndCondition condition) {
-        if (condition == EndCondition.INTERRUPTED) follower.stop();
+        if (condition == EndCondition.INTERRUPTED && ownsControl()) follower.stop();
     }
 }

@@ -1,7 +1,10 @@
 package org.firstinspires.ftc.teamcode.planners.commands;
 
 import com.rmsftc.utils.AllianceColor;
+import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.math.Pose;
+import com.rmsftc.utils.math.units.NumericalValue;
+import com.rmsftc.utils.math.units.basic.TimeUnit;
 
 import org.firstinspires.ftc.teamcode.pedro.FollowerTestRig;
 import org.firstinspires.ftc.teamcode.planners.Constants;
@@ -45,7 +48,15 @@ public class ParkingCommandTest {
         assertTrue(rig.command.execute().isRunning());
         assertTrue(rig.drive.follower.holding());
         assertEquals(Math.PI / 2, rig.drive.follower.holdPose.heading(), 1e-9);
-        assertTrue(rig.drive.follower.holdPose.x() > rig.target.x() + 4);
+        // Staging insets the centre one turning-clearance radius (half the
+        // 17x17 body diagonal plus transit clearance) from the west wall,
+        // east of the park target, at the target's y: clear to turn, then
+        // straight back in. Derived, not pinned to the target's x.
+        double clearanceRadius = Math.hypot(17, 17) / 2
+                + Constants.Field.TRANSIT_CLEARANCE_INCHES;
+        assertEquals(clearanceRadius, rig.drive.follower.holdPose.x(), 1e-9);
+        assertTrue(rig.drive.follower.holdPose.x() > rig.target.x());
+        assertEquals(rig.target.y(), rig.drive.follower.holdPose.y(), 1e-9);
         rig.settleHold();
         assertTrue(rig.drive.follower.holding());
         assertEquals(0, rig.drive.follower.holdPose.heading(), 1e-9);
@@ -66,13 +77,66 @@ public class ParkingCommandTest {
         assertFalse(rig.warnings.isEmpty());
     }
 
-    @Test public void replacedStagingControlStopsWithoutPretendingToPark() {
+    @Test public void replacedStagingControlSurvivesAbortWithoutPretendingToPark() {
         Rig rig = new Rig();
         rig.command.execute();
         rig.drive.follower.manual(0.5, 0, 0);
         assertFalse(rig.command.execute().isRunning());
         assertTrue(rig.command.failed());
-        assertTrue(rig.drive.follower.idle());
+        // The replacement owner (manual drive) must not be stopped by the
+        // park aborting over losing the follower.
+        assertTrue(rig.drive.follower.manual());
+        assertFalse(rig.warnings.isEmpty());
+    }
+
+    @Test public void replacementHoldDuringStagingSurvivesAbort() {
+        Rig rig = new Rig();
+        rig.command.execute();
+        Pose replacement = new Pose(48, 72, 0);
+        rig.drive.follower.hold(replacement);
+        assertFalse(rig.command.execute().isRunning());
+        assertTrue(rig.command.failed());
+        assertTrue(rig.drive.follower.holding());
+        assertSame(replacement, rig.drive.follower.holdPose);
+    }
+
+    @Test public void replacementPathDuringApproachSurvivesAbort() {
+        Rig rig = new Rig();
+        rig.command.execute();
+        rig.settleHold();
+        rig.settleHold();
+        assertTrue(rig.drive.follower.following());
+        rig.drive.follower.follow(FollowerTestRig.path());
+        long replacementRun = rig.drive.follower.pathRunId();
+        assertFalse(rig.command.execute().isRunning());
+        assertTrue(rig.command.failed());
+        assertTrue(rig.drive.follower.following());
+        assertEquals(replacementRun, rig.drive.follower.pathRunId());
+    }
+
+    @Test public void startFailureAfterTakingStagingHoldStopsTheFollower() {
+        // The clock is read after the staging hold starts, so a clock
+        // failure is a start failure after parking took ownership: the
+        // partial staging hold must not keep running.
+        FollowerTestRig drive = new FollowerTestRig();
+        Pose target = Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED);
+        drive.pose = new Pose(target.x(), target.y(), Math.PI / 2);
+        Clock brokenClock = new Clock() {
+            @Override public NumericalValue<TimeUnit> get() {
+                throw new IllegalStateException("clock unavailable");
+            }
+
+            @Override public long nowNanos() {
+                throw new IllegalStateException("clock unavailable");
+            }
+        };
+        List<String> warnings = new ArrayList<>();
+        ParkingCommand command = new ParkingCommand(drive.follower,
+                new Field(AllianceColor.RED, 17, 17), target, brokenClock, warnings::add);
+        assertFalse(command.execute().isRunning());
+        assertTrue(command.failed());
+        assertTrue(drive.follower.idle());
+        assertFalse(warnings.isEmpty());
     }
 
     @Test public void cancellationDuringStagingStopsImmediately() {

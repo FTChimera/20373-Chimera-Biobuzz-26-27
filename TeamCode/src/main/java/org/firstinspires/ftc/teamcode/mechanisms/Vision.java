@@ -394,9 +394,19 @@ public class Vision {
         ArrayList<AprilTagDetection> fresh = arducam.getFreshDetections();
         if (fresh != null) {
             latestDetections = Collections.unmodifiableList(new ArrayList<>(fresh));
-            // Fresh delivery is not fresh capture: a queued frame may predate arrival.
-            frameFreshness.observe(fresh.isEmpty() ? Clock.SYSTEM.nowNanos()
-                    : fresh.get(0).frameAcquisitionNanoTime);
+            // Fresh delivery is not fresh capture: a queued frame may predate
+            // arrival, so a plausible capture stamp wins. An implausible one
+            // (wrong clock domain) and an empty frame (no detection carries a
+            // capture stamp) both fall back to this delivery stamp — see
+            // FrameFreshness for the bounds and the debug fields that show
+            // which stamp was used.
+            long deliveryNanos = Clock.SYSTEM.nowNanos();
+            if (fresh.isEmpty()) {
+                frameFreshness.observeDeliveredFrame(deliveryNanos);
+            } else {
+                frameFreshness.observeFrame(
+                        fresh.get(0).frameAcquisitionNanoTime, deliveryNanos);
+            }
         }
         inferredHiveState = inferFieldHiveStateFromTags(inferredHiveState);
     }
@@ -451,9 +461,16 @@ public class Vision {
      * {@link System#nanoTime()} at settle end. Call {@link #update()} as
      * usual before querying; this method does not poll the camera.
      *
-     * AprilTagDetection.frameAcquisitionNanoTime is the SDK's monotonic
-     * capture time. A buffered frame captured before the boundary does
-     * not count merely because update() received it afterward.
+     * AprilTagDetection.frameAcquisitionNanoTime is treated as the SDK's
+     * monotonic capture time only when it is plausible against the delivery
+     * time (see FrameFreshness): a buffered frame captured before the
+     * boundary then does not count merely because update() received it
+     * afterward. When the capture stamp is implausible — or the frame is
+     * empty and carries none — the stamp falls back to delivery time, and
+     * this gate is only as strict as delivery: a frame delivered after the
+     * boundary counts even if it was captured before it. The debug string's
+     * StampSource field shows which stamp is in force, so that weaker mode
+     * is visible on the robot instead of silent.
      */
     public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
         if (!frameFreshness.isFreshAfter(
@@ -493,19 +510,123 @@ public class Vision {
      * Monotonic freshness bookkeeping for the ArduCam tag stream, kept
      * independent of SDK hardware for unit tests. Stamped only when a
      * frame arrives (freshDetections non-null in update()), never on a bare
-     * poll. Tag-bearing frames use the SDK capture time, not delivery time.
+     * poll.
+     *
+     * <p>Tag-bearing frames prefer the SDK capture stamp
+     * (frameAcquisitionNanoTime) over delivery time, so a queued frame
+     * cannot look fresh merely because update() received it late. But that
+     * stamp is only trusted when it is plausible in the System.nanoTime
+     * domain update() compares it against. If the SDK stamp actually lives
+     * on a camera clock or an epoch clock, trusting it blindly makes
+     * tag-seen silently always-false (or always-stale) on the robot, with
+     * nothing on telemetry to say why. So the capture age at delivery
+     * (delivery - capture) must lie in [-0.5 s, 2 s]:
+     *
+     * <ul>
+     *   <li>Old end: a 640x480 AprilTag frame (decimation 2) normally
+     *   reaches update() well inside the 300 ms staleness gate. 2 s is
+     *   more than 6x that gate — generous room for a pipeline stall or a
+     *   queued frame, which then correctly reads as stale — while a
+     *   wrong-domain stamp (tiny camera-clock value, epoch nanos) is off
+     *   by far more than 2 s and is caught.</li>
+     *   <li>Future end: in the same clock domain a capture cannot postdate
+     *   its delivery, so any future stamp is already suspect; 0.5 s of
+     *   allowance covers a small conversion offset in the SDK stamp. A
+     *   plausible-but-future stamp is clamped to delivery time rather
+     *   than used as-is: used as-is, every new frame would stamp ahead of
+     *   now and freshness would never read true while streaming.</li>
+     * </ul>
+     *
+     * <p>An implausible capture stamp falls back to the delivery stamp.
+     * Empty frames take the same fallback: no detection means no capture
+     * stamp exists to validate, so delivery is the only stamp available —
+     * the same rule, not a special case. Either way the stamp source and
+     * the raw capture age at delivery are kept for the debug string, so
+     * the domain question can be settled live on the robot: StampSource
+     * stuck on delivery-fallback with a huge CaptureAgeAtDelivery means
+     * the SDK stamp is not in the nanoTime domain.
      */
     static final class FrameFreshness {
+        static final long MAX_PLAUSIBLE_CAPTURE_AGE_NANOS = 2_000_000_000L;
+        static final long MAX_PLAUSIBLE_CAPTURE_FUTURE_NANOS = 500_000_000L;
+
+        /** Which stamp the freshness checks are currently using. */
+        enum StampSource {
+            NONE("none"),
+            CAPTURE("capture"),
+            DELIVERY_FALLBACK("delivery-fallback");
+
+            private final String label;
+
+            StampSource(String label) {
+                this.label = label;
+            }
+
+            @Override
+            public String toString() {
+                return label;
+            }
+        }
+
         private boolean observed;
         private long observedNanos;
+        private StampSource stampSource = StampSource.NONE;
+        /** Raw (delivery - capture) of the last tag-bearing frame, ms;
+         * NaN when the last frame carried no capture stamp. */
+        private double captureAgeMsAtDelivery = Double.NaN;
 
         void invalidate() {
             observed = false;
+            stampSource = StampSource.NONE;
+            captureAgeMsAtDelivery = Double.NaN;
         }
 
+        /** Direct stamp, for the injectDetections test seam: the caller
+         * asserts this is the frame's observation time. */
         void observe(long nowNanos) {
+            stamp(nowNanos, StampSource.CAPTURE, Double.NaN);
+        }
+
+        /** A tag-bearing frame: trust the capture stamp when plausible
+         * against delivery, otherwise fall back to delivery. */
+        void observeFrame(long captureNanos, long deliveryNanos) {
+            // Subtraction, so the age stays correct across the nanoTime
+            // wraparound for any stamp genuinely in this domain.
+            long captureAgeNanos = deliveryNanos - captureNanos;
+            double captureAgeMs = captureAgeNanos / 1e6;
+            if (captureAgeNanos >= -MAX_PLAUSIBLE_CAPTURE_FUTURE_NANOS
+                    && captureAgeNanos <= MAX_PLAUSIBLE_CAPTURE_AGE_NANOS) {
+                // Clamp a plausible-but-future capture to delivery (see
+                // class comment); a past capture keeps its real age.
+                // delivery - max(age, 0) is the capture stamp itself when
+                // age >= 0, and stays wraparound-safe where Math.min
+                // on the raw stamps would not.
+                stamp(deliveryNanos - Math.max(captureAgeNanos, 0L),
+                        StampSource.CAPTURE, captureAgeMs);
+            } else {
+                stamp(deliveryNanos, StampSource.DELIVERY_FALLBACK, captureAgeMs);
+            }
+        }
+
+        /** An empty frame: no capture stamp exists, so the same delivery
+         * fallback an implausible capture stamp takes. */
+        void observeDeliveredFrame(long deliveryNanos) {
+            stamp(deliveryNanos, StampSource.DELIVERY_FALLBACK, Double.NaN);
+        }
+
+        private void stamp(long stampNanos, StampSource source, double captureAgeMs) {
             observed = true;
-            observedNanos = nowNanos;
+            observedNanos = stampNanos;
+            stampSource = source;
+            captureAgeMsAtDelivery = captureAgeMs;
+        }
+
+        StampSource stampSource() {
+            return stampSource;
+        }
+
+        double captureAgeMsAtDelivery() {
+            return captureAgeMsAtDelivery;
         }
 
         boolean isFresh(long nowNanos, double maxAgeMs) {
@@ -559,6 +680,16 @@ public class Vision {
                 + " AnyAllianceTag=" + anyAllianceFiducial()
                 + " Fresh=" + frameFreshness.isFresh(Clock.SYSTEM.nowNanos(), MAX_RESULT_STALENESS_MS)
                 + " FrameAge(ms)=" + String.format("%.0f", frameFreshness.estimatedAgeMs(Clock.SYSTEM.nowNanos()))
+                // StampSource + raw capture age settle the timestamp-domain
+                // question live: capture with a small CaptureAgeAtDelivery
+                // means the SDK stamp is in the nanoTime domain;
+                // delivery-fallback with a huge one means it is not, and
+                // freshness is running on delivery time. n/a = last frame
+                // was empty (or none yet), so it carried no capture stamp.
+                + " StampSource=" + frameFreshness.stampSource()
+                + " CaptureAgeAtDelivery(ms)=" + (Double.isNaN(frameFreshness.captureAgeMsAtDelivery())
+                        ? "n/a"
+                        : String.format("%.0f", frameFreshness.captureAgeMsAtDelivery()))
                 // Dead portal vs live portal seeing no tags must be
                 // distinguishable on the DS: STREAMING + fps > 0 with
                 // TagCount 0 means the camera works and sees no tags.
