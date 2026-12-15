@@ -9,6 +9,7 @@ import com.rmsftc.cmdlib.scheduler.SchedulerEventListener;
 import com.rmsftc.ftc.ArchitecturalOpMode;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.utils.AllianceColor;
+import com.rmsftc.utils.DriveVector;
 import com.rmsftc.utils.MatchMode;
 import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
@@ -33,6 +34,8 @@ import java.util.List;
 import java.util.function.Function;
 
 import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 /** Full runOpMode examples: only createRobot is overridden; no plan or mechanism is replaced. */
 public class MatchOpModeSimulationTest {
@@ -72,6 +75,17 @@ public class MatchOpModeSimulationTest {
                     RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
         }
     }
+    public static final class DetachedPoseGardenExample extends Garden8 {
+        private final RobotTestRig rig;
+        DetachedPoseGardenExample(RobotTestRig rig) { this.rig = rig; }
+        @Override protected Robot createRobot() {
+            Pose stored = OpModeStorage.pose.get();
+            // Real SharedPreferences returns a parsed value, not the simulator's shared pose object.
+            Pose detached = new Pose(stored.x(), stored.y(), stored.heading());
+            return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+                    RobotMode.AUTONOMOUS, detached);
+        }
+    }
 
     private static final class PlanEvents implements SchedulerEventListener {
         final List<ICommand> scheduled = new ArrayList<>();
@@ -88,6 +102,53 @@ public class MatchOpModeSimulationTest {
         OpModeStorage.matchMode.set(MatchMode.QUALIFICATIONS);
         OpModeStorage.initialized.set(false);
         Shooter.useSotm.set(false);
+    }
+
+    @Test public void stoppingBeforeRobotInitializationDoesNotThrow() {
+        new Garden8().onStop();
+    }
+
+    @Test public void autonomousMirrorsTheSavedStartBeforeConstructingTheRobot() {
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            OpModeStorage.allianceColor.set(color);
+            org.firstinspires.ftc.teamcode.planners.CommonKt.init(
+                    color.isRed() ? AllianceColor.BLUE : AllianceColor.RED);
+            try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+                DetachedPoseGardenExample mode = new DetachedPoseGardenExample(rig);
+                mode.telemetry = new RecordingTelemetry();
+                mode.onInit();
+                Pose expected = org.firstinspires.ftc.teamcode.planners.Constants.StartPoses.gardenArea;
+                assertEquals(expected.x(), rig.robot.getPose().x(), 1e-9);
+                assertEquals(expected.y(), rig.robot.getPose().y(), 1e-9);
+                assertEquals(expected.heading(), rig.robot.getPose().heading(), 1e-9);
+                mode.onStop();
+            }
+        }
+    }
+
+    @Test public void stopStillShutsDownRobotWhenSavingPoseFails() {
+        configureMatch();
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            GardenExample mode = new GardenExample(rig);
+            mode.telemetry = new RecordingTelemetry();
+            mode.onInit();
+            rig.robot.start();
+            rig.robot.setSmartShooterControl(false);
+            rig.robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            rig.robot.intake.setFullPower();
+            rig.robot.transfer.shootAll();
+            rig.robot.shooter.panic();
+            rig.robot.update();
+            for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+
+            IllegalStateException failure = new IllegalStateException("Pose unavailable");
+            rig.robot.autoAimerCalculator = spy(rig.robot.autoAimerCalculator);
+            doThrow(failure).when(rig.robot.autoAimerCalculator).getCorrectedPoseOrFallback(any());
+
+            assertSame(failure, assertThrows(IllegalStateException.class, mode::onStop));
+            assertStopped(rig);
+            mode.onStop();
+        }
     }
 
     private <T extends OpMode> OpModeRunner<T> runner(T mode, RobotTestRig rig,
@@ -154,6 +215,40 @@ public class MatchOpModeSimulationTest {
         }
     }
 
+    @Test public void manualFastBurstStopsWhenTheShotTargetBecomesInfeasible() throws Exception {
+        configureMatch();
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.pose.set(new Pose(36, 36, 0));
+        boolean[] fed = {false};
+        boolean[] fedWithZeroTarget = {false};
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            OpModeRunner<TeleOpExample> runner = runner(new TeleOpExample(rig), rig,
+                    new RecordingTelemetry()).stopAfterTicks(60).beforeTick(r -> {
+                rig.advance(STEP_SEC);
+                r.opMode().gamepad2.a = r.ticks() == 10;
+                r.opMode().gamepad2.right_trigger = r.ticks() >= 15 ? 1 : 0;
+                if (rig.robot == null) return;
+                rig.mainShooter.setMeasuredVelocity(rig.robot.shooter.mainMotor.targetTicksPerSecond);
+                rig.counterShooter.setMeasuredVelocity(rig.robot.shooter.counterRoller.targetTicksPerSecond);
+                if (r.ticks() == 25) fed[0] = rig.transfer.getPower() > 0;
+                if (r.ticks() == 30) {
+                    rig.robot.shooter.shotCalculator =
+                            org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculator.ideal();
+                    // This is a finite corridor pose, but too close for the fixed-angle model.
+                    rig.localizer.setPose(new Pose(70, 60, 0));
+                }
+                if (r.ticks() >= 34) {
+                    assertFalse(rig.robot.shooter.hasNonzeroVelocityTarget());
+                    fedWithZeroTarget[0] |= rig.transfer.getPower() > 0;
+                }
+            });
+            runner.run();
+            assertTrue("The scenario must enter a real latched manual burst first", fed[0]);
+            assertFalse("A held RT must not keep feeding a zero-target shot", fedWithZeroTarget[0]);
+            assertStopped(rig);
+        }
+    }
+
     @Test public void gardenRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
         // One feed, not two: with the 10 s no-tag lineup wait each shoot
         // burns 10 s before feeding blind, so a 30 s no-tag auto only
@@ -207,6 +302,10 @@ public class MatchOpModeSimulationTest {
                         rig.robot.inParkZone());
                 assertTrue("Park-stop must end the match settled",
                         rig.robot.getVelocity().toVector2D().magnitude() <= 2);
+                assertTrue("Park-stop must also settle angular velocity",
+                        Math.abs(rig.robot.getVelocity().omega) <= Math.toRadians(
+                                org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park
+                                        .ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC));
             }
             assertTrue(OpModeStorage.initialized.get());
             assertStopped(rig);

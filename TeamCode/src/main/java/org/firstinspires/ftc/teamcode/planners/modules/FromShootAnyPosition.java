@@ -194,9 +194,7 @@ public final class FromShootAnyPosition {
 
         @Override
         protected final void buildPaths() {
-            if (delegate == null) {
-                selectDelegate();
-            }
+            selectDelegate();
             // Derive the start pose from the runtime current side,
             // not the startPose field: a fixed plan set that field
             // from the declared chain, which may be the wrong side

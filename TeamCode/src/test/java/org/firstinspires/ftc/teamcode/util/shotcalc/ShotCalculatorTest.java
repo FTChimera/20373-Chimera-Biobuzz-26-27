@@ -1,13 +1,18 @@
 package org.firstinspires.ftc.teamcode.util.shotcalc;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import com.pedropathing.math.Velocity;
 
 import com.rmsftc.utils.AllianceColor;
+import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import com.rmsftc.utils.math.Pose;
 import org.junit.Test;
+
+import java.util.List;
 
 public class ShotCalculatorTest {
     private static final double EPSILON = 1e-9;
@@ -24,17 +29,23 @@ public class ShotCalculatorTest {
     @Test
     public void interpolatesPollenShotInEncoderTicksPerSecond() {
         ShotContext context = pollenContext(new Pose(20, 60, 0));
+        double distance = context.distanceToTarget();
+        // Premise: the shot distance lands inside both calibrated tables,
+        // so both speeds are interpolated, not clamped. Expectations are
+        // derived from the live tables (tableSpeed below), so retuning
+        // table values does not break this test; it pins the smoothstep
+        // interpolation and the distance, not today's numbers.
+        assertTrue(distance > Constants.Shooter.Table.shooterMap.get(0).distance
+                && distance < lastEntry(Constants.Shooter.Table.shooterMap).distance);
+        assertTrue(distance > Constants.Shooter.Table.counterRollerMap.get(0).distance
+                && distance < lastEntry(Constants.Shooter.Table.counterRollerMap).distance);
 
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
-        // Distance to the red untipped goal (58.75, 60) is 38.75 in. Main table
-        // segment (36.9, 800) -> (49.5, 820): ratio = 1.85/12.6, smoothstep
-        // 3t^2 - 2t^3, so 800 + smoothstep(1.85/12.6) * 20.
-        assertEquals(801.1668531316112, solution.flywheelTicksPerSecond, EPSILON);
-        // CounterRoller table has its own points; 38.75 in is on its first
-        // segment (30, 600) -> (40, 940): ratio 0.875, smoothstep gives
-        // 600 + smoothstep(0.875) * 340 = 925.391.
-        assertEquals(925.390625, solution.counterRollerTicksPerSecond, EPSILON);
+        assertEquals(tableSpeed(Constants.Shooter.Table.shooterMap, distance),
+                solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(tableSpeed(Constants.Shooter.Table.counterRollerMap, distance),
+                solution.counterRollerTicksPerSecond, EPSILON);
     }
 
     @Test
@@ -61,15 +72,22 @@ public class ShotCalculatorTest {
 
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
-        // Release pose is (20 + 30 * 0.05, 60) = (21.5, 60), 37.25 in from the
-        // goal. Main table at 37.25 in interpolates to 800.045 ticks/s; the
-        // counter table to 877.004. Driving 30 in/s straight at the goal, the
-        // ball inherits that velocity, so the wheels spin slower: the
-        // horizontal launch speed needed is Vreq - 30, giving 692.282
-        // (main) and 769.241 (counter) ticks/s at the current 64.0 deg angle
-        // and 2.83 in wheel radius.
-        assertEquals(692.2821045969492, solution.flywheelTicksPerSecond, EPSILON);
-        assertEquals(769.2410406394733, solution.counterRollerTicksPerSecond, EPSILON);
+        // Release pose is (20 + 30 * 0.05, 60) = (21.5, 60); the tables are
+        // read at the release distance, then each table speed is compensated
+        // for the robot velocity the ball inherits (compensatedTicks below,
+        // derived from the live tables and shot constants so table retunes
+        // do not break this). Driving straight at the goal, the wheels spin
+        // slower than the stationary table speed.
+        Pose release = context.poseAtRelease();
+        double releaseDistance = release.distance(context.targetPose());
+        double stationaryMain = tableSpeed(Constants.Shooter.Table.shooterMap, releaseDistance);
+        double stationaryCounter = tableSpeed(Constants.Shooter.Table.counterRollerMap, releaseDistance);
+        assertEquals(compensatedTicks(stationaryMain, context, release),
+                solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(compensatedTicks(stationaryCounter, context, release),
+                solution.counterRollerTicksPerSecond, EPSILON);
+        assertTrue(solution.flywheelTicksPerSecond < stationaryMain);
+        assertTrue(solution.counterRollerTicksPerSecond < stationaryCounter);
     }
 
     @Test
@@ -81,13 +99,13 @@ public class ShotCalculatorTest {
 
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
-        // Release pose is (32.5, 60), 26.25 in from the goal. Both tables
-        // clamp there (main 800, counter 600 ticks/s); at the 2.83 in wheel
-        // radius the main table speed needs ~222.7 in/s of horizontal launch
-        // speed, but the robot is already moving 250 in/s toward the goal —
-        // no wheel speed can make that shot. It degrades to 0 ticks
-        // ("do not shoot") instead of throwing; the shooter's up-to-speed
-        // gate is false at a zero target, so the attempt times out.
+        // Release pose is (32.5, 60), 26.25 in from the goal, inside both
+        // tables' first entries, so both clamp to their first calibrated
+        // speeds. Those speeds imply less horizontal launch speed than the
+        // 250 in/s the robot is already moving toward the goal — no wheel
+        // speed can make that shot. It degrades to 0 ticks ("do not shoot")
+        // instead of throwing; the shooter's up-to-speed gate is false at a
+        // zero target, so the attempt times out.
         assertEquals(0.0, solution.flywheelTicksPerSecond, EPSILON);
         assertEquals(0.0, solution.counterRollerTicksPerSecond, EPSILON);
     }
@@ -108,10 +126,85 @@ public class ShotCalculatorTest {
     @Test
     public void clampsCloseShotsToFirstCalibratedSpeed() {
         ShotContext context = pollenContext(new Pose(50, 60, 0));
+        // Premise: closer than both tables' first calibrated distances.
+        assertTrue(context.distanceToTarget()
+                <= Constants.Shooter.Table.shooterMap.get(0).distance);
+        assertTrue(context.distanceToTarget()
+                <= Constants.Shooter.Table.counterRollerMap.get(0).distance);
 
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
-        assertEquals(800.0, solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(Constants.Shooter.Table.shooterMap.get(0).flywheelTicksPerSecond,
+                solution.flywheelTicksPerSecond, EPSILON);
+        assertEquals(Constants.Shooter.Table.counterRollerMap.get(0).flywheelTicksPerSecond,
+                solution.counterRollerTicksPerSecond, EPSILON);
+    }
+
+    @Test public void rejectsNonfinitePoseInsteadOfSelectingTheMaximumTableSpeed() {
+        for (ShotCalculator calculator : new ShotCalculator[]{ShotCalculator.table(), ShotCalculator.ideal()}) {
+            for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+                for (Pose pose : new Pose[]{new Pose(invalid, 60, 0), new Pose(20, invalid, 0),
+                        new Pose(20, 60, invalid)}) {
+                    ShotContext context = pollenContext(pose);
+                    assertThrows(IllegalArgumentException.class, () -> calculator.calculateShot(context));
+                }
+            }
+        }
+    }
+
+    @Test public void rejectsUnknownAllianceRatherThanAimingAtTheFieldOrigin() {
+        for (AllianceColor color : AllianceColor.values()) {
+            if (!color.isUnknown()) continue;
+            ShotContext context = pollenContext(new Pose(20, 60, 0));
+            context.allianceColor = color;
+            assertThrows(IllegalArgumentException.class, () -> ShotCalculator.table().calculateShot(context));
+        }
+    }
+
+    private static TableShotCalc.TableEntry lastEntry(List<TableShotCalc.TableEntry> map) {
+        return map.get(map.size() - 1);
+    }
+
+    /**
+     * Independent re-derivation of the table lookup: clamp outside the
+     * calibrated range, smoothstep (3t^2 - 2t^3) between entries. Reading
+     * the live table keeps expectations correct across table retunes.
+     */
+    private static double tableSpeed(List<TableShotCalc.TableEntry> map, double distance) {
+        if (distance <= map.get(0).distance) return map.get(0).flywheelTicksPerSecond;
+        for (int i = 1; i < map.size(); i++) {
+            TableShotCalc.TableEntry entry = map.get(i);
+            if (distance <= entry.distance) {
+                TableShotCalc.TableEntry last = map.get(i - 1);
+                double t = (distance - last.distance) / (entry.distance - last.distance);
+                double smoothstep = t * t * (3.0 - 2.0 * t);
+                return last.flywheelTicksPerSecond
+                        + smoothstep * (entry.flywheelTicksPerSecond - last.flywheelTicksPerSecond);
+            }
+        }
+        return lastEntry(map).flywheelTicksPerSecond;
+    }
+
+    /**
+     * Independent re-derivation of shoot-on-the-move compensation: the ball
+     * leaves with wheel launch velocity plus robot velocity, so the wheel
+     * must produce L = Vreq * s - v_robot (s = unit vector release -> goal);
+     * |L| at the fixed launch angle sets the compensated wheel speed.
+     */
+    private static double compensatedTicks(double tableTicks, ShotContext context, Pose release) {
+        double angle = Math.toRadians(Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG);
+        double wheelRadius = Constants.Shooter.ShotCalc.WHEEL_RADIUS_IN;
+        int ticksPerRev = Constants.Shooter.SmartFlywheel.TICKS_PER_REV;
+        double launchSpeed = tableTicks / ticksPerRev * 2.0 * Math.PI * wheelRadius;
+        Pose target = context.targetPose();
+        double shotAngle = Math.atan2(target.y() - release.y(), target.x() - release.x());
+        double shotDirX = Math.cos(shotAngle);
+        double shotDirY = Math.sin(shotAngle);
+        double vParallel = context.velocity.vx * shotDirX + context.velocity.vy * shotDirY;
+        double vPerp = -context.velocity.vx * shotDirY + context.velocity.vy * shotDirX;
+        double launchHorizontal = launchSpeed * Math.cos(angle) - vParallel;
+        double compensatedSpeed = Math.hypot(launchHorizontal, vPerp) / Math.cos(angle);
+        return compensatedSpeed / (2.0 * Math.PI * wheelRadius) * ticksPerRev;
     }
 
     private ShotContext pollenContext(Pose robotPose) {
@@ -123,4 +216,3 @@ public class ShotCalculatorTest {
         return context;
     }
 }
-

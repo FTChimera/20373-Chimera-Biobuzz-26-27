@@ -17,7 +17,7 @@ public class SimAStarParkingTest extends SimPathPinpointTest {
         // Same Field/AStarPathfinder transit as Robot.moveToParkZone, to
         // the stored park position. Follow this very Path, not
         // moveToParkZone(), which would generate a second route.
-        return robot.field.generateTransitPath(start,
+        return robot.field.generateParkingPath(start,
                 Constants.ParkPoses.poseFor(OpModeStorage.parkPosition.get(), robot.allianceColor));
     }
 
@@ -34,7 +34,6 @@ public class SimAStarParkingTest extends SimPathPinpointTest {
 
     @Override
     protected boolean atDestination(Pose measured) {
-        // Production park definition is BODY OVERLAP; use measured pose, not velocity compensation.
-        return robot.field.isRobotOverlappingLoadingZone(measured);
+        return robot.settledAtSelectedParkPose();
     }
 }

@@ -10,7 +10,7 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  *
  * <p>The field is the 141.5x141.5 in square (0,0)-(141.5,141.5). The robot counts
  * as touching a wall when its footprint comes within {@link #WALL_MARGIN_IN}
- * of that wall. The footprint is the axis-aligned botWidth x botLength
+ * of that wall. The footprint is the rotated botWidth x botLength
  * rectangle centred on the pose — the same footprint {@link Field} uses —
  * so a robot whose centre is less than half its width from a wall is
  * touching it. The margin is a small extra buffer on top of the half
@@ -20,8 +20,8 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  * The four touch bands are the four strips between each wall and the
  * clear region below.
  *
- * <p>The clear region is the field shrunk by half the robot size plus the
- * margin on every side (11.5 to 130.0 in for the 17x17 robot). {@link
+ * <p>The clear region is the field shrunk by the rotated footprint's
+ * half-extents plus the margin (11.5 to 130.0 in for a cardinal 17x17 robot). {@link
  * #leaveTarget} is the shortest move that stops touching: it projects the
  * centre into that clear region (a clamp per axis), so a robot against one
  * wall slides straight out from it, and a robot in a corner moves
@@ -54,6 +54,11 @@ public class LeaveZone {
     }
 
     public LeaveZone(double botWidth, double botLength) {
+        if (!Double.isFinite(botWidth) || !Double.isFinite(botLength)
+                || botWidth <= 0 || botLength <= 0
+                || Math.hypot(botWidth, botLength) + 2 * WALL_MARGIN_IN >= FIELD_SIZE_IN) {
+            throw new IllegalArgumentException("Robot dimensions must be positive, finite, and fit inside the field");
+        }
         this.botWidth = botWidth;
         this.botLength = botLength;
     }
@@ -62,8 +67,8 @@ public class LeaveZone {
      * Positive while clear, 0 with the edge on the wall, negative if the
      * footprint crosses the wall. */
     public double distanceToNearestWall(Pose robotPose) {
-        double halfWidth = botWidth / 2.0;
-        double halfLength = botLength / 2.0;
+        double halfWidth = halfExtent(robotPose, botLength, botWidth);
+        double halfLength = halfExtent(robotPose, botWidth, botLength);
         double west = robotPose.x() - halfWidth;
         double east = FIELD_SIZE_IN - (robotPose.x() + halfWidth);
         double south = robotPose.y() - halfLength;
@@ -74,19 +79,28 @@ public class LeaveZone {
     /** True when the robot's footprint is strictly within WALL_MARGIN_IN of
      * any wall. */
     public boolean isTouchingWall(Pose robotPose) {
-        return distanceToNearestWall(robotPose) < WALL_MARGIN_IN;
+        return distanceToNearestWall(robotPose) < WALL_MARGIN_IN - 1e-9;
     }
 
     /** Nearest centre pose that is not touching any wall (same heading):
      * the centre projected into the clear region. If already clear, returns
      * the input pose unchanged. */
     public Pose leaveTarget(Pose robotPose) {
-        double minX = botWidth / 2.0 + WALL_MARGIN_IN;
-        double maxX = FIELD_SIZE_IN - botWidth / 2.0 - WALL_MARGIN_IN;
-        double minY = botLength / 2.0 + WALL_MARGIN_IN;
-        double maxY = FIELD_SIZE_IN - botLength / 2.0 - WALL_MARGIN_IN;
+        double minX = halfExtent(robotPose, botLength, botWidth) + WALL_MARGIN_IN;
+        double maxX = FIELD_SIZE_IN - minX;
+        double minY = halfExtent(robotPose, botWidth, botLength) + WALL_MARGIN_IN;
+        double maxY = FIELD_SIZE_IN - minY;
         double x = Math.max(minX, Math.min(maxX, robotPose.x()));
         double y = Math.max(minY, Math.min(maxY, robotPose.y()));
         return new Pose(x, y, robotPose.heading());
+    }
+
+    private static double halfExtent(Pose pose, double along, double across) {
+        if (pose == null || !Double.isFinite(pose.x()) || !Double.isFinite(pose.y())
+                || !Double.isFinite(pose.heading())) {
+            throw new IllegalArgumentException("Wall clearance requires a finite robot pose");
+        }
+        return (Math.abs(Math.cos(pose.heading())) * along
+                + Math.abs(Math.sin(pose.heading())) * across) / 2.0;
     }
 }

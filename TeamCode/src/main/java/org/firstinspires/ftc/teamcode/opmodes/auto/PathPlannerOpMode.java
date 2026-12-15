@@ -9,6 +9,7 @@ import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Plan;
 import org.firstinspires.ftc.teamcode.planners.Position;
@@ -95,6 +96,7 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         // would leave a loading-start auto at GARDEN_START.
         state.initialize();
         state.setPosition(startPosition);
+        CommonKt.init(OpModeStorage.allianceColor.get());
         OpModeStorage.beginAuto(startPose());
         robot = createRobot();
         robot.debug = true;
@@ -128,8 +130,7 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         // body crosses the zone edge, and stopping there left the robot
         // only partly in. The deadline remains the backstop.
         if (robot.opModeTimeRemaining() <= 0 || (startParked
-                && robot.atSelectedParkPose()
-                && robot.getVelocity().toVector2D().magnitude() <= 2)) {
+                && robot.settledAtSelectedParkPose())) {
             stopAutonomous();
             return;
         }
@@ -167,23 +168,32 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
 
     @Override
     public void onStop() {
-        if (!isStopped) {
-            OpModeStorage.setEndVals(robot.getPoseCompensatedForVelocity());
-            robot.stopEverything();
-            isStopped = true;
+        try {
+            cleanup();
+        } finally {
+            super.onStop();
         }
-        super.onStop();
     }
 
     private void stopAutonomous() {
         if (isStopped) {
             return;
         }
-        OpModeStorage.setEndVals(robot.getPoseCompensatedForVelocity());
-        cancelPlan();
-        robot.stopEverything();
-        isStopped = true;
+        cleanup();
         interrupt();
+    }
+
+    private void cleanup() {
+        if (isStopped) return;
+        isStopped = true;
+        try {
+            cancelPlan();
+            if (robot != null) {
+                OpModeStorage.setEndVals(robot.getPoseCompensatedForVelocity());
+            }
+        } finally {
+            if (robot != null) robot.stopEverything();
+        }
     }
 
     private void cancelPlan() {

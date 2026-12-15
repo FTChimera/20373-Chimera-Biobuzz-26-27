@@ -71,8 +71,11 @@ public class SmartFlywheel {
         targetPower = 0.0;
         targetTicksPerSecond = 0.0;
         runningToVelocity = false;
-        velocityController.reset();
-        motor.setPower(0);
+        try {
+            velocityController.reset();
+        } finally {
+            motor.setPower(0);
+        }
     }
 
     public void update() {

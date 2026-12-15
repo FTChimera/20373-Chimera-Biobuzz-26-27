@@ -1,9 +1,12 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.pedropathing.api.Paths;
+import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.ftc.ArchitecturalOpMode;
+import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.ftc.telemetry.GamepadMenu;
 import com.rmsftc.utils.ftc.telemetry.TelemetryLogger;
 import com.rmsftc.utils.telemetry.selection.AnswerChoice;
@@ -17,6 +20,8 @@ import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
+import org.firstinspires.ftc.teamcode.planners.commands.ParkingCommand;
+import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
@@ -47,6 +52,9 @@ public class ParkAuto extends ArchitecturalOpMode {
     private final LeaveZone leaveZone = new LeaveZone();
     private boolean parkStarted;
     private boolean leaveStarted;
+    private Command parkCommand;
+    private double lastParkAttemptTime = Double.NEGATIVE_INFINITY;
+    private Clock.Helper time;
 
     @Override
     protected void onInit() {
@@ -89,14 +97,36 @@ public class ParkAuto extends ArchitecturalOpMode {
                         ? AllianceColor.RED
                         : AllianceColor.BLUE;
 
-        follower = Constants.createFollower(hardwareMap).withLogger(followerLog -> telemetry.addLine(followerLog.toString()));
+        OpModeStorage.allianceColor.set(alliance);
+        CommonKt.init(alliance);
+        OpModeStorage.beginAuto(selectedPose.pose);
+        Constants.PINPOINT_CONFIG.resetMode.set(PinpointLocalizer.ResetMode.RESET_AND_RECALIBRATE_IMU);
+        follower = createFollower().withLogger(followerLog -> telemetry.addLine(followerLog.toString()));
+        follower.holdEnd.set(true);
+        Constants.FOLLOWER_BRAKE_AT_END.set(false);
         parkPose = org.firstinspires.ftc.teamcode.planners.Constants.ParkPoses.poseFor(
                 OpModeStorage.parkPosition.get(), alliance);
         follower.localizer.setPose(selectedPose.pose);
         field = new Field(alliance, 17, 17);
+        time = new Clock.Helper(clock());
         if (isStopRequested()) return;
-        manager.schedule(DrivetrainCommands.follow(follower,
-                field.generateTransitPath(selectedPose.pose, parkPose)));
+        scheduleParking();
+    }
+
+    protected Follower createFollower() {
+        return Constants.createFollower(hardwareMap);
+    }
+
+    protected Clock clock() {
+        return Clock.SYSTEM;
+    }
+
+    private void scheduleParking() {
+        parkCommand = new ParkingCommand(follower, field, parkPose, clock(),
+                reason -> telemetry.addData("Park path unavailable", reason));
+        lastParkAttemptTime = getRuntime();
+        manager.schedule(parkCommand);
+        parkStarted = true;
     }
 
     private boolean atParkPose(Pose current) {
@@ -114,16 +144,17 @@ public class ParkAuto extends ArchitecturalOpMode {
 
     @Override
     protected void onLoop() {
-        follower.update();
+        time.update();
+        follower.update(time.dtSeconds());
         Pose current = PoseFactory.of(follower.localizer.pose());
         // Same stop rule as the other autos: turn off only once the robot
         // has settled on the selected park pose (velocity under 2 in/s),
         // not merely overlapping the zone, but still stop at the
         // 30-second auto deadline even if it never settles.
         if (getRuntime() >= RobotMode.AUTONOMOUS.getTimeLimit()
-                || (!follower.following() && atParkPose(current)
-                && follower.localizer.velocity().toVector2D().magnitude() <= 2)) {
+                || (!follower.following() && ParkingCommand.settledAt(follower, parkPose))) {
             interrupt();
+            return;
         }
         if (follower.following()) {
             parkStarted = true;
@@ -132,16 +163,18 @@ public class ParkAuto extends ArchitecturalOpMode {
         // the zone or not) is retried; a follower still holding the
         // endpoint is correcting toward it and is left alone.
         if (parkStarted && follower.idle() && !atParkPose(current)
+                && !manager.scheduler().isScheduled(parkCommand)
+                && getRuntime() - lastParkAttemptTime >= org.firstinspires.ftc.teamcode.planners.Constants.Robot.Park.RETRY_INTERVAL_SEC
                 && (field.isRobotOverlappingLoadingZone(current)
                 || !leaveZone.isTouchingWall(current))) {
-            manager.schedule(DrivetrainCommands.follow(follower,
-                    field.generateTransitPath(current, parkPose)));
+            scheduleParking();
         }
         // Leave is the fallback when the park follow ran and ended outside
         // the zone: drive straight off the wall. It goes through the same
         // follow-command mechanism as the park, so the scheduler owns the
         // follower handoff instead of a raw follow racing the park command.
         if (!leaveStarted && parkStarted && !follower.following()
+                && !manager.scheduler().isScheduled(parkCommand)
                 && !field.isRobotOverlappingLoadingZone(current)
                 && leaveZone.isTouchingWall(current)) {
             Pose target = leaveZone.leaveTarget(current);
@@ -154,10 +187,23 @@ public class ParkAuto extends ArchitecturalOpMode {
 
     @Override
     public void onStop() {
-        if (follower != null) {
-            follower.stop();
-            follower.drivetrain.stop();
+        try {
+            if (follower != null) {
+                try {
+                    if (parkCommand != null && manager.scheduler().isScheduled(parkCommand)) {
+                        manager.cancel(parkCommand);
+                    }
+                    OpModeStorage.setEndVals(PoseFactory.of(follower.localizer.pose()));
+                } finally {
+                    try {
+                        follower.stop();
+                    } finally {
+                        follower.drivetrain.stop();
+                    }
+                }
+            }
+        } finally {
+            super.onStop();
         }
-        super.onStop();
     }
 }
