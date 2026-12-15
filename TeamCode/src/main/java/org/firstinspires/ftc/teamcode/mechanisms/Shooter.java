@@ -173,23 +173,28 @@ public class Shooter {
     public void solveAndSetVelocity
             (Pose robotPosition, Velocity velocity, Field.HiveState hiveState, double deltaTime)
     {
-        panicking = false;
-        reversing = false;
-        ShotContext context = new ShotContext();
-        context.robotPose = robotPosition;
-        context.velocity = velocity;
-        context.dt = deltaTime;
-        context.hiveState = hiveState;
-        context.allianceColor = color;
-        context.sotm = useSotm.get();
-        distToGoal = context.distanceToTarget();
-        ShotSolution solution = shotCalculator.calculateShot(context);
-        // Same percentage on both motors so the counter-roller relationship
-        // from the tables is preserved. Identity when trim is 0.
-        setVelocity(DriverTrims.applySpeedTrim(
-                        (int) Math.round(solution.flywheelTicksPerSecond), speedTrimPercent),
-                DriverTrims.applySpeedTrim(
-                        (int) Math.round(solution.counterRollerTicksPerSecond), speedTrimPercent));
+        boolean velocitySet = false;
+        try {
+            panicking = false;
+            reversing = false;
+            ShotContext context = new ShotContext();
+            context.robotPose = robotPosition;
+            context.velocity = velocity;
+            context.dt = deltaTime;
+            context.hiveState = hiveState;
+            context.allianceColor = color;
+            context.sotm = useSotm.get();
+            distToGoal = context.distanceToTarget();
+            ShotSolution solution = shotCalculator.calculateShot(context);
+            // Same percentage preserves the table's counter-roller relationship.
+            setVelocity(DriverTrims.applySpeedTrim(
+                            (int) Math.round(solution.flywheelTicksPerSecond), speedTrimPercent),
+                    DriverTrims.applySpeedTrim(
+                            (int) Math.round(solution.counterRollerTicksPerSecond), speedTrimPercent));
+            velocitySet = true;
+        } finally {
+            if (!velocitySet) stopImmediately();
+        }
     }
 
     public boolean upToSpeed() {
@@ -226,8 +231,11 @@ public class Shooter {
         target_counter_velocity = 0;
         panicking = false;
         reversing = false;
-        mainMotor.stopImmediately();
-        counterRoller.stopImmediately();
+        try {
+            mainMotor.stopImmediately();
+        } finally {
+            counterRoller.stopImmediately();
+        }
     }
 
     public boolean panicking() {

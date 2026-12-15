@@ -380,6 +380,324 @@ public class RobotUpdateTest {
         }
     }
 
+    @Test public void shutdownAttemptsEveryStageWhenASubsystemStopThrows() {
+        for (int stage = 0; stage < 8; stage++) {
+            try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+                Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                        RobotMode.TELEOP, new Pose(50, 50, 0));
+                robot.start();
+                robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+                robot.intake.setFullPower();
+                robot.transfer.reverse();
+                robot.shooter.reverseOuttake();
+                robot.update();
+                for (FakeDcMotorEx motor : rig.motors) {
+                    assertNotEquals("Every motor must be powered before shutdown",
+                            0, motor.getPower(), 0);
+                }
+
+                IllegalStateException failure = new IllegalStateException("Stop failure " + stage);
+                Answer<Object> failAfterStop = call -> {
+                    call.callRealMethod();
+                    throw failure;
+                };
+                switch (stage) {
+                    case 0:
+                        robot.intake = spy(robot.intake);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.intake).stopImmediately();
+                        break;
+                    case 1:
+                        robot.transfer = spy(robot.transfer);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.transfer).stopImmediately();
+                        break;
+                    case 2:
+                        robot.shooter = spy(robot.shooter);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.shooter).stopImmediately();
+                        break;
+                    case 3:
+                        robot.lights = spy(robot.lights);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.lights).stop();
+                        break;
+                    case 4:
+                        robot.vision = spy(robot.vision);
+                        doAnswer(failAfterStop).doCallRealMethod().when(robot.vision).stop();
+                        break;
+                    case 5:
+                        robot.follower = spy(robot.follower);
+                        doThrow(failure).doCallRealMethod().when(robot.follower).stop();
+                        break;
+                    case 6:
+                        robot.shooter.mainMotor.velocityController =
+                                spy(robot.shooter.mainMotor.velocityController);
+                        doThrow(failure).doCallRealMethod()
+                                .when(robot.shooter.mainMotor.velocityController).reset();
+                        break;
+                    case 7:
+                        robot.shooter.counterRoller.velocityController =
+                                spy(robot.shooter.counterRoller.velocityController);
+                        doThrow(failure).doCallRealMethod()
+                                .when(robot.shooter.counterRoller.velocityController).reset();
+                        break;
+                    default:
+                        throw new AssertionError(stage);
+                }
+
+                assertSame(failure, assertThrows(IllegalStateException.class, robot::stopEverything));
+                for (FakeDcMotorEx motor : rig.motors) {
+                    assertEquals("Shutdown stage " + stage + " must not leave a motor powered",
+                            0, motor.getPower(), 0);
+                }
+                assertThrows(IllegalStateException.class, robot::update);
+            }
+        }
+    }
+
+    @Test public void startupFailureStopsOwnedMotorsBeforePropagating() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(50, 50, 0));
+            robot.follower.manual(0.5, 0, 0);
+            robot.follower.update(0.02);
+            robot.intake.setFullPower();
+            robot.intake.update();
+            robot.transfer.shootAll();
+            robot.transfer.update();
+            robot.shooter.panic();
+            for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+            robot.vision = spy(robot.vision);
+            IllegalStateException failure = new IllegalStateException("Vision unavailable");
+            doThrow(failure).when(robot.vision).start();
+            assertSame(failure, assertThrows(IllegalStateException.class, robot::start));
+            for (FakeDcMotorEx motor : rig.motors) {
+                assertEquals("Motor index " + rig.motors.indexOf(motor),
+                        0, motor.getPower(), 0);
+            }
+            assertThrows(IllegalStateException.class, robot::update);
+        }
+    }
+
+    @Test public void startFailureIsNotMaskedByStopFailure() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(50, 50, 0));
+            robot.follower.manual(0.5, 0, 0);
+            robot.follower.update(0.02);
+            robot.intake.setFullPower();
+            robot.intake.update();
+            robot.transfer.shootAll();
+            robot.transfer.update();
+            robot.shooter.panic();
+            for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+            robot.vision = spy(robot.vision);
+            IllegalStateException startFailure = new IllegalStateException("Vision start failed");
+            IllegalStateException stopFailure = new IllegalStateException("Vision stop failed");
+            doThrow(startFailure).when(robot.vision).start();
+            doThrow(stopFailure).when(robot.vision).stop();
+
+            assertSame(startFailure,
+                    assertThrows(IllegalStateException.class, robot::start));
+            assertTrue(Arrays.asList(startFailure.getSuppressed()).contains(stopFailure));
+            for (FakeDcMotorEx motor : rig.motors) assertEquals(0, motor.getPower(), 0);
+            assertThrows(IllegalStateException.class, robot::update);
+            doCallRealMethod().when(robot.vision).stop();
+        }
+    }
+
+    @Test public void visionFailureDegradesTickAndRecoversWithoutClosingPortal() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            RecordingTelemetry telemetry = new RecordingTelemetry();
+            Robot robot = rig.createRobot(telemetry, AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(50, 50, 0));
+            robot.start();
+            robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            robot.intake.setFullPower();
+            robot.transfer.shootAll();
+            robot.shooter.panic();
+            robot.update();
+            for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+
+            robot.follower = spy(robot.follower);
+            robot.vision = spy(robot.vision);
+            IllegalStateException failure = new IllegalStateException("Vision unavailable");
+            doThrow(failure).doThrow(failure).doCallRealMethod().when(robot.vision).update();
+            // Two degraded ticks: update must not throw, the follower and
+            // mechanisms still run, and vision is never stopped (stopping
+            // closes the ArduCam portal, which cannot restart).
+            for (int tick = 0; tick < 2; tick++) {
+                robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+                robot.update();
+                assertTrue(rig.driveMotors.stream().anyMatch(m -> m.getPower() != 0));
+                for (FakeDcMotorEx motor : new FakeDcMotorEx[]{rig.intake, rig.transfer,
+                        rig.mainShooter, rig.counterShooter}) {
+                    assertNotEquals(0, motor.getPower(), 0);
+                }
+                verify(robot.vision, never()).stop();
+            }
+            verify(robot.follower, times(2)).update(anyDouble());
+            robot.telemetry.update();
+            assertTrue(telemetry.latest().values().get("Robot update degraded")
+                    .contains("Vision update"));
+
+            // Recovery tick: vision succeeds again on the same instance.
+            robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            robot.update();
+            verify(robot.vision, times(3)).update();
+            verify(robot.vision, never()).stop();
+            verify(robot.follower, times(3)).update(anyDouble());
+            assertTrue(rig.driveMotors.stream().anyMatch(m -> m.getPower() != 0));
+        }
+    }
+
+    @Test public void coreStageFailureZeroesDriveShooterAndFeedAndRecoversNextTick() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            RecordingTelemetry telemetry = new RecordingTelemetry();
+            Robot robot = rig.createRobot(telemetry, AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(50, 50, 0));
+            robot.start();
+            robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            robot.intake.setFullPower();
+            robot.transfer.shootAll();
+            robot.shooter.panic();
+            robot.update();
+            for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+
+            robot.intake = spy(robot.intake);
+            robot.vision = spy(robot.vision);
+            IllegalStateException failure = new IllegalStateException("Intake update failed");
+            doThrow(failure).doCallRealMethod().when(robot.intake).update();
+            robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            robot.update(); // degraded, must not throw or fail-stop
+
+            for (FakeDcMotorEx motor : rig.driveMotors) assertEquals(0, motor.getPower(), 0);
+            assertEquals(0, rig.transfer.getPower(), 0);
+            assertEquals(0, rig.mainShooter.getPower(), 0);
+            assertEquals(0, rig.counterShooter.getPower(), 0);
+            // Intake is left in its mode; only drive/shooter/feed zero.
+            assertEquals(Intake.Mode.FULL_POWER, robot.intake.mode());
+            verify(robot.vision, never()).stop();
+            robot.telemetry.update();
+            assertTrue(telemetry.latest().values().get("Robot update degraded")
+                    .contains("Intake update failed"));
+
+            // Next tick recovers driving; shooter/feed do not auto-restart.
+            robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            robot.update();
+            assertTrue(rig.driveMotors.stream().anyMatch(m -> m.getPower() != 0));
+            assertNotEquals(0, rig.intake.getPower(), 0);
+            assertEquals(0, rig.transfer.getPower(), 0);
+            assertEquals(0, rig.mainShooter.getPower(), 0);
+            assertEquals(0, rig.counterShooter.getPower(), 0);
+            verify(robot.vision, times(2)).update();
+            verify(robot.vision, never()).stop();
+        }
+    }
+
+    @Test public void shotSolveValidationFailureTurnsShooterAndFeedOffButKeepsDriving() {
+        LoopRig rig = rig();
+        Robot robot = rig.robot;
+        robot.start();
+        robot.setSmartShooterControl(true);
+        robot.shooter.setVelocity(800, 600);
+        robot.transfer.shootAll();
+        robot.intake.setFullPower();
+        // UNKNOWN alliance makes ShotContext validation throw in the solve.
+        robot.shooter.color = AllianceColor.UNKNOWN;
+        rig.clearCalls();
+        robot.setTeleOpDrive(new DriveVector(0.4, 0, 0), false, false);
+        robot.update(); // degraded, must not throw
+
+        verify(robot.vision).update();
+        verify(robot.follower).update(anyDouble());
+        verify(robot.intake).update();
+        verify(robot.transfer).update();
+        verify(robot.shooter).update();
+        verify(robot.lights).update();
+        verify(robot.vision, never()).stop();
+        assertFalse(robot.shooter.hasNonzeroVelocityTarget());
+        assertEquals(Transfer.Mode.IDLE, robot.transfer.mode());
+        robot.telemetry.update();
+        String degraded = rig.telemetry.latest().values().get("Robot update degraded");
+        assertTrue(degraded.contains("Shot solve"));
+        assertTrue(degraded.contains("RED or BLUE"));
+
+        // Valid alliance again: the solve recovers on its own next tick,
+        // but the feed stays IDLE until a command re-feeds.
+        robot.shooter.color = AllianceColor.RED;
+        rig.clearCalls();
+        robot.setTeleOpDrive(new DriveVector(0.4, 0, 0), false, false);
+        robot.update();
+        verify(robot.vision).update();
+        verify(robot.follower).update(anyDouble());
+        assertTrue(robot.shooter.hasNonzeroVelocityTarget());
+        assertEquals(Transfer.Mode.IDLE, robot.transfer.mode());
+    }
+
+    @Test public void debugFailureDoesNotStopShooterFeedOrDrive() {
+        LoopRig rig = rig();
+        Robot robot = rig.robot;
+        robot.start();
+        robot.debug = true;
+        robot.shooter.setVelocity(800, 600);
+        robot.transfer.shootAll();
+        robot.intake.setFullPower();
+        doThrow(new IllegalStateException("debug boom"))
+                .doCallRealMethod().when(robot).debug();
+        rig.clearCalls();
+        robot.setTeleOpDrive(new DriveVector(0.4, 0, 0), false, false);
+        robot.update(); // degraded, must not throw
+
+        verify(robot.vision).update();
+        verify(robot.follower).update(anyDouble());
+        verify(robot.intake).update();
+        verify(robot.transfer).update();
+        verify(robot.shooter).update();
+        verify(robot.lights).update();
+        verify(robot.vision, never()).stop();
+        assertTrue(robot.shooter.hasNonzeroVelocityTarget());
+        assertEquals(Transfer.Mode.SHOOT_ALL, robot.transfer.mode());
+        robot.telemetry.update();
+        assertTrue(rig.telemetry.latest().values().get("Robot update degraded")
+                .contains("debug boom"));
+
+        robot.update();
+        robot.telemetry.update();
+        assertTrue(rig.telemetry.latest().values().containsKey("=== UTILS DEBUG ==="));
+        assertTrue(robot.shooter.hasNonzeroVelocityTarget());
+        assertEquals(Transfer.Mode.SHOOT_ALL, robot.transfer.mode());
+    }
+
+    @Test public void stopEverythingPreservesFirstFailureAndSuppressesLaterOnes() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.TELEOP, new Pose(50, 50, 0));
+            robot.start();
+            robot.setTeleOpDrive(new DriveVector(0.5, 0, 0), false, false);
+            robot.intake.setFullPower();
+            robot.transfer.reverse();
+            robot.shooter.reverseOuttake();
+            robot.update();
+            for (FakeDcMotorEx motor : rig.motors) assertNotEquals(0, motor.getPower(), 0);
+
+            IllegalStateException first = new IllegalStateException("Intake stop failed");
+            IllegalStateException later = new IllegalStateException("Vision stop failed");
+            robot.intake = spy(robot.intake);
+            doAnswer(call -> {
+                call.callRealMethod();
+                throw first;
+            }).doCallRealMethod().when(robot.intake).stopImmediately();
+            robot.vision = spy(robot.vision);
+            doAnswer(call -> {
+                call.callRealMethod();
+                throw later;
+            }).doCallRealMethod().when(robot.vision).stop();
+
+            assertSame(first, assertThrows(IllegalStateException.class, robot::stopEverything));
+            assertTrue(Arrays.asList(first.getSuppressed()).contains(later));
+            for (FakeDcMotorEx motor : rig.motors) assertEquals(0, motor.getPower(), 0);
+            assertThrows(IllegalStateException.class, robot::update);
+        }
+    }
+
     @Test public void twoRobotsUpdateTheirOwnSubsystemsAndClocksIndependently() {
         LoopRig first = new LoopRig(new FakeClock());
         LoopRig second = new LoopRig(new FakeClock());

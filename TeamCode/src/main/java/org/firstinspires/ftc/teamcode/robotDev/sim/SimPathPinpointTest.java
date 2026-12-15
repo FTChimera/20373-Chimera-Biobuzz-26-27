@@ -209,7 +209,7 @@ public class SimPathPinpointTest extends OpMode {
     private void display() {
         telemetry.addData("Result", failure != null ? failure : progress.result());
         telemetry.addData("Route", routeDescription());
-        telemetry.addData("EXACT waypoints (in,rad)", route);
+        telemetry.addData("Path segment endpoints (in,rad)", route);
         telemetry.addData("Limits", "position <= 2 in, heading <= 8 deg (#1); raw/localizer movement >= .5 in; "
                 + "wheels >= 12 ticks; raw stall < .15 in for 2 s with wheel movement; timeout " + timeoutSeconds() + " s");
         telemetry.addData("Ground truth", "NOT AVAILABLE. Wheel encoders prove wheel motion, not physical chassis motion.");

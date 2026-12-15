@@ -15,7 +15,9 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
+import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -38,6 +40,7 @@ import java.util.function.Function;
  * sides and pairs are validated at leg start.
  */
 public class SideSwitchShootTest {
+    @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
     private Robot robot;
     private TreeState state;
 
@@ -322,6 +325,19 @@ public class SideSwitchShootTest {
         leg.preparePaths(Constants.ShootPoses.garden);
         assertEquals("From Shoot Loading Pose to Intake West Flower (side-switch)",
                 leg.toString());
+    }
+
+    @Test
+    public void reusedRuntimeLegReselectsTheCurrentSideOnEveryRun() {
+        for (java.util.function.Supplier<PathPlanner> factory : inferredRuntimeFactories()) {
+            state.setPosition(Position.GARDEN_SHOOT);
+            PathPlanner leg = factory.get();
+            leg.preparePaths(Constants.ShootPoses.garden);
+            assertTrue(leg.toString(), leg.toString().startsWith("From Shoot Garden"));
+            state.setPosition(Position.LOADING_SHOOT);
+            leg.preparePaths(Constants.ShootPoses.garden);
+            assertTrue(leg.toString(), leg.toString().startsWith("From Shoot Loading"));
+        }
     }
 
     @Test

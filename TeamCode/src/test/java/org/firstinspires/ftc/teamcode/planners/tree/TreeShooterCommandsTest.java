@@ -10,17 +10,21 @@ import com.rmsftc.cmdlib.Status;
 import org.firstinspires.ftc.teamcode.pedro.FollowerTestRig;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
+import org.firstinspires.ftc.teamcode.planners.CommonKt;
+import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculator;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotContext;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotSolution;
 import org.junit.Test;
+import org.junit.Rule;
 
 import java.util.ArrayList;
 import java.util.List;
 import org.firstinspires.ftc.teamcode.util.FakeClock;
 
 public class TreeShooterCommandsTest {
+    @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
     private static final long MS = 1_000_000L;
 
     @Test
@@ -207,6 +211,37 @@ public class TreeShooterCommandsTest {
         assertEquals(TreeShooterCommands.SwitchOutcome.ABORTED, rig.command.outcome());
         assertTrue(rig.drive.follower.idle());
         assertFalse(rig.command.reachedDestination());
+    }
+
+    @Test public void anExplicitMidCorridorStopAbortsImmediatelyRatherThanWaitingTheTraverseTimeout() {
+        SwitchRig rig = new SwitchRig(Position.GARDEN_SHOOT);
+        rig.enterCorridor();
+        rig.drive.progress = 0.4;
+        rig.drive.follower.update(0.02);
+        rig.drive.follower.stop();
+        rig.command.execute();
+        assertEquals(TreeShooterCommands.SwitchOutcome.ABORTED, rig.command.outcome());
+        assertFalse(rig.command.reachedDestination());
+    }
+
+    @Test public void bothSideSwitchDirectionsClearTheHiveWithTheWholeBodyForBothAlliances() {
+        org.locationtech.jts.geom.Geometry hives = Field.geometryFactory.createPolygon(
+                Constants.FieldCoordinates.westHiveBase()).union(Field.geometryFactory.createPolygon(
+                Constants.FieldCoordinates.eastHiveBase()));
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            CommonKt.init(color);
+            Field field = new Field(color, 17, 17);
+            for (Position from : new Position[]{Position.GARDEN_SHOOT, Position.LOADING_SHOOT}) {
+                SwitchRig rig = new SwitchRig(from);
+                rig.enterCorridor();
+                com.pedropathing.paths.Path path = rig.drive.follower.currentPath();
+                for (int sample = 0; sample <= 1000; sample++) {
+                    Pose pose = Pose.fromPedro(path.get(sample / 1000.0));
+                    assertFalse(color + " " + from + " intersects hive at " + sample + ": " + pose,
+                            hives.intersects(field.createRobotGeom(pose)));
+                }
+            }
+        }
     }
 
     @Test

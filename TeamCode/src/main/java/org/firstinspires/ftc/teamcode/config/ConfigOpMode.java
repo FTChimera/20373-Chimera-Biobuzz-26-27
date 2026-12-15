@@ -54,16 +54,17 @@ public class ConfigOpMode extends LinearOpMode {
 
         telemetry.addLine("==== CONFIGURATION UTILITY OPMODE (use Gp 1) ====");
         telemetry.addLine("Dpad up/down to choose, A to confirm.");
-        telemetry.addLine("Answer all four questions to save; just stop the opmode to not save.");
+        telemetry.addLine("Answer all five questions to save; just stop the opmode to not save.");
         telemetry.update();
 
         // Menu phase: runs during init, before waitForStart.
         while (!isStarted() && !isStopRequested() && !(menu.isFinished() || isFirstAnswerYes(menu))) {
             menu.update();
             telemetry.update();
+            idle();
         }
 
-        if (menu.isFinished() || Objects.equals(menu.getAnswers().get(0).name, "Yes")) {
+        if (!isStopRequested() && (menu.isFinished() || isFirstAnswerYes(menu))) {
             List<AnswerChoice> answers = menu.getAnswers();
             if ("Yes".equals(answers.get(0).name)) {
                 OpModeStorage.resetToDefault();

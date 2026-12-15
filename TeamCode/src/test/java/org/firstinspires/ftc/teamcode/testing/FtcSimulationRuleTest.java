@@ -9,6 +9,7 @@ import com.rmsftc.utils.AllianceColor;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
+import org.firstinspires.ftc.teamcode.planners.ParkPosition;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
 import org.junit.Rule;
 import org.junit.Test;
@@ -21,6 +22,7 @@ public class FtcSimulationRuleTest {
     @Test
     public void restoresSharedStateAndEnvironmentAfterFailure() throws Throwable {
         AllianceColor alliance = OpModeStorage.allianceColor.get();
+        ParkPosition parkPosition = OpModeStorage.parkPosition.get();
         boolean sotm = Shooter.useSotm.get();
         Boolean override = SimEnvironment.override;
         String property = System.getProperty("ftcsim.jvm");
@@ -28,6 +30,8 @@ public class FtcSimulationRuleTest {
         Statement failing = new Statement() {
             @Override public void evaluate() {
                 OpModeStorage.allianceColor.set(AllianceColor.RED);
+                OpModeStorage.parkPosition.set(parkPosition == ParkPosition.UPPER
+                        ? ParkPosition.LOWER : ParkPosition.UPPER);
                 Shooter.useSotm.set(!sotm);
                 SimEnvironment.setOverride(false);
                 System.clearProperty("ftcsim.jvm");
@@ -41,6 +45,7 @@ public class FtcSimulationRuleTest {
             assertSame(expected, actual);
         }
         assertEquals(alliance, OpModeStorage.allianceColor.get());
+        assertEquals(parkPosition, OpModeStorage.parkPosition.get());
         assertEquals(sotm, Shooter.useSotm.get());
         assertEquals(override, SimEnvironment.override);
         assertEquals(property, System.getProperty("ftcsim.jvm"));

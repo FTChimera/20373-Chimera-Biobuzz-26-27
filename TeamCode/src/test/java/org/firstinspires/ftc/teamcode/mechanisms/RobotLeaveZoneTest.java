@@ -22,6 +22,22 @@ import org.junit.Test;
 public class RobotLeaveZoneTest {
     @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
 
+    @Test public void invalidLeavePoseIsReportedWithoutReplacingCurrentControl() {
+        RecordingTelemetry telemetry = new RecordingTelemetry();
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(telemetry, AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(9, 25, 0));
+            robot.follower.follow(org.firstinspires.ftc.teamcode.pedro.FollowerTestRig.path());
+            long run = robot.follower.pathRunId();
+            robot.autoAimerCalculator.initializeCorrectedPose(new Pose(Double.NaN, 25, 0));
+            assertFalse(robot.moveToLeaveZone());
+            assertTrue(robot.follower.following());
+            org.junit.Assert.assertEquals(run, robot.follower.pathRunId());
+            robot.telemetry.update();
+            assertTrue(telemetry.latest().values().containsKey("Leave path unavailable"));
+        }
+    }
+
     @Test
     public void leaveStartsWhenNotParkedAndTouching() {
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {

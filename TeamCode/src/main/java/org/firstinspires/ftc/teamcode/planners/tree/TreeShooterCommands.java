@@ -207,6 +207,9 @@ public final class TreeShooterCommands {
                     // pre-arrival frame; that is the accepted risk of the
                     // plain rule (no freshness/boundary gate).
                     tagSeen = robot.vision.anyAllianceFiducialLatest();
+                    if (tagSeen && !robot.vision.anyAllianceFiducial()) {
+                        warn("Using a cached alliance tag; current hive visibility is unconfirmed");
+                    }
                     robot.telemetry.addData("Tree shooting tag seen", tagSeen);
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
                             switched,
