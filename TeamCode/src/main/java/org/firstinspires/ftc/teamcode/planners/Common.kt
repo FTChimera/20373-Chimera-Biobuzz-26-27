@@ -659,7 +659,7 @@ object Constants {
         object Aimer {
             // From AutoAimerCalculator.calculateTurningPower(): gain 0.5 on
             // both branches, clamped to ±1.0.
-            const val TURNING_POWER_GAIN = 0.5
+            const val TURNING_POWER_GAIN = 1.0
             const val TURNING_POWER_MAX = 1.0
         }
     }
