@@ -547,8 +547,8 @@ object Constants {
         // EJECTING is conditional in the source: -0.5 if the previous mode
         // was LOW_POWER, else -0.7. EJECT_POWER is the -0.7 branch.
         const val FULL_POWER = 1.0
-        const val LOW_POWER = 0.7
-        const val REVERSE_POWER = -0.5
+        const val LOW_POWER = 1
+        const val REVERSE_POWER = -0.7
         const val EJECT_POWER = -0.7
         // CachedMotor cache interval in the Intake constructor.
         const val CACHE_INTERVAL_S = 0.1
