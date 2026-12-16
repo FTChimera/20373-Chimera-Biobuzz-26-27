@@ -45,7 +45,8 @@ public class VisionTest extends LinearOpMode {
 
         waitForStart();
         vision.start();
-        vision.limelight3A.pipelineSwitch(1);
+        // Vision.start() issues the pipeline switch and update() retries
+        // it until active == desired; no extra switch call here.
         Timer timer = new Timer(TimeUnit.SECONDS);
 
         while (opModeIsActive()) {
@@ -82,6 +83,7 @@ public class VisionTest extends LinearOpMode {
             }
             telemetry.addData("Pipeline (active/desired)", vision.getActivePipelineIndex() + "/" + vision.getDesiredPipelineIndex());
             telemetry.addData("Limelight connected", vision.limelight3A.isConnected());
+            telemetry.addData("Pipeline switch", vision.getPipelineSwitchState());
             telemetry.update();
         }
 

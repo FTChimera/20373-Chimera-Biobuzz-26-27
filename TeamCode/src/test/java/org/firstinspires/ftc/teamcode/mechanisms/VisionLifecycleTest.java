@@ -177,15 +177,73 @@ public class VisionLifecycleTest {
         }
     }
 
-    @Test public void failedPipelineStartupStopsTheLimelightAndClosesThePortal() {
+    @Test public void failedPipelineSwitchAtStartKeepsVisionAliveAndRetries() {
         try (MockedConstruction<Arducam> cameras = cameras()) {
             Vision vision = new Vision(hardware(), AllianceColor.RED);
             try {
                 when(vision.limelight3A.pipelineSwitch(anyInt())).thenReturn(false);
-                assertThrows(IllegalStateException.class, vision::start);
-                verify(vision.limelight3A).stop();
-                verify(vision.arducam).close();
-                assertThrows(IllegalStateException.class, vision::start);
+                vision.start();
+                // One failed POST no longer stops polling or closes the portal.
+                verify(vision.limelight3A, never()).stop();
+                verify(vision.arducam, never()).close();
+                assertEquals(1, vision.getPipelineSwitchAttempts());
+                assertTrue(vision.getPipelineSwitchState().contains("stuck"));
+                assertTrue(vision.getPipelineSwitchState().contains("lastPost=failed"));
+
+                // Retry is rate-bounded, not every loop.
+                long t0 = Clock.SYSTEM.nowNanos();
+                vision.ensureDetectorPipeline(t0);
+                assertEquals(1, vision.getPipelineSwitchAttempts());
+                vision.ensureDetectorPipeline(
+                        t0 + (long) (Vision.PIPELINE_SWITCH_RETRY_MS * 1_000_000) + 1);
+                assertEquals(2, vision.getPipelineSwitchAttempts());
+            } finally {
+                vision.stop();
+            }
+        }
+    }
+
+    @Test public void pipelineRetryStopsOnceActiveMatchesDesired() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                com.qualcomm.hardware.limelightvision.LLResult result =
+                        mock(com.qualcomm.hardware.limelightvision.LLResult.class);
+                when(result.getPipelineIndex())
+                        .thenReturn(Vision.DETECTOR_PIPELINE_INDEX);
+                when(vision.limelight3A.getLatestResult()).thenReturn(result);
+                when(vision.limelight3A.pipelineSwitch(anyInt())).thenReturn(true);
+                vision.start();
+                assertEquals(1, vision.getPipelineSwitchAttempts());
+                vision.update();
+                vision.ensureDetectorPipeline(
+                        Clock.SYSTEM.nowNanos() + 60_000_000_000L);
+                assertEquals("no more POSTs once active == desired",
+                        1, vision.getPipelineSwitchAttempts());
+                assertEquals("ok", vision.getPipelineSwitchState());
+            } finally {
+                vision.stop();
+            }
+        }
+    }
+
+    @Test public void stuckPipelineWithOkPostReportsStuckForConfigCheck() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                com.qualcomm.hardware.limelightvision.LLResult result =
+                        mock(com.qualcomm.hardware.limelightvision.LLResult.class);
+                when(result.getPipelineIndex()).thenReturn(0);
+                when(vision.limelight3A.getLatestResult()).thenReturn(result);
+                when(vision.limelight3A.pipelineSwitch(anyInt())).thenReturn(true);
+                when(vision.limelight3A.isConnected()).thenReturn(true);
+                vision.start();
+                vision.update();
+                // POST succeeds but active stays 0: pipeline 1 missing or
+                // not a detector pipeline in the Limelight config.
+                assertTrue(vision.getPipelineSwitchState().contains("stuck"));
+                assertTrue(vision.getPipelineSwitchState().contains("lastPost=ok"));
+                assertTrue(vision.getDebugString().contains("PipelineSwitch=stuck"));
             } finally {
                 vision.stop();
             }

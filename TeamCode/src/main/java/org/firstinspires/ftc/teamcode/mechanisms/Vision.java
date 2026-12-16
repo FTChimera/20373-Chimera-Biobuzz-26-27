@@ -60,6 +60,18 @@ public class Vision {
     /** Limelight neural-detector pipeline. The AprilTag pipelines (old 0) are gone. */
     public static int DETECTOR_PIPELINE_INDEX = 1;
 
+    /**
+     * Minimum spacing between Limelight pipeline-switch retries while the
+     * active pipeline is not the detector pipeline. pipelineSwitch() is a
+     * blocking HTTP POST, so it must never run every loop; 750 ms is fast
+     * enough to recover from a Limelight that was still booting at start()
+     * and slow enough to stay off the loop's critical path. Retries continue
+     * for the whole OpMode (no attempt cap): if pipeline 1 does not exist
+     * on the Limelight, the attempt counter in the debug string keeps
+     * climbing, which is the visible "stuck" signal.
+     */
+    public static double PIPELINE_SWITCH_RETRY_MS = 750;
+
     public static double MAX_RESULT_STALENESS_MS = 300;
 
     public static boolean AUTO_UPDATE_FIELD_HIVE_STATE = true;
@@ -199,6 +211,13 @@ public class Vision {
      * cannot be reopened; the next OpMode builds a fresh Vision. */
     private volatile boolean arducamClosed;
     private LLResult latestResult;
+    // Limelight pipeline-switch bookkeeping. The switch is recoverable
+    // state, not a startup gate: a failed POST (Limelight still booting,
+    // not yet connected) is retried from update() until the reported
+    // active pipeline matches the desired one.
+    private int pipelineSwitchAttempts;
+    private Boolean lastPipelineSwitchPostOk;
+    private long lastPipelineSwitchAttemptNanos = Long.MIN_VALUE;
     private List<AprilTagDetection> latestDetections = Collections.emptyList();
     private final FrameFreshness frameFreshness = new FrameFreshness();
     private Field.HiveState inferredHiveState;
@@ -334,20 +353,46 @@ public class Vision {
         if (arducamClosed) {
             throw new IllegalStateException("A closed Vision instance cannot restart its ArduCam portal");
         }
-        boolean started = false;
+        limelight3A.start();
+        // A failed switch POST must not take the ArduCam (tags, lineup)
+        // down with it: the old code threw here, caught it, and stop()ed
+        // everything, so one POST during Limelight boot left the robot
+        // with no vision at all and no retry. Record the attempt and let
+        // update() retry until the active pipeline matches.
+        attemptPipelineSwitch(Clock.SYSTEM.nowNanos());
+        // The portal already streams from construction.
+        arducam.resumeStreaming();
+    }
+
+    /** One pipeline-switch POST, recorded for telemetry. Never throws. */
+    private void attemptPipelineSwitch(long nowNanos) {
+        pipelineSwitchAttempts++;
+        lastPipelineSwitchAttemptNanos = nowNanos;
         try {
-            limelight3A.start();
-            if (!limelight3A.pipelineSwitch(getDesiredPipelineIndex())) {
-                throw new IllegalStateException("Unable to switch Limelight pipeline to the detector pipeline.");
-            }
-            // The portal already streams from construction.
-            arducam.resumeStreaming();
-            started = true;
-        } catch (IllegalStateException e) {
-            RobotLog.e(e.getMessage());
-        } finally {
-            if (!started) stop();
+            lastPipelineSwitchPostOk =
+                    limelight3A.pipelineSwitch(getDesiredPipelineIndex());
+        } catch (RuntimeException failure) {
+            lastPipelineSwitchPostOk = false;
         }
+    }
+
+    /**
+     * Retries the detector-pipeline switch at most every
+     * {@link #PIPELINE_SWITCH_RETRY_MS} while the Limelight's reported
+     * active pipeline is not the desired one (including no result yet).
+     * Stops as soon as active matches desired. Package-private with an
+     * explicit clock for tests.
+     */
+    void ensureDetectorPipeline(long nowNanos) {
+        if (limelight3A == null || getActivePipelineIndex() == getDesiredPipelineIndex()) {
+            return;
+        }
+        long retryNanos = (long) (PIPELINE_SWITCH_RETRY_MS * 1_000_000);
+        if (lastPipelineSwitchAttemptNanos != Long.MIN_VALUE
+                && nowNanos - lastPipelineSwitchAttemptNanos < retryNanos) {
+            return;
+        }
+        attemptPipelineSwitch(nowNanos);
     }
 
     /**
@@ -386,6 +431,7 @@ public class Vision {
             return;
         }
         latestResult = limelight3A.getLatestResult();
+        ensureDetectorPipeline(Clock.SYSTEM.nowNanos());
         // Fresh means a frame was actually processed, not that update()
         // ran: getFreshDetections() returns the new list once per
         // processed frame and null otherwise. The old poll-time stamp
@@ -673,10 +719,34 @@ public class Vision {
         return latestResult == null ? -1 : latestResult.getPipelineIndex();
     }
 
+    /** Pipeline-switch POSTs issued this OpMode (start + retries). */
+    public int getPipelineSwitchAttempts() {
+        return pipelineSwitchAttempts;
+    }
+
+    /**
+     * Human-readable switch state for telemetry. "stuck" with the last POST
+     * ok means the Limelight accepted the switch but never reports the
+     * detector pipeline active — pipeline 1 is missing or not a detector
+     * pipeline in the Limelight's own config. "stuck" with the last POST
+     * failed means the POST itself is not getting through (booting,
+     * disconnected).
+     */
+    public String getPipelineSwitchState() {
+        if (getActivePipelineIndex() == getDesiredPipelineIndex()) {
+            return "ok";
+        }
+        return "stuck attempts=" + pipelineSwitchAttempts
+                + " lastPost=" + (lastPipelineSwitchPostOk == null
+                        ? "none" : lastPipelineSwitchPostOk ? "ok" : "failed")
+                + " connected=" + (limelight3A != null && limelight3A.isConnected());
+    }
+
     public String getDebugString() {
         return "Alliance=" + allianceColor
                 + " Pipeline=" + getActivePipelineIndex()
                 + " DesiredPipeline=" + getDesiredPipelineIndex()
+                + " PipelineSwitch=" + getPipelineSwitchState()
                 + " TagCount=" + detections().size()
                 + " VisibleTagIds=" + visibleTagIds()
                 + " AnyAllianceTag=" + anyAllianceFiducial()
