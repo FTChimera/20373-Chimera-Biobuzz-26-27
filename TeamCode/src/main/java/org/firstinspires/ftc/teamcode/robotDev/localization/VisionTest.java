@@ -45,6 +45,7 @@ public class VisionTest extends LinearOpMode {
 
         waitForStart();
         vision.start();
+        vision.limelight3A.pipelineSwitch(1);
         Timer timer = new Timer(TimeUnit.SECONDS);
 
         while (opModeIsActive()) {

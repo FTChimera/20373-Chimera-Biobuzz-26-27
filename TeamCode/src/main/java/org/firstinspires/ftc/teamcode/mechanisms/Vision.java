@@ -343,6 +343,8 @@ public class Vision {
             // The portal already streams from construction.
             arducam.resumeStreaming();
             started = true;
+        } catch (IllegalStateException e) {
+            RobotLog.e(e.getMessage());
         } finally {
             if (!started) stop();
         }

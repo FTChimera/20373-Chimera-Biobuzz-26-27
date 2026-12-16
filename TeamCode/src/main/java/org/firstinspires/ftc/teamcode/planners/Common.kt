@@ -428,7 +428,7 @@ object Constants {
         // (ParkAutoStartPoses.destination). Selected in ConfigOpMode,
         // stored in OpModeStorage.parkPosition.
         @JvmField val upper = red(pose(10.0, 111.5, 0.0))
-        @JvmField val lower = red(pose(10.0, 104.5, 0.0))
+        @JvmField val lower = red(pose(10.0, 90.5, 0.0))
 
         fun init(color: AllianceColor) {
             upper.setAllianceColor(color)
