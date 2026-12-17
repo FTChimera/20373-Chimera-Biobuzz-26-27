@@ -68,6 +68,19 @@ public class Field {
     private Geometry obstacles;
     private Geometry flowerObstacles;
 
+    // Transit forbidden geometry + A* blocked cells, built lazily once and
+    // reused by every transit/parking search on this Field. The geometry
+    // depends only on the fixed obstacle set and the inflation radius
+    // (body half-diagonal + clearance); alliance and hive state never enter
+    // it. botWidth/botLength are public, so the radius is the cache key:
+    // a dimension change rebuilds. Rebuilding per call cost tens of ms on
+    // the loop thread (buffer/union geometry + 576 JTS contains tests),
+    // paid twice a second by the endgame park estimate.
+    private Geometry cachedForbidden;
+    private boolean[][] cachedBlockedCells;
+    private double cachedForbiddenRadius = Double.NaN;
+    private int forbiddenBuildCount;
+
     // Defined loading zones using 24x24 inch floor tiles corners on standard 141.5x141.5 field layout
     public static final Coordinate[] RED_LOADING_ZONE = Constants.FieldCoordinates.redLoadingZone();
     public static final Coordinate[] BLUE_LOADING_ZONE = Constants.FieldCoordinates.blueLoadingZone();
@@ -227,19 +240,47 @@ public class Field {
         return staging;
     }
 
+    /**
+     * Forbidden geometry for transit at {@code radius}, cached per Field
+     * instance (see the cache fields). Synchronized so a first build from
+     * any thread publishes a complete geometry + blocked-cell pair; the
+     * searches themselves run on the caller's thread as before.
+     */
+    private synchronized Geometry forbiddenGeometry(double radius) {
+        if (cachedForbidden == null || radius != cachedForbiddenRadius) {
+            BufferParameters parameters = new BufferParameters();
+            parameters.setJoinStyle(BufferParameters.JOIN_MITRE);
+            Geometry walls = geometryFactory.toGeometry(new Envelope(0, Constants.Field.SIZE_IN, 0, Constants.Field.SIZE_IN))
+                    .difference(geometryFactory.toGeometry(new Envelope(radius,
+                            Constants.Field.SIZE_IN - radius, radius, Constants.Field.SIZE_IN - radius)));
+            cachedForbidden = BufferOp.bufferOp(obstacles, radius, parameters)
+                    .union(flowerObstacles.buffer(radius)).union(walls);
+            cachedBlockedCells = pathfinder.computeBlockedCells(cachedForbidden);
+            cachedForbiddenRadius = radius;
+            forbiddenBuildCount++;
+        }
+        return cachedForbidden;
+    }
+
+    /** Blocked cells matching {@link #forbiddenGeometry(double)}; builds the cache if needed. */
+    private synchronized boolean[][] blockedCells(double radius) {
+        forbiddenGeometry(radius);
+        return cachedBlockedCells;
+    }
+
+    /** Times the transit cache was (re)built; for tests. */
+    int forbiddenBuildCount() {
+        return forbiddenBuildCount;
+    }
+
     private List<Pose> transitWaypoints(Pose startPose, Pose endPose, double radius) {
         requireLegalBody(startPose, false);
         requireLegalBody(endPose, false);
-        BufferParameters parameters = new BufferParameters();
-        parameters.setJoinStyle(BufferParameters.JOIN_MITRE);
-        Geometry walls = geometryFactory.toGeometry(new Envelope(0, Constants.Field.SIZE_IN, 0, Constants.Field.SIZE_IN))
-                .difference(geometryFactory.toGeometry(new Envelope(radius,
-                        Constants.Field.SIZE_IN - radius, radius, Constants.Field.SIZE_IN - radius)));
-        Geometry forbidden = BufferOp.bufferOp(obstacles, radius, parameters)
-                .union(flowerObstacles.buffer(radius)).union(walls);
+        Geometry forbidden = forbiddenGeometry(radius);
         Pose insetStart = insetForTurning(startPose, radius);
         Pose insetEnd = insetForTurning(endPose, radius);
-        List<Pose> poses = pathfinder.findPath(insetStart, insetEnd, forbidden);
+        List<Pose> poses = pathfinder.findPath(insetStart, insetEnd, forbidden,
+                blockedCells(radius));
         if (poses.isEmpty()) {
             throw new NoRouteException("No body-clear transit route from " + startPose + " to " + endPose);
         }

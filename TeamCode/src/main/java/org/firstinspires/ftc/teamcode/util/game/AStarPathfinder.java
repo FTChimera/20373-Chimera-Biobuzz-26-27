@@ -90,6 +90,18 @@ public class AStarPathfinder {
      * @return A sequential list of Pose objects from start to end. Returns an empty list if trapped.
      */
     public List<Pose> findPath(Pose start, Pose end, Geometry forbiddenSpace) {
+        return findPath(start, end, forbiddenSpace, computeBlockedCells(forbiddenSpace));
+    }
+
+    /**
+     * As {@link #findPath(Pose, Pose, Geometry)} with caller-supplied blocked
+     * cells, so a caller reusing one forbidden geometry across many searches
+     * (Field's transit cache) pays the 576-cell scan once instead of per
+     * search. {@code blocked} must be the grid {@link #computeBlockedCells}
+     * would produce for {@code forbiddenSpace}; it is only read here.
+     */
+    public List<Pose> findPath(Pose start, Pose end, Geometry forbiddenSpace,
+                               boolean[][] blocked) {
         Coordinate startCoord = new Coordinate(start.x(), start.y());
         Coordinate endCoord = new Coordinate(end.x(), end.y());
         if (forbiddenSpace != null && !forbiddenSpace.isEmpty()) {
@@ -98,8 +110,6 @@ public class AStarPathfinder {
                 return Collections.emptyList();
             }
         }
-
-        boolean[][] blocked = computeBlockedCells(forbiddenSpace);
 
         int[] startCell = nearestReachableCell(startCoord, snapCell(start.x()), snapCell(start.y()),
                 blocked, forbiddenSpace);
@@ -350,7 +360,8 @@ public class AStarPathfinder {
         return smoothed;
     }
 
-    private boolean[][] computeBlockedCells(Geometry forbiddenSpace) {
+    /** Blocked-cell grid for a forbidden geometry; see the cached findPath overload. */
+    boolean[][] computeBlockedCells(Geometry forbiddenSpace) {
         boolean[][] blocked = new boolean[Constants.Field.AStar.CELLS_PER_SIDE][Constants.Field.AStar.CELLS_PER_SIDE];
         if (forbiddenSpace == null || forbiddenSpace.isEmpty()) {
             return blocked;

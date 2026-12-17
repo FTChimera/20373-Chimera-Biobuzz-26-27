@@ -860,7 +860,11 @@ public class Robot {
         requirePositiveFinite(maxAngularVelocity, "maxAngularVelocity");
 
         double distance = path.curve.length();
-        int samples = 200;
+        // 50 samples: heading/envelope vary smoothly along the polyline, so
+        // this matches the old 200-sample estimate to well under the 0.7 s
+        // safety margin at a quarter of the curve-parameter cost, paid
+        // twice a second in the endgame estimate refresh.
+        int samples = 50;
 
         double headingChange = 0.0;
         double previousHeading = path.heading(path.curve.parameter(0.0));

@@ -126,6 +126,50 @@ public class FieldTransitTest {
         assertTrue("Exercise routes rather than only rejected obstacle starts", routed >= 20);
     }
 
+    @Test
+    public void transitCacheBuildsOnceAndReturnsIdenticalPaths() {
+        // The endgame park estimate regenerates this path twice a second;
+        // the forbidden geometry + blocked cells must be built once per
+        // Field, and cached searches must return the identical route.
+        Field field = new Field(AllianceColor.RED, 17, 17);
+        Pose start = new Pose(40, 10, Math.toRadians(65));
+        Pose target = Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED);
+        Path first = field.generateParkingPath(start, target);
+        assertEquals(1, field.forbiddenBuildCount());
+        for (int i = 0; i < 5; i++) {
+            Path again = field.generateParkingPath(start, target);
+            assertEquals(first.curve.length(), again.curve.length(), 1e-9);
+            assertEquals(first.endPose().x(), again.endPose().x(), 1e-9);
+            assertEquals(first.endPose().y(), again.endPose().y(), 1e-9);
+        }
+        field.generateTransitPath(start, new Pose(58.75, 120, -Math.PI / 2));
+        assertEquals("Cache must not rebuild at the same radius",
+                1, field.forbiddenBuildCount());
+        // A fresh Field (cold cache) routes identically.
+        Path cold = new Field(AllianceColor.RED, 17, 17).generateParkingPath(start, target);
+        assertEquals(first.curve.length(), cold.curve.length(), 1e-9);
+        // Body dimensions are public: changing them changes the radius
+        // and must rebuild rather than serve stale geometry.
+        field.botWidth = 15;
+        field.botLength = 15;
+        field.generateParkingPath(start, target);
+        assertEquals(2, field.forbiddenBuildCount());
+    }
+
+    @Test
+    public void transitCacheIsPerFieldInstanceAcrossAlliances() {
+        Field red = new Field(AllianceColor.RED, 17, 17);
+        Field blue = new Field(AllianceColor.BLUE, 17, 17);
+        red.generateParkingPath(new Pose(40, 10, Math.toRadians(65)),
+                Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED));
+        assertEquals(1, red.forbiddenBuildCount());
+        assertEquals(0, blue.forbiddenBuildCount());
+        Path bluePath = blue.generateParkingPath(new Pose(82.75, 21.5, Math.PI / 2),
+                Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.BLUE));
+        assertEquals(1, blue.forbiddenBuildCount());
+        assertParkClear(bluePath);
+    }
+
     private static double headingError(double a, double b) {
         return Math.atan2(Math.sin(a - b), Math.cos(a - b));
     }
