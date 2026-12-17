@@ -44,6 +44,9 @@ public class VisionTest extends LinearOpMode {
         telemetry.update();
 
         waitForStart();
+        // Test OpMode: always stream the ArduCam (production demand-gates
+        // it to hive lineup only).
+        vision.setArducamStreamingNeeded(true);
         vision.start();
         // Vision.start() issues the pipeline switch and update() retries
         // it until active == desired; no extra switch call here.

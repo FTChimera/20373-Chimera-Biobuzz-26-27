@@ -43,10 +43,13 @@ public class FromStartGardenPose {
         @Override
         protected Command buildCommand() {
             return Commands.sequence(
+                    // Warm up the ArduCam on the approach so frames are
+                    // fresh when lineup starts (demand-gated streaming).
+                    ShooterCommands.warmUpArducam(robot),
                     follow(robot.follower, () -> pathToShoot, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED),
                     ShooterCommands.shootAllPollen(robot)
-            );
+            ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
 
         @Override

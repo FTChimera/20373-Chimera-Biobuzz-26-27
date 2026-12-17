@@ -95,6 +95,26 @@ public class ShooterCommands {
      * (or Vision cannot see the tags), the last known state stands and the
      * command ends on timeout.
      */
+    /**
+     * Demand ArduCam streaming ahead of hive lineup. The portal only
+     * streams on demand (AprilTag processing is expensive and tags are
+     * read nowhere else), so lineup legs run this on their final approach
+     * leg — at least Vision.ARDUCAM_WARMUP_SEC before the lineup wait —
+     * and waitForHiveLineup releases the demand when lineup ends. Legs
+     * also release it in finallyDo, so an interrupt on the approach leg
+     * cannot leak demand into the rest of the auto.
+     */
+    public static Command warmUpArducam(Robot robot) {
+        return Commands.runOnce(() -> robot.vision.setArducamStreamingNeeded(true));
+    }
+
+    /** Release ArduCam streaming demand; safe to run unconditionally. */
+    public static void releaseArducam(Robot robot) {
+        if (robot.vision != null) {
+            robot.vision.setArducamStreamingNeeded(false);
+        }
+    }
+
     public static Command waitForHiveLineupOld(Robot robot, Field.HiveState wantedState) {
         return new Command() {
             private Timer timer;
@@ -110,6 +130,9 @@ public class ShooterCommands {
                 }
                 timer = new Timer(TimeUnit.SECONDS, robot.clock);
                 done = false;
+                // Demand streaming for lineup (warmUpArducam on the
+                // approach leg normally beat us to it; idempotent).
+                robot.vision.setArducamStreamingNeeded(true);
             }
 
             @Override
@@ -141,6 +164,9 @@ public class ShooterCommands {
 
             @Override
             public void end(EndCondition endCondition) {
+                // Lineup over on every exit path: stop paying for
+                // AprilTag processing until the next lineup.
+                releaseArducam(robot);
             }
         };
     }
@@ -289,6 +315,9 @@ public class ShooterCommands {
                 }
                 timer = new Timer(TimeUnit.SECONDS, robot.clock);
                 done = false;
+                // Demand streaming for lineup (warmUpArducam on the
+                // approach leg normally beat us to it; idempotent).
+                robot.vision.setArducamStreamingNeeded(true);
             }
 
             @Override
@@ -314,6 +343,10 @@ public class ShooterCommands {
 
             @Override
             public void end(EndCondition endCondition) {
+                // Lineup over on every exit path (tag seen, timeout,
+                // interrupt): stop paying for AprilTag processing. The
+                // extra settle wait after this does not read tags.
+                releaseArducam(robot);
             }
         };
         return Commands.sequence(

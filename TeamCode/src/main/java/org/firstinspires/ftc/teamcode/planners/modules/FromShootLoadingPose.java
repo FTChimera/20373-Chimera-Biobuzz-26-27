@@ -97,11 +97,15 @@ public class FromShootLoadingPose {
                     Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing north, then turn in place
                     // to the shoot heading.
+                    ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
-            ).finallyDo(() -> robot.intake.setDeployed(false));
+            ).finallyDo(() -> {
+                robot.intake.setDeployed(false);
+                ShooterCommands.releaseArducam(robot);
+            });
         }
 
         @Override
@@ -261,10 +265,11 @@ public class FromShootLoadingPose {
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     DrivetrainCommands.followWithTimeout(robot.follower, () -> sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
+                    ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
-            );
+            ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
 
         @Override

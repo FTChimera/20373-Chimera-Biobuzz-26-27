@@ -51,6 +51,9 @@ public class ArducamTest extends LinearOpMode {
                     return Unit.INSTANCE;
                 }
         ));
+        // Portal streams from build; stop until start, like production
+        // Vision's demand gating. This test then streams throughout.
+        arducam.stopStreaming();
 
         try {
             waitForStart();

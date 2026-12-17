@@ -30,11 +30,12 @@ class Arducam(lensIntrinsics: CameraIntrinsics,
             }
         }).build()
 
-    // The portal streams from build (standard FTC pattern): tag
-    // detection is live during init, and we never stop/resume-cycle a
-    // portal that has not streamed a frame yet. One portal per OpMode —
-    // the owner must close() it when the OpMode ends, or the next
-    // OpMode's portal fights this one for the camera and hangs.
+    // The portal streams from build (standard FTC pattern), but owners
+    // stop it immediately and resume on demand: AprilTag processing is
+    // expensive and tags are only read during hive lineup (Vision demand
+    // gating), so init/teleop pay nothing. One portal per OpMode — the
+    // owner must close() it when the OpMode ends, or the next OpMode's
+    // portal fights this one for the camera and hangs.
     val visionPortal: VisionPortal = helper.apply(portalConfig, VisionPortal.Builder())
         .addProcessor(aprilTagProcessor)
         .build()

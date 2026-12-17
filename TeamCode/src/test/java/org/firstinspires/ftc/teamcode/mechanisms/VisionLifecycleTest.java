@@ -43,7 +43,19 @@ public class VisionLifecycleTest {
                 null, null, null, null, null, null, captureNanos, DistanceUnit.INCH);
     }
 
+    /** Start + demand streaming, with the resume backdated so frames
+     * captured up to 10 s ago count as post-resume (continuous streaming). */
+    private void stream(Vision vision) {
+        vision.start();
+        vision.setArducamStreamingNeeded(true);
+        vision.setArducamResumeNanosForTest(
+                Clock.SYSTEM.nowNanos() - 10_000_000_000L);
+    }
+
     private void deliver(Vision vision, AprilTagDetection... detections) {
+        if (!vision.isArducamStreaming()) {
+            stream(vision);
+        }
         when(vision.arducam.getFreshDetections()).thenReturn(
                 new ArrayList<AprilTagDetection>(Arrays.asList(detections)));
         vision.update();
@@ -83,6 +95,7 @@ public class VisionLifecycleTest {
         try (MockedConstruction<Arducam> cameras = cameras()) {
             Vision vision = new Vision(hardware(), AllianceColor.RED);
             try {
+                stream(vision);
                 long capture = Clock.SYSTEM.nowNanos() - 1_000_000_000L;
                 AprilTagSingleDetection tag = new AprilTagSingleDetection(34, 0, 0f,
                         null, null, null, null, null, null, capture, DistanceUnit.INCH);
@@ -107,6 +120,7 @@ public class VisionLifecycleTest {
         try (MockedConstruction<Arducam> cameras = cameras()) {
             Vision vision = new Vision(hardware(), AllianceColor.BLUE);
             try {
+                stream(vision);
                 long capture = Clock.SYSTEM.nowNanos() - 20_000_000L;
                 AprilTagSingleDetection tag = new AprilTagSingleDetection(38, 0, 0f,
                         null, null, null, null, null, null, capture, DistanceUnit.INCH);
@@ -244,6 +258,106 @@ public class VisionLifecycleTest {
                 assertTrue(vision.getPipelineSwitchState().contains("stuck"));
                 assertTrue(vision.getPipelineSwitchState().contains("lastPost=ok"));
                 assertTrue(vision.getDebugString().contains("PipelineSwitch=stuck"));
+            } finally {
+                vision.stop();
+            }
+        }
+    }
+
+    @Test public void arducamStreamsOnlyOnDemand() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                // Construction stops the portal: no AprilTag processing
+                // during init.
+                verify(vision.arducam, times(1)).stopStreaming();
+                verify(vision.arducam, never()).resumeStreaming();
+                assertEquals("stopped", vision.getArducamStreamingState());
+                assertFalse(vision.isArducamStreaming());
+
+                // start() alone (teleop) does not resume it.
+                vision.start();
+                verify(vision.arducam, never()).resumeStreaming();
+                assertEquals("stopped", vision.getArducamStreamingState());
+                assertTrue(vision.getDebugString().contains("ArduCam=stopped"));
+
+                // While stopped, update() does not poll the ArduCam and
+                // tag-seen reads false.
+                vision.update();
+                verify(vision.arducam, never()).getFreshDetections();
+                assertFalse(vision.anyAllianceFiducial());
+                assertFalse(vision.anyAllianceFiducialLatest());
+
+                // Demand resumes; idempotent while demanded.
+                vision.setArducamStreamingNeeded(true);
+                vision.setArducamStreamingNeeded(true);
+                verify(vision.arducam, times(1)).resumeStreaming();
+                assertTrue(vision.isArducamStreaming());
+                assertEquals("warming", vision.getArducamStreamingState());
+
+                // First post-resume frame: warming -> streaming.
+                deliver(vision, tag(34, Clock.SYSTEM.nowNanos() + 1_000_000L));
+                assertEquals("streaming", vision.getArducamStreamingState());
+                assertTrue(vision.anyAllianceFiducialLatest());
+
+                // Release stops and invalidates: no stale tag-seen.
+                vision.setArducamStreamingNeeded(false);
+                vision.setArducamStreamingNeeded(false);
+                verify(vision.arducam, times(2)).stopStreaming();
+                assertEquals("stopped", vision.getArducamStreamingState());
+                assertFalse(vision.anyAllianceFiducial());
+                assertFalse(vision.anyAllianceFiducialLatest());
+            } finally {
+                vision.stop();
+            }
+        }
+    }
+
+    @Test public void demandBeforeStartResumesAtStartAndAfterStopIsNoOp() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            vision.setArducamStreamingNeeded(true);
+            verify(vision.arducam, never()).resumeStreaming();
+            vision.start();
+            verify(vision.arducam, times(1)).resumeStreaming();
+            vision.stop();
+            vision.setArducamStreamingNeeded(true);
+            verify(vision.arducam, times(1)).resumeStreaming();
+            assertEquals("closed", vision.getArducamStreamingState());
+        }
+    }
+
+    @Test public void bufferedPreResumeFrameCannotFireTagSeen() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                vision.start();
+                vision.setArducamStreamingNeeded(true);
+                // Frame captured before the resume (buffered while
+                // stopped): discarded even though delivered now.
+                long preResumeCapture = Clock.SYSTEM.nowNanos() - 500_000_000L;
+                when(vision.arducam.getFreshDetections()).thenReturn(
+                        new ArrayList<AprilTagDetection>(
+                                Collections.singletonList(tag(34, preResumeCapture))));
+                vision.update();
+                assertFalse(vision.anyAllianceFiducial());
+                assertFalse(vision.anyAllianceFiducialLatest());
+                assertEquals("warming", vision.getArducamStreamingState());
+
+                // A genuinely post-resume frame counts.
+                when(vision.arducam.getFreshDetections()).thenReturn(
+                        new ArrayList<AprilTagDetection>(Collections.singletonList(
+                                tag(34, Clock.SYSTEM.nowNanos() + 1_000_000L))));
+                vision.update();
+                assertTrue(vision.anyAllianceFiducialLatest());
+                assertEquals("streaming", vision.getArducamStreamingState());
+
+                // Release + re-demand (next shot cycle): the previous
+                // cycle's tag must not leak into the new lineup.
+                vision.setArducamStreamingNeeded(false);
+                vision.setArducamStreamingNeeded(true);
+                assertFalse(vision.anyAllianceFiducialLatest());
+                assertEquals("warming", vision.getArducamStreamingState());
             } finally {
                 vision.stop();
             }

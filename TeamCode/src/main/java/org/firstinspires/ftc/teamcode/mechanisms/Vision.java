@@ -74,6 +74,17 @@ public class Vision {
 
     public static double MAX_RESULT_STALENESS_MS = 300;
 
+    /**
+     * How long before hive lineup the ArduCam should be resumed, seconds.
+     * The portal only streams on demand (see
+     * {@link #setArducamStreamingNeeded(boolean)}): lineup legs request it
+     * on their final approach leg so the camera is already producing fresh
+     * frames when the lineup wait starts, instead of the wait absorbing
+     * the resume latency. The debug string reports "warming" until the
+     * first post-resume frame lands, so the real latency is visible live.
+     */
+    public static double ARDUCAM_WARMUP_SEC = 1.0;
+
     public static boolean AUTO_UPDATE_FIELD_HIVE_STATE = true;
     public static double MIN_HIVE_TAG_AREA = 0.0;
     public static double HIVE_CLUSTER_AREA_MARGIN = 0.05;
@@ -160,6 +171,10 @@ public class Vision {
         if (owner != null) {
             owner.frameFreshness.invalidate();
             owner.latestDetections = Collections.emptyList();
+            owner.inferredHiveState = null;
+            owner.arducamStreamingNeeded = false;
+            owner.arducamStreaming = false;
+            owner.arducamFrameSinceResume = false;
             owner.arducamClosed = true;
         }
         if (toClose != null) {
@@ -221,6 +236,16 @@ public class Vision {
     private List<AprilTagDetection> latestDetections = Collections.emptyList();
     private final FrameFreshness frameFreshness = new FrameFreshness();
     private Field.HiveState inferredHiveState;
+    // ArduCam demand gating: AprilTag processing is the expensive part of
+    // vision and tags are only read during hive lineup, so the portal
+    // streams only while a consumer demands it. Default off (including
+    // init and all of teleop); lineup legs demand it on their final
+    // approach (warm-up) and release it when lineup ends.
+    private boolean visionStarted;
+    private boolean arducamStreamingNeeded;
+    private boolean arducamStreaming;
+    private long arducamResumeNanos;
+    private boolean arducamFrameSinceResume;
 
     public Vision(HardwareMap hardwareMap, AllianceColor allianceColor) {
         this(allianceColor, hardwareMap);
@@ -266,6 +291,12 @@ public class Vision {
             arducam = buildArducam(hardwareMap);
             openArducam = arducam;
             openArducamOwner = this;
+            // Demand gating: the portal streams from build, but tags are
+            // only read during hive lineup, so stop it immediately. No
+            // AprilTag processing during init; lineup demand resumes it
+            // (setArducamStreamingNeeded). Build-then-stop is the safe
+            // order: the portal has opened the camera before we pause it.
+            arducam.stopStreaming();
         }
         registerPortalGuard();
     }
@@ -360,8 +391,76 @@ public class Vision {
         // with no vision at all and no retry. Record the attempt and let
         // update() retry until the active pipeline matches.
         attemptPipelineSwitch(Clock.SYSTEM.nowNanos());
-        // The portal already streams from construction.
+        visionStarted = true;
+        // Demand gating: start() alone does not stream the ArduCam. Only
+        // resume if a consumer already demanded it (e.g. VisionTest);
+        // lineup legs demand it later, on their final approach.
+        if (arducamStreamingNeeded && !arducamStreaming) {
+            resumeArducam();
+        }
+    }
+
+    /**
+     * ArduCam streaming demand. AprilTag processing runs only while this
+     * is true: hive lineup (and the vision test OpModes) demand it, init
+     * and teleop never do, so the CPU cost is paid only for the seconds
+     * lineup actually reads tags. Lineup legs set it on their final
+     * approach leg, {@link #ARDUCAM_WARMUP_SEC} or more before the lineup
+     * wait, and clear it when lineup ends — every exit path, so demand
+     * never leaks across shot cycles.
+     *
+     * <p>Idempotent and safe in any state: before start() it only records
+     * demand (start() resumes), after stop()/close it is a no-op. On
+     * resume, detections/freshness/inferred state from before the stop
+     * are invalidated, and update() discards any buffered pre-resume
+     * frame, so tag-seen can never fire on a stale frame. On release the
+     * same invalidation runs, so anyAllianceFiducial* read false while
+     * stopped.
+     */
+    public void setArducamStreamingNeeded(boolean needed) {
+        if (arducamClosed || arducam == null) {
+            arducamStreamingNeeded = false;
+            return;
+        }
+        arducamStreamingNeeded = needed;
+        if (needed && visionStarted && !arducamStreaming) {
+            resumeArducam();
+        } else if (!needed && arducamStreaming) {
+            arducamStreaming = false;
+            arducamFrameSinceResume = false;
+            invalidateArducamFrames();
+            arducam.stopStreaming();
+        }
+    }
+
+    private void resumeArducam() {
+        invalidateArducamFrames();
+        arducamFrameSinceResume = false;
+        arducamResumeNanos = Clock.SYSTEM.nowNanos();
+        arducamStreaming = true;
         arducam.resumeStreaming();
+    }
+
+    private void invalidateArducamFrames() {
+        latestDetections = Collections.emptyList();
+        frameFreshness.invalidate();
+        inferredHiveState = null;
+    }
+
+    /** True while the ArduCam portal is resumed (demand on, post-start). */
+    public boolean isArducamStreaming() {
+        return arducamStreaming && !arducamClosed;
+    }
+
+    /**
+     * Streaming state for telemetry: "closed", "stopped" (no demand),
+     * "warming" (resumed, no post-resume frame yet), or "streaming"
+     * (frames landing). Warming duration is the real resume latency.
+     */
+    public String getArducamStreamingState() {
+        if (arducamClosed || arducam == null) return "closed";
+        if (!arducamStreaming) return "stopped";
+        return arducamFrameSinceResume ? "streaming" : "warming";
     }
 
     /** One pipeline-switch POST, recorded for telemetry. Never throws. */
@@ -402,6 +501,9 @@ public class Vision {
      * Idempotent: a double stopEverything must not double-close.
      */
     public void stop() {
+        arducamStreamingNeeded = false;
+        arducamStreaming = false;
+        arducamFrameSinceResume = false;
         try {
             limelight3A.stop();
         } finally {
@@ -432,6 +534,12 @@ public class Vision {
         }
         latestResult = limelight3A.getLatestResult();
         ensureDetectorPipeline(Clock.SYSTEM.nowNanos());
+        if (!arducamStreaming) {
+            // Demand gating: no AprilTag polling at all while stopped
+            // (init, teleop, auto outside lineup). Detections were
+            // invalidated on release, so tag-seen reads false here.
+            return;
+        }
         // Fresh means a frame was actually processed, not that update()
         // ran: getFreshDetections() returns the new list once per
         // processed frame and null otherwise. The old poll-time stamp
@@ -440,7 +548,15 @@ public class Vision {
         // latest list stands, so detections()/anyAllianceFiducialLatest
         // keep reading the most recent processed frame.
         ArrayList<AprilTagDetection> fresh = arducam.getFreshDetections();
+        if (fresh != null && isPreResumeFrame(fresh)) {
+            // Buffered frame from before the resume (captured while the
+            // portal was stopped or in a previous lineup): discarding it
+            // is what keeps the plain latest-result tag rule honest
+            // under demand gating. The next processed frame replaces it.
+            fresh = null;
+        }
         if (fresh != null) {
+            arducamFrameSinceResume = true;
             latestDetections = Collections.unmodifiableList(new ArrayList<>(fresh));
             // Fresh delivery is not fresh capture: a queued frame may predate
             // arrival, so a plausible capture stamp wins. An implausible one
@@ -459,8 +575,42 @@ public class Vision {
         inferredHiveState = inferFieldHiveStateFromTags(inferredHiveState);
     }
 
+    /**
+     * True for a tag-bearing frame that cannot be proven post-resume:
+     * captured at/before the resume (plausible stamp), or carrying an
+     * implausible stamp while no post-resume frame has landed yet (a
+     * buffered frame in a wrong clock domain is indistinguishable from a
+     * genuine first frame, so the first one is sacrificed; the next
+     * processed frame, one frame period later, counts). Empty frames
+     * carry no tag risk and are never pre-resume.
+     */
+    private boolean isPreResumeFrame(ArrayList<AprilTagDetection> fresh) {
+        if (fresh.isEmpty()) return false;
+        long captureNanos = fresh.get(0).frameAcquisitionNanoTime;
+        long captureAgeNanos = Clock.SYSTEM.nowNanos() - captureNanos;
+        boolean plausible = captureAgeNanos >= -FrameFreshness.MAX_PLAUSIBLE_CAPTURE_FUTURE_NANOS
+                && captureAgeNanos <= FrameFreshness.MAX_PLAUSIBLE_CAPTURE_AGE_NANOS;
+        if (plausible) {
+            return captureNanos - arducamResumeNanos <= 0;
+        }
+        return !arducamFrameSinceResume;
+    }
+
+    /** Test seam: pretend streaming resumed at {@code resumeNanos}, so a
+     * frame captured after that instant counts as post-resume. */
+    void setArducamResumeNanosForTest(long resumeNanos) {
+        arducamResumeNanos = resumeNanos;
+        // Backdating the resume simulates continuous streaming since then,
+        // which includes post-resume frames having already landed.
+        arducamFrameSinceResume = true;
+    }
+
     /** Test seam: pretend the ArduCam just observed these detections at {@code observedNanos}. */
     void injectDetections(List<AprilTagDetection> detections, long observedNanos) {
+        // The seam asserts a frame was observed, which on the robot only
+        // happens while streaming on demand.
+        arducamStreaming = true;
+        arducamFrameSinceResume = true;
         latestDetections = detections == null
                 ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(detections));
@@ -474,7 +624,7 @@ public class Vision {
 
     /** Single-tag detections from the latest ArduCam poll (cluster detections carry no tag id and are skipped). */
     public List<AprilTagSingleDetection> detections() {
-        if (arducamClosed) return Collections.emptyList();
+        if (arducamClosed || !arducamStreaming) return Collections.emptyList();
         List<AprilTagSingleDetection> singles = new ArrayList<>();
         for (AprilTagDetection detection : latestDetections) {
             if (detection instanceof AprilTagSingleDetection) {
@@ -747,6 +897,7 @@ public class Vision {
                 + " Pipeline=" + getActivePipelineIndex()
                 + " DesiredPipeline=" + getDesiredPipelineIndex()
                 + " PipelineSwitch=" + getPipelineSwitchState()
+                + " ArduCam=" + getArducamStreamingState()
                 + " TagCount=" + detections().size()
                 + " VisibleTagIds=" + visibleTagIds()
                 + " AnyAllianceTag=" + anyAllianceFiducial()

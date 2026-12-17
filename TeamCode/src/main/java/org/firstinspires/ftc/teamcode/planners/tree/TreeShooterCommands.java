@@ -162,6 +162,12 @@ public final class TreeShooterCommands {
         public boolean switchedSides() { return switched; }
 
         @Override public void start() {
+            // Demand ArduCam streaming for the VISION phase. The settle
+            // phase (and warmUpArducam on the approach leg, where the leg
+            // runs it) is the warm-up lead; released at beginFeed/end.
+            if (robot.vision != null) {
+                robot.vision.setArducamStreamingNeeded(true);
+            }
             shotSide = intendedSide;
             poseSettled = false;
             tagSeen = false;
@@ -280,6 +286,8 @@ public final class TreeShooterCommands {
         }
 
         private void beginFeed() {
+            // Lineup decided: tags are not read during the feed.
+            ShooterCommands.releaseArducam(robot);
             poseSettled = poseSettled
                     && settledAt(robot, TreeState.poseFor(shotSide), Constants.Tree.Shoot.POSITION_TOLERANCE_IN);
             if (!poseSettled) warn("Feeding a planned attempt without measured pose readiness");
@@ -294,6 +302,9 @@ public final class TreeShooterCommands {
         @Override public Status status() { return Status.of(phase != Phase.DONE); }
 
         @Override public void end(EndCondition condition) {
+            // Every exit path releases streaming demand (idempotent;
+            // beginFeed already released on the natural path).
+            ShooterCommands.releaseArducam(robot);
             if (condition == EndCondition.INTERRUPTED) {
                 if (phase == Phase.SWITCH && sideSwitch != null) {
                     sideSwitch.invalidate();

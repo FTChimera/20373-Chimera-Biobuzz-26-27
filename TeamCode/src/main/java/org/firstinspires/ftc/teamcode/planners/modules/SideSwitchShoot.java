@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
+import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import com.rmsftc.utils.math.Pose;
@@ -150,8 +151,10 @@ public final class SideSwitchShoot {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
                 DrivetrainCommands.followForIntake(robot.follower, toGarden, outboundFollowTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
+                ShooterCommands.warmUpArducam(robot),
                 DrivetrainCommands.followWithTimeout(robot.follower, back, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
-                TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.GARDEN));
+                TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.GARDEN))
+                .finallyDo(() -> ShooterCommands.releaseArducam(robot));
     }
 
     /**
@@ -172,10 +175,14 @@ public final class SideSwitchShoot {
                 Commands.runOnce(robot.intake::setFullPower),
                 DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, flowerHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                 Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                ShooterCommands.warmUpArducam(robot),
                 Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, back, returnFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                 DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
-                .finallyDo(() -> robot.intake.setDeployed(false));
+                .finallyDo(() -> {
+                    robot.intake.setDeployed(false);
+                    ShooterCommands.releaseArducam(robot);
+                });
     }
 
     /**
@@ -482,8 +489,10 @@ public final class SideSwitchShoot {
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
+                    ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS));
+                    TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS))
+                    .finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
     }
 
@@ -502,8 +511,10 @@ public final class SideSwitchShoot {
         @Override
         protected Command buildCommand() {
             return Commands.sequence(
+                    ShooterCommands.warmUpArducam(robot),
                     DrivetrainCommands.followWithTimeout(robot.follower, () -> pathToShoot, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
-                    TreeShooterCommands.shootPreloads(robot, state));
+                    TreeShooterCommands.shootPreloads(robot, state))
+                    .finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
 
         @NonNull

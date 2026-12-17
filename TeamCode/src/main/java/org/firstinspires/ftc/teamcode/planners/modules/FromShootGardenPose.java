@@ -125,11 +125,15 @@ public class FromShootGardenPose {
                     Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing west, then turn in place
                     // to the shoot heading.
+                    ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
-            ).finallyDo(() -> robot.intake.setDeployed(false));
+            ).finallyDo(() -> {
+                robot.intake.setDeployed(false);
+                ShooterCommands.releaseArducam(robot);
+            });
         }
 
         @Override
@@ -404,10 +408,11 @@ public class FromShootGardenPose {
                     // Bounded like the tree version: an unbounded
                     // follow() would hang the whole auto on a wedged robot
                     // until the 5 s park window.
+                    ShooterCommands.warmUpArducam(robot),
                     DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
-            );
+            ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
 
         @Override
