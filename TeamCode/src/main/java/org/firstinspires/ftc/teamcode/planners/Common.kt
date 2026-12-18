@@ -734,6 +734,16 @@ object Constants {
             // SHOOT_APPROACH_TIMEOUT_MS is a SEPARATE 10000 ms leaf from
             // Timings.gardenIntakeTimeoutMs (5000 ms): different meaning.
             const val SHOOT_SETTLE_MS = 1500.0
+            // Bounded VISION-phase wait before the tree switches sides
+            // (or feeds blind). Deliberately NOT
+            // Timings.hiveLineupTimeoutTime (10 s, the plain legs'
+            // lineup wait): the camera warmed up on the approach leg
+            // and tags normally appear in <1 s, so 2 s here is ample,
+            // and a 10 s wait after arriving at the wrong side puts
+            // the switch decision so late that the park interrupt
+            // cancels it -- the robot never switches. The settle phase
+            // before VISION adds up to SHOOT_SETTLE_MS on top.
+            const val VISION_WAIT_MS = 2000.0
             const val SETTLE_DWELL_MS = 150.0
             const val POSITION_TOLERANCE_IN = 2.0
             const val HEADING_TOLERANCE_DEG = 3.0

@@ -46,7 +46,7 @@ public class TreeShooterCommandsTest {
 
     @Test
     public void plainRuleNoTagWaitsBoundedTimeBeforeDeciding() {
-        double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
+        double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
         assertEquals(TreeShooterCommands.VisionDecision.WAIT,
                 TreeShooterCommands.decideVisionAction(false, 0, false, 0));
         assertEquals(TreeShooterCommands.VisionDecision.WAIT,
@@ -54,8 +54,21 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void treeVisionWaitIsShortEnoughToSwitchInsideAuto() {
+        // The tree wait must not reuse the plain-leg hive lineup timeout
+        // (10 s): arriving at the wrong side around t=14 s, a 10 s wait
+        // puts the switch decision at t=24 s and the park interrupt
+        // cancels the switch/feed, so the robot never switches. Tags
+        // normally appear in <1 s and the camera warmed up on the
+        // approach leg, so 2 s in the VISION phase is the bound.
+        assertTrue(Constants.Tree.Shoot.VISION_WAIT_MS <= 2000.0);
+        assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
+                TreeShooterCommands.decideVisionAction(false, 2000, false, 0));
+    }
+
+    @Test
     public void plainRuleNoTagAfterWaitSwitchesOnceWhenSafe() {
-        double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
+        double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
                 TreeShooterCommands.decideVisionAction(false, waitMs, false, 0));
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
@@ -64,14 +77,14 @@ public class TreeShooterCommandsTest {
 
     @Test
     public void plainRuleNoTagAfterSwitchFeedsBlindInsteadOfSwitchingAgain() {
-        double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
+        double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
         assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
                 TreeShooterCommands.decideVisionAction(false, waitMs, true, 0));
     }
 
     @Test
     public void plainRuleNoTagWithoutSafeSwitchFeedsBlind() {
-        double waitMs = Constants.Timings.hiveLineupTimeoutTime * 1000.0;
+        double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
         // Unsettled no longer blocks the switch (settled gate removed):
         // no tag + in-tolerance position now switches instead of blind-feeding.
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,

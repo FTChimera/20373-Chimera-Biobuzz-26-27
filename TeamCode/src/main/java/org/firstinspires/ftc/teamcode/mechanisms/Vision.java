@@ -175,6 +175,7 @@ public class Vision {
             owner.arducamStreamingNeeded = false;
             owner.arducamStreaming = false;
             owner.arducamFrameSinceResume = false;
+            owner.arducamPreResumeFrameSacrificed = false;
             owner.arducamClosed = true;
         }
         if (toClose != null) {
@@ -246,6 +247,11 @@ public class Vision {
     private boolean arducamStreaming;
     private long arducamResumeNanos;
     private boolean arducamFrameSinceResume;
+    // The one implausible-stamp tag frame sacrificed after each resume
+    // (see isPreResumeFrame). Recorded so the NEXT tag frame counts;
+    // without this, every tag frame is "the first" and tag-seen never
+    // fires while tags stay in view.
+    private boolean arducamPreResumeFrameSacrificed;
 
     public Vision(HardwareMap hardwareMap, AllianceColor allianceColor) {
         this(allianceColor, hardwareMap);
@@ -428,6 +434,7 @@ public class Vision {
         } else if (!needed && arducamStreaming) {
             arducamStreaming = false;
             arducamFrameSinceResume = false;
+            arducamPreResumeFrameSacrificed = false;
             invalidateArducamFrames();
             arducam.stopStreaming();
         }
@@ -436,6 +443,7 @@ public class Vision {
     private void resumeArducam() {
         invalidateArducamFrames();
         arducamFrameSinceResume = false;
+        arducamPreResumeFrameSacrificed = false;
         arducamResumeNanos = Clock.SYSTEM.nowNanos();
         arducamStreaming = true;
         arducam.resumeStreaming();
@@ -504,6 +512,7 @@ public class Vision {
         arducamStreamingNeeded = false;
         arducamStreaming = false;
         arducamFrameSinceResume = false;
+        arducamPreResumeFrameSacrificed = false;
         try {
             limelight3A.stop();
         } finally {
@@ -553,6 +562,12 @@ public class Vision {
             // portal was stopped or in a previous lineup): discarding it
             // is what keeps the plain latest-result tag rule honest
             // under demand gating. The next processed frame replaces it.
+            // An implausible-stamp discard is the one sacrificed frame:
+            // record it, or every later tag frame is discarded as
+            // another "first" frame and tag-seen never fires.
+            if (hasImplausibleCaptureStamp(fresh)) {
+                arducamPreResumeFrameSacrificed = true;
+            }
             fresh = null;
         }
         if (fresh != null) {
@@ -586,14 +601,18 @@ public class Vision {
      */
     private boolean isPreResumeFrame(ArrayList<AprilTagDetection> fresh) {
         if (fresh.isEmpty()) return false;
-        long captureNanos = fresh.get(0).frameAcquisitionNanoTime;
-        long captureAgeNanos = Clock.SYSTEM.nowNanos() - captureNanos;
-        boolean plausible = captureAgeNanos >= -FrameFreshness.MAX_PLAUSIBLE_CAPTURE_FUTURE_NANOS
-                && captureAgeNanos <= FrameFreshness.MAX_PLAUSIBLE_CAPTURE_AGE_NANOS;
-        if (plausible) {
-            return captureNanos - arducamResumeNanos <= 0;
+        if (!hasImplausibleCaptureStamp(fresh)) {
+            return fresh.get(0).frameAcquisitionNanoTime - arducamResumeNanos <= 0;
         }
-        return !arducamFrameSinceResume;
+        return !arducamFrameSinceResume && !arducamPreResumeFrameSacrificed;
+    }
+
+    /** True when the frame's capture stamp cannot be in the nanoTime domain. */
+    private boolean hasImplausibleCaptureStamp(ArrayList<AprilTagDetection> fresh) {
+        long captureAgeNanos = Clock.SYSTEM.nowNanos()
+                - fresh.get(0).frameAcquisitionNanoTime;
+        return captureAgeNanos < -FrameFreshness.MAX_PLAUSIBLE_CAPTURE_FUTURE_NANOS
+                || captureAgeNanos > FrameFreshness.MAX_PLAUSIBLE_CAPTURE_AGE_NANOS;
     }
 
     /** Test seam: pretend streaming resumed at {@code resumeNanos}, so a
@@ -603,6 +622,7 @@ public class Vision {
         // Backdating the resume simulates continuous streaming since then,
         // which includes post-resume frames having already landed.
         arducamFrameSinceResume = true;
+        arducamPreResumeFrameSacrificed = true;
     }
 
     /** Test seam: pretend the ArduCam just observed these detections at {@code observedNanos}. */
@@ -611,6 +631,7 @@ public class Vision {
         // happens while streaming on demand.
         arducamStreaming = true;
         arducamFrameSinceResume = true;
+        arducamPreResumeFrameSacrificed = true;
         latestDetections = detections == null
                 ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(detections));

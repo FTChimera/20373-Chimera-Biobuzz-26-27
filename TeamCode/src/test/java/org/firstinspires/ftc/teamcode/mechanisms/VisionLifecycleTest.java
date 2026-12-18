@@ -363,4 +363,36 @@ public class VisionLifecycleTest {
             }
         }
     }
+
+    @Test public void implausibleStampTagFramesCountAfterTheFirstSacrificedFrame() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                vision.start();
+                vision.setArducamStreamingNeeded(true);
+                // Capture stamp in a wrong clock domain (tiny camera-clock
+                // value): the first tag-bearing frame after resume is
+                // sacrificed as possibly buffered, but the sacrifice must
+                // be recorded. If it is not, every later tag frame is
+                // also "the first" and tag-seen never fires while tags
+                // stay in view -- the Garden Solo other-side no-shoot.
+                when(vision.arducam.getFreshDetections()).thenReturn(
+                        new ArrayList<AprilTagDetection>(
+                                Collections.singletonList(tag(34, 1_000_000L))));
+                vision.update();
+                assertFalse(vision.anyAllianceFiducialLatest());
+                assertEquals("warming", vision.getArducamStreamingState());
+
+                // The next processed frame counts, one frame period later.
+                when(vision.arducam.getFreshDetections()).thenReturn(
+                        new ArrayList<AprilTagDetection>(
+                                Collections.singletonList(tag(34, 2_000_000L))));
+                vision.update();
+                assertTrue(vision.anyAllianceFiducialLatest());
+                assertEquals("streaming", vision.getArducamStreamingState());
+            } finally {
+                vision.stop();
+            }
+        }
+    }
 }

@@ -119,7 +119,9 @@ public final class TreeShooterCommands {
                                              boolean switched,
                                              double positionError, boolean allowSideSwitch) {
         if (tagSeen) return VisionDecision.SHOOT;
-        if (visionElapsedMs < Constants.Timings.hiveLineupTimeoutTime * 1000.0) return VisionDecision.WAIT;
+        // Tree-specific bound, not the plain legs' 10 s lineup timeout:
+        // see Constants.Tree.Shoot.VISION_WAIT_MS.
+        if (visionElapsedMs < Constants.Tree.Shoot.VISION_WAIT_MS) return VisionDecision.WAIT;
         if (allowSideSwitch && canSwitchSides(switched, positionError)) return VisionDecision.SWITCH;
         return VisionDecision.BLIND_FEED;
     }

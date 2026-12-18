@@ -32,10 +32,14 @@ import static org.junit.Assert.*;
 /**
  * Full runOpMode for the Plan auto: only createRobot is overridden;
  * no leg, cycle or mechanism is replaced. The no-tag sim burns the
- * full 10 s lineup wait per shoot, so the auto only completes the
- * preload feed in 30 s — the same worst case the plan autos pin — and
- * the park-stop must then end the match cleanly with the cycle
- * interrupted, not failed.
+ * tree's 2 s VISION wait per shoot (Constants.Tree.Shoot
+ * .VISION_WAIT_MS), so it gets past the preload feed and the garden
+ * leg to the loading side, decides to switch back, and the park-stop
+ * must then end the match cleanly. The sim plant does not finish the
+ * side-switch corridor inside its 10 s traverse bound, so the cycle
+ * may end failed on that timeout instead of interrupted by the park;
+ * either way the switch decision itself must have been reached --
+ * with the old 10 s wait it never was.
  */
 public class GardenSoloAutoSimulationTest {
     private static final long STEP_NS = 20_000_000;
@@ -96,10 +100,10 @@ public class GardenSoloAutoSimulationTest {
             Object plan = readField(runner.opMode().getClass(), runner.opMode(), "plan");
             assertTrue("The cycle plan must be scheduled", events.scheduled.contains(plan));
             assertTrue("Shutdown must leave no commands running", manager.scheduler().runningCommands().isEmpty());
-            // The no-tag sim only completes the preload feed in 30 s
-            // (each shoot burns the full 10 s lineup wait); the cycle
-            // must have run it, recorded the batch, and then been
-            // interrupted by the park — not failed.
+            // The no-tag sim completes the preload feed, runs the
+            // garden leg to loading, and reaches the switch decision
+            // (2 s VISION wait); the cycle must have recorded the
+            // preload batch.
             List<Double> feeds = completedFeedDurations(rig);
             assertTrue("Real preload batch must feed then stop: " + feeds, feeds.size() >= 1);
             for (double duration : feeds) {
@@ -118,7 +122,15 @@ public class GardenSoloAutoSimulationTest {
             GardenSoloLegSelector selector = (GardenSoloLegSelector) readField(
                     runner.opMode().getClass(), runner.opMode(), "selector");
             assertNotNull("Cycle must pick at least the preload leg", selector.lastSelection());
-            assertFalse("Cycle must be interrupted by the park, not failed", cycle.failed());
+            // The switch decision must be reached (garden leg selected
+            // and run); the only acceptable cycle failure in this
+            // no-tag sim is the sim plant not finishing the corridor
+            // inside the traverse bound.
+            assertEquals(TreeState.Selection.GARDEN_TO_LOADING, selector.lastSelection());
+            assertTrue("Cycle failed for an unexpected reason: "
+                    + state.controlPathFailure(),
+                    !cycle.failed()
+                            || state.controlPathFailure().contains("traversal timed out"));
             assertTrue("Measured drive motion must cover the legs", rig.distanceTravelled() > 40);
             // The tree shoot's VISION phase emits its own blind-feed
             // warning ("No alliance tag for garden preloads") -- it
