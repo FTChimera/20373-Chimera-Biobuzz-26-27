@@ -35,8 +35,12 @@ public class ShotContext {
     }
 
     /**
-     * Predicts the pose at ball release. The horizon is the measured control-loop
-     * latency, not projectile flight time.
+     * Predicts the pose at ball release. The horizon ({@code dt}) is the
+     * release delay — feed command to ball exit, transfer included
+     * ({@code SotmTuning.RELEASE_DELAY_SEC}) — not one loop period and
+     * not projectile flight time. Full velocity: the robot really
+     * travels this far before the ball leaves; the inheritance gain
+     * applies only to the launch-vector compensation.
      */
     public Pose poseAtRelease() {
         validate();

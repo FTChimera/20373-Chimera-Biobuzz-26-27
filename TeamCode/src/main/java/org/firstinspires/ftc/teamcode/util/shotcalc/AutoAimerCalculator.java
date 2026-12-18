@@ -42,20 +42,51 @@ public class AutoAimerCalculator {
      * in the shot calculators and read the same flag.
      */
     public void updatePedro(Pose robotPose, Velocity velocity, double latencySeconds, boolean sotm) {
-        if (robotPose == null || velocity == null) {
+        updatePedro(robotPose, velocity, latencySeconds, latencySeconds, sotm);
+    }
+
+    /**
+     * As {@link #updatePedro(Pose, Velocity, double, boolean)}, with the
+     * two horizons separated. {@code latencySeconds} (one loop dt) drives
+     * {@code correctedPose}, which park/leave/end-pose code reads as
+     * "where the robot is" — predicting that by the release delay would
+     * corrupt those. {@code releaseDelaySeconds} (feed command to ball
+     * exit) drives only the aim: the bearing is taken from the predicted
+     * release pose, with full (ungained) velocity, because the robot
+     * really travels that far before the ball leaves.
+     */
+    public void updatePedro(Pose robotPose, Velocity velocity, double latencySeconds,
+                            double releaseDelaySeconds, boolean sotm) {
+        updatePedro(robotPose, velocity, velocity, latencySeconds, releaseDelaySeconds, sotm);
+    }
+
+    /**
+     * As above, with raw and conditioned velocity separated:
+     * {@code velocity} (raw localizer) predicts {@code correctedPose};
+     * {@code sotmVelocity} (filtered/deadbanded/offset-corrected) drives
+     * the release-pose aim and heading compensation, where noise would
+     * otherwise wander the target heading.
+     */
+    public void updatePedro(Pose robotPose, Velocity velocity, Velocity sotmVelocity,
+                            double latencySeconds, double releaseDelaySeconds, boolean sotm) {
+        if (robotPose == null || velocity == null || sotmVelocity == null) {
             throw new IllegalArgumentException("Robot pose and velocity are required for Pedro auto-aim.");
         }
-        if (!Double.isFinite(latencySeconds) || latencySeconds < 0.0) {
+        if (!Double.isFinite(latencySeconds) || latencySeconds < 0.0
+                || !Double.isFinite(releaseDelaySeconds) || releaseDelaySeconds < 0.0) {
             throw new IllegalArgumentException("Auto-aim latency must be finite and nonnegative.");
         }
         this.pedro = true;
         correctedPose = sotm
                 ? PoseFactory.of(robotPose).exp(velocity, latencySeconds)
                 : PoseFactory.of(robotPose);
+        com.rmsftc.utils.math.Pose aimPose = sotm
+                ? PoseFactory.of(robotPose).exp(sotmVelocity, releaseDelaySeconds)
+                : correctedPose;
         Pose hivePose = hiveState.goalPose(color);
         targetHeading = Angle.normalize(Math.atan2(
-                hivePose.y() - correctedPose.y(),
-                hivePose.x() - correctedPose.x()
+                hivePose.y() - aimPose.y(),
+                hivePose.x() - aimPose.x()
         ));
         if (!sotm) {
             return;
@@ -72,8 +103,8 @@ public class AutoAimerCalculator {
         // the table the shooter runs differs from it by <1%, so the heading
         // error from that is under 0.2 deg.
         double distance = Math.hypot(
-                hivePose.x() - correctedPose.x(),
-                hivePose.y() - correctedPose.y());
+                hivePose.x() - aimPose.x(),
+                hivePose.y() - aimPose.y());
         double launchSpeed = ProjectileShotCalc.launchSpeed(
                 distance,
                 Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG,
@@ -84,7 +115,7 @@ public class AutoAimerCalculator {
             double shotDirY = Math.sin(targetHeading);
             double[] compensation = ProjectileShotCalc.compensate(
                     launchSpeed, Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG,
-                    velocity.vx, velocity.vy, shotDirX, shotDirY);
+                    sotmVelocity.vx, sotmVelocity.vy, shotDirX, shotDirY);
             if (compensation[0] > 0.0) {
                 targetHeading = Angle.normalize(targetHeading + compensation[1]);
             }

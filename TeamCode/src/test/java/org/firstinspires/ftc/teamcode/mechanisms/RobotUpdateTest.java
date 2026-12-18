@@ -85,7 +85,7 @@ public class RobotUpdateTest {
             verify(robot.vision).update();
             verify(robot.field).setHiveState(any(Field.HiveState.class));
             verify(robot.autoAimerCalculator).setHiveState(any(Field.HiveState.class));
-            verify(robot.autoAimerCalculator).updatePedro(any(), any(), anyDouble(), anyBoolean());
+            verify(robot.autoAimerCalculator).updatePedro(any(), any(), any(), anyDouble(), anyDouble(), anyBoolean());
             verify(robot, times(smartIntake ? 1 : 0)).smartIntakeUpdate();
             verify(robot, times(smartShooter ? 1 : 0)).smartShooterUpdate();
             verify(robot.intake).update();
@@ -120,7 +120,7 @@ public class RobotUpdateTest {
         doAnswer(synchronous).when(robot.field).setHiveState(any());
         doAnswer(synchronous).when(robot.autoAimerCalculator).setHiveState(any());
         doAnswer(synchronous).when(robot.autoAimerCalculator)
-                .updatePedro(any(), any(), anyDouble(), anyBoolean());
+                .updatePedro(any(), any(), any(), anyDouble(), anyDouble(), anyBoolean());
         doAnswer(synchronous).when(robot).smartIntakeUpdate();
         doAnswer(synchronous).when(robot).smartShooterUpdate();
         doAnswer(synchronous).when(robot.intake).update();
@@ -154,7 +154,7 @@ public class RobotUpdateTest {
         order.verify(robot.autoAimerCalculator).updatePedro(argThat(actual ->
                         actual.x() == pose.x() && actual.y() == pose.y()
                                 && actual.heading() == pose.heading()), same(rig.drive.velocity),
-                eq(0.02), eq(true));
+                any(), eq(0.02), anyDouble(), eq(true));
         order.verify(robot.follower).update(0.02);
         order.verify(robot).smartIntakeUpdate();
         order.verify(robot).smartShooterUpdate();
@@ -221,8 +221,8 @@ public class RobotUpdateTest {
             robot.update();
             assertEquals(delta / 1e9, robot.getDt(), 1e-12);
             verify(robot.follower).update(delta / 1e9);
-            verify(robot.autoAimerCalculator).updatePedro(any(), any(), eq(delta / 1e9),
-                    eq(Shooter.useSotm.get()));
+            verify(robot.autoAimerCalculator).updatePedro(any(), any(), any(), eq(delta / 1e9),
+                    anyDouble(), eq(Shooter.useSotm.get()));
         }
         assertEquals(0.157, robot.getOpModeTimeSeconds(), 1e-12);
         robot.stopEverything();

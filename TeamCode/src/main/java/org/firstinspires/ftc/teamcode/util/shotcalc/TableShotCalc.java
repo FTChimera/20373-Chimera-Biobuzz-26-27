@@ -27,6 +27,16 @@ public class TableShotCalc implements ShotCalculator {
         }
         double distanceToTarget = ctx.distanceToTarget();
         debug+=("\ndistanceToTarget: ");debug+=(String.format(Locale.US, "(%.2f)", distanceToTarget));
+        if (ctx.sotm && !inTableRange(distanceToTarget)) {
+            // Motion feed gate: outside the calibrated table range the
+            // clamped speed is a guess, and on the move a guessed speed
+            // plus compensation is a miss. 0 ticks = do not shoot (the
+            // up-to-speed gate stays false, so auto-fire never feeds).
+            // Stationary shots keep the old clamping behavior — auto
+            // poses are known and may sit outside the table.
+            debug+=("\noutside table range: no shot");
+            return recordSolution(new ShotSolution(0.0, 0.0));
+        }
         double mainVelocity = interpolate(Constants.Shooter.Table.shooterMap, distanceToTarget);
         double counterRollerVelocity = interpolate(Constants.Shooter.Table.counterRollerMap, distanceToTarget);
         if (ctx.sotm && ctx.velocity != null) {
@@ -46,6 +56,19 @@ public class TableShotCalc implements ShotCalculator {
                     counterRollerVelocity, ctx.velocity.vx, ctx.velocity.vy, shotDirX, shotDirY);
         }
         return recordSolution(new ShotSolution(mainVelocity, counterRollerVelocity));
+    }
+
+    /**
+     * True when {@code distance} is inside both tables' calibrated range
+     * (the overlap of shooterMap and counterRollerMap spans).
+     */
+    static boolean inTableRange(double distance) {
+        double min = Math.max(Constants.Shooter.Table.shooterMap.get(0).distance,
+                Constants.Shooter.Table.counterRollerMap.get(0).distance);
+        double max = Math.min(
+                Constants.Shooter.Table.shooterMap.get(Constants.Shooter.Table.shooterMap.size() - 1).distance,
+                Constants.Shooter.Table.counterRollerMap.get(Constants.Shooter.Table.counterRollerMap.size() - 1).distance);
+        return distance >= min && distance <= max;
     }
 
     /** Interpolates a distance -> velocity table, clamping outside its range. */

@@ -34,6 +34,8 @@ import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.game.LeaveZone;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.shotcalc.AutoAimerCalculator;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmTuning;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmVelocityFilter;
 
 import java.util.List;
 import java.util.Objects;
@@ -50,6 +52,9 @@ public class Robot {
     public Lights lights;
     public Vision vision;
     public AutoAimerCalculator autoAimerCalculator;
+    // Conditioned velocity for shoot-on-the-move (EMA + deadband +
+    // shooter-offset tangential term); updated once per tick.
+    public final SotmVelocityFilter sotmVelocityFilter = new SotmVelocityFilter();
     public final DriverTrims driverTrims = new DriverTrims();
     public Field field;
     private final LeaveZone leaveZone = new LeaveZone();
@@ -115,6 +120,7 @@ public class Robot {
         // Idempotent (DashboardVars tracks uploaded vars) and the var is
         // static, so repeated Robot constructions re-upload the same entry.
         DashboardVars.upload(Shooter.useSotm);
+        SotmTuning.uploadAll();
         // ftcsim provides no Limelight, ArduCam, or Prism device, so in sim
         // all three are replaced with no-hardware stubs; on the robot this is
         // unchanged.
@@ -239,7 +245,10 @@ public class Robot {
         runDegradedStage("Auto-aim update", () -> {
             updateHiveStateFromClosestHivePose();
             autoAimerCalculator.setHiveState(field.getHiveState());
-            autoAimerCalculator.updatePedro(getPose(), getVelocity(), dt, Shooter.useSotm.get());
+            // Filter once per tick, before aimer and shooter read it.
+            sotmVelocityFilter.update(getVelocity(), getHeading());
+            autoAimerCalculator.updatePedro(getPose(), getVelocity(), getSotmVelocity(), dt,
+                    SotmTuning.RELEASE_DELAY_SEC.get(), Shooter.useSotm.get());
         });
 
         // Y released (setAutoAlign not called this loop): drop the
@@ -455,6 +464,16 @@ public class Robot {
     /** Returns the Robot's velocity, relative to the field */
     public Velocity getVelocity() {
         return follower.localizer.velocity();
+    }
+
+    /**
+     * Velocity shoot-on-the-move math reads: EMA-filtered, deadbanded
+     * under the stationary threshold, plus the shooter-offset
+     * tangential term. Updated in the auto-aim stage each tick; before
+     * the first tick it is zero.
+     */
+    public Velocity getSotmVelocity() {
+        return sotmVelocityFilter.latest();
     }
 
     /** Returns the Robot's velocity, relative to the robot */
@@ -1024,9 +1043,10 @@ public class Robot {
         shooter.speedTrimPercent = driverTrims.speedTrimPercent();
         shooter.solveAndSetVelocity(
                 getPose(),
-                getVelocity(),
+                getSotmVelocity(),
                 field.getHiveState(),
-                getDt()
+                // Release-delay horizon for pose-at-release, not loop dt.
+                SotmTuning.RELEASE_DELAY_SEC.get()
         );
     }
 

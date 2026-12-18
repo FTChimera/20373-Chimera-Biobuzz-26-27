@@ -193,18 +193,35 @@ public class ShotCalculatorTest {
      */
     private static double compensatedTicks(double tableTicks, ShotContext context, Pose release) {
         double angle = Math.toRadians(Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG);
-        double wheelRadius = Constants.Shooter.ShotCalc.WHEEL_RADIUS_IN;
+        double wheelRadius = SotmTuning.EFFECTIVE_WHEEL_RADIUS_IN.get();
         int ticksPerRev = Constants.Shooter.SmartFlywheel.TICKS_PER_REV;
         double launchSpeed = tableTicks / ticksPerRev * 2.0 * Math.PI * wheelRadius;
         Pose target = context.targetPose();
         double shotAngle = Math.atan2(target.y() - release.y(), target.x() - release.x());
         double shotDirX = Math.cos(shotAngle);
         double shotDirY = Math.sin(shotAngle);
-        double vParallel = context.velocity.vx * shotDirX + context.velocity.vy * shotDirY;
-        double vPerp = -context.velocity.vx * shotDirY + context.velocity.vy * shotDirX;
+        double gain = SotmTuning.INHERITANCE_GAIN.get();
+        double vParallel = gain * (context.velocity.vx * shotDirX + context.velocity.vy * shotDirY);
+        double vPerp = gain * (-context.velocity.vx * shotDirY + context.velocity.vy * shotDirX);
         double launchHorizontal = launchSpeed * Math.cos(angle) - vParallel;
         double compensatedSpeed = Math.hypot(launchHorizontal, vPerp) / Math.cos(angle);
         return compensatedSpeed / (2.0 * Math.PI * wheelRadius) * ticksPerRev;
+    }
+
+    @Test
+    public void sotmRejectsOutsideTableRangeStationaryClamps() {
+        // Far outside the table (goal at 58.75, robot at x=-40): SOTM
+        // returns 0 ticks (do not shoot); stationary keeps clamping.
+        ShotContext moving = pollenContext(new Pose(-40, 60, 0));
+        moving.sotm = true;
+        moving.velocity = new Velocity(30, 0, 0);
+        ShotSolution rejected = ShotCalculator.table().calculateShot(moving);
+        assertEquals(0.0, rejected.flywheelTicksPerSecond, EPSILON);
+        assertEquals(0.0, rejected.counterRollerTicksPerSecond, EPSILON);
+
+        ShotContext still = pollenContext(new Pose(-40, 60, 0));
+        ShotSolution clamped = ShotCalculator.table().calculateShot(still);
+        assertTrue(clamped.flywheelTicksPerSecond > 0.0);
     }
 
     private ShotContext pollenContext(Pose robotPose) {

@@ -79,7 +79,7 @@ public class Shooter {
     public boolean reversing=false;
     private int target_main_velocity = 0;
     private int target_counter_velocity = 0;
-    double distToGoal = 0;
+    public double distToGoal = 0;
     /**
      * THE single shoot-on-the-move master flag: one boolean for all of SOTM.
      * When false (default) everything behaves stationary — raw-bearing aim,

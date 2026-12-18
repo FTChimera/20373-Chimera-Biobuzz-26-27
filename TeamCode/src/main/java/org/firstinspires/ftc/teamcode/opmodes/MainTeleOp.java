@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.CompTeleNames;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmTuning;
 import org.firstinspires.ftc.teamcode.util.dashboard.DashboardVars;
 import com.rmsftc.utils.DriveVector;
 
@@ -200,6 +201,11 @@ public class MainTeleOp extends ArchitecturalOpMode {
         DriveVector drive = new DriveVector(-controls.primary().left_stick_y,
                 -controls.primary().left_stick_x, -controls.primary().right_stick_x);
         boolean aligning = controls.autoAlignAndStartShoot().isPressed();
+        // Shoot-on-the-move speed cap: while auto-align/auto-fire is
+        // held, translation+turn scale down so the shot stays inside
+        // what compensation and the feed gates can handle. Tunable;
+        // 1.0 disables.
+        if (aligning) drive.scale(SotmTuning.DRIVE_SPEED_CAP_WHILE_ALIGNING.get());
         // Robot ignores drive during FOLLOW, but currently accepts it in HOLD.
         // Preserve the actual endpoint, not a new hold at the drifting pose.
         boolean parkHold = parkingInitiated && robot.follower.holding();
@@ -224,6 +230,11 @@ public class MainTeleOp extends ArchitecturalOpMode {
         boolean upToSpeed = robot.shooter.upToSpeed();
         boolean headingReady = headingReady(robot.aimHeading(),
                 robot.getHeading(), AUTO_FIRE_HEADING_TOLERANCE_DEGREES.get());
+        // Heading-rate gate: feeding while still swinging through the
+        // target heading throws the shot sideways even if the heading
+        // error is momentarily inside tolerance. Filtered omega, deg/s.
+        boolean headingRateReady = Math.abs(Math.toDegrees(robot.getSotmVelocity().omega))
+                <= SotmTuning.HEADING_RATE_GATE_DEG_PER_SEC.get();
 
         shooterMode = reverse ? ShooterMode.REVERSE
                 : panic ? ShooterMode.PANIC
@@ -243,7 +254,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
         else if (shooterMode == ShooterMode.PANIC) feedMode = FeedMode.PANIC;
         else if (eject) feedMode = FeedMode.EJECT;
         else if (shooterMode == ShooterMode.SMART && previous == ShooterMode.SMART
-                && autoFire && upToSpeed && headingReady) feedMode = FeedMode.FAST;
+                && autoFire && upToSpeed && headingReady && headingRateReady) feedMode = FeedMode.FAST;
         else if (slow) feedMode = FeedMode.SLOW;
         else if (manualFastStarted) feedMode = FeedMode.FAST;
         else feedMode = FeedMode.STOP;

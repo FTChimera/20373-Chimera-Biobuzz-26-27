@@ -105,9 +105,27 @@ public final class ProjectileShotCalc {
     public static double[] compensate(double launchSpeed, double angleDeg,
                                       double robotVelX, double robotVelY,
                                       double shotDirX, double shotDirY) {
+        return compensate(launchSpeed, angleDeg, robotVelX, robotVelY,
+                shotDirX, shotDirY, SotmTuning.INHERITANCE_GAIN.get());
+    }
+
+    /**
+     * {@link #compensate} with an explicit inheritance gain: the launch
+     * vector is {@code L = Vreq * s - gain * v_robot}. Gain 1.0 is the
+     * exact-vector form; drag decays the inherited velocity in flight,
+     * so fitted gains land below 1 (top-team fits 0.83-0.96, default
+     * 0.9). Gain 0 is the stationary shot. The gain is applied here and
+     * in {@link #compensateTicks} only — release-pose prediction uses
+     * the full robot velocity, because the robot really does travel
+     * that far during the release delay.
+     */
+    public static double[] compensate(double launchSpeed, double angleDeg,
+                                      double robotVelX, double robotVelY,
+                                      double shotDirX, double shotDirY,
+                                      double inheritanceGain) {
         double horizontal = launchSpeed * Math.cos(Math.toRadians(angleDeg));
-        double vParallel = robotVelX * shotDirX + robotVelY * shotDirY;
-        double vPerp = -robotVelX * shotDirY + robotVelY * shotDirX;
+        double vParallel = inheritanceGain * (robotVelX * shotDirX + robotVelY * shotDirY);
+        double vPerp = inheritanceGain * (-robotVelX * shotDirY + robotVelY * shotDirX);
         double launchHorizontal = horizontal - vParallel;
         double headingOffset = Math.atan2(-vPerp, launchHorizontal);
         return new double[]{launchHorizontal, headingOffset};
@@ -127,15 +145,36 @@ public final class ProjectileShotCalc {
     public static double compensateTicks(double ticksPerSecond,
                                          double robotVelX, double robotVelY,
                                          double shotDirX, double shotDirY) {
-        double launchSpeed = linearSpeed(ticksPerSecond, Constants.Shooter.ShotCalc.WHEEL_RADIUS_IN);
+        return compensateTicks(ticksPerSecond, robotVelX, robotVelY, shotDirX, shotDirY,
+                SotmTuning.INHERITANCE_GAIN.get(),
+                SotmTuning.EFFECTIVE_WHEEL_RADIUS_IN.get());
+    }
+
+    /**
+     * {@link #compensateTicks} with explicit gain and effective wheel
+     * radius. The radius cannot cancel out: it sets how many in/s of
+     * launch speed one tick/s means, which is exactly the scale the
+     * robot-velocity subtraction is measured against. It is a single
+     * tunable ({@code SotmTuning.EFFECTIVE_WHEEL_RADIUS_IN}) because
+     * the physical radius (2.83 in) and the shot-table fit (~1.1 in
+     * effective, slip included) disagree and neither is measured for
+     * this conversion — calibrate by range inversion, see the SOTM
+     * tuning procedure.
+     */
+    public static double compensateTicks(double ticksPerSecond,
+                                         double robotVelX, double robotVelY,
+                                         double shotDirX, double shotDirY,
+                                         double inheritanceGain,
+                                         double effectiveWheelRadiusIn) {
+        double launchSpeed = linearSpeed(ticksPerSecond, effectiveWheelRadiusIn);
         double[] comp = compensate(launchSpeed, Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG,
-                robotVelX, robotVelY, shotDirX, shotDirY);
+                robotVelX, robotVelY, shotDirX, shotDirY, inheritanceGain);
         if (!(comp[0] > 0.0)) {
             return 0.0;
         }
-        double vPerp = -robotVelX * shotDirY + robotVelY * shotDirX;
+        double vPerp = inheritanceGain * (-robotVelX * shotDirY + robotVelY * shotDirX);
         double compensatedSpeed = Math.hypot(comp[0], vPerp)
                 / Math.cos(Math.toRadians(Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG));
-        return ticksPerSecond(compensatedSpeed, Constants.Shooter.ShotCalc.WHEEL_RADIUS_IN);
+        return ticksPerSecond(compensatedSpeed, effectiveWheelRadiusIn);
     }
 }

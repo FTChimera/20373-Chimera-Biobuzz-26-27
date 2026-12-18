@@ -51,13 +51,14 @@ public class AutoAimerCalculatorTest {
                 0.0, true);
 
         // Raw bearing to the goal is 0. Driving 30 in/s sideways (+y), the
-        // ball inherits that velocity, so the aim heading rotates AGAINST
-        // the drift by atan2(-30, Vreq) with Vreq = 217.455 * cos(64.0 deg)
-        // = 95.33 in/s: -0.30490 rad (-17.47 deg). A + sign here aims with
-        // the drift and doubles the miss (see ProjectileShotCalc).
-        // updatePedro wraps the heading with Angle.normalize to [0, 2pi),
-        // so the equivalent value here is 2pi - 0.30490 = 5.97829 rad.
-        assertEquals(5.978288244514477, calculator.getTargetHeading(), EPSILON);
+        // ball inherits gain * velocity (default gain 0.9, so 27 in/s),
+        // and the aim heading rotates AGAINST the drift by
+        // atan2(-27, Vreq) with Vreq = 95.33 in/s: -0.27599 rad. A + sign
+        // here aims with the drift and doubles the miss. updatePedro
+        // wraps the heading with Angle.normalize to [0, 2pi).
+        double expected = 2.0 * Math.PI + Math.atan2(
+                -SotmTuning.INHERITANCE_GAIN.get() * 30.0, 95.33);
+        assertEquals(expected, calculator.getTargetHeading(), 1e-3);
     }
 
     @Test
@@ -97,7 +98,31 @@ public class AutoAimerCalculatorTest {
                 new com.pedropathing.math.Velocity(0.0, -30.0, 0.0),
                 0.0, true);
 
-        // Same geometry, drift the other way: the offset mirrors to +17.47 deg.
-        assertEquals(0.3048970626651091, calculator.getTargetHeading(), EPSILON);
+        // Same geometry, drift the other way: the offset mirrors sign,
+        // scaled by the inheritance gain (default 0.9).
+        assertEquals(Math.atan2(SotmTuning.INHERITANCE_GAIN.get() * 30.0, 95.33),
+                calculator.getTargetHeading(), 1e-3);
+    }
+
+    @Test
+    public void releaseDelayAimsFromReleasePoseCorrectedPoseStaysLoopDt() {
+        AutoAimerCalculator calculator = new AutoAimerCalculator(AllianceColor.RED);
+        // Driving +y at 30 in/s, loop dt 0.01, release delay 0.5 s:
+        // correctedPose (park/end-pose readers) moves only 0.3 in, while
+        // the aim bearing comes from 15 in ahead — target heading must
+        // differ from the no-delay aim.
+        calculator.updatePedro(
+                new com.pedropathing.math.Pose(20.0, 60.0, 0.0),
+                new com.pedropathing.math.Velocity(0.0, 30.0, 0.0),
+                0.01, 0.5, true);
+        assertEquals(60.3, calculator.getCorrectedPose().y(), 1e-6);
+        double withDelay = calculator.getTargetHeading();
+
+        AutoAimerCalculator noDelay = new AutoAimerCalculator(AllianceColor.RED);
+        noDelay.updatePedro(
+                new com.pedropathing.math.Pose(20.0, 60.0, 0.0),
+                new com.pedropathing.math.Velocity(0.0, 30.0, 0.0),
+                0.01, 0.01, true);
+        org.junit.Assert.assertTrue(Math.abs(withDelay - noDelay.getTargetHeading()) > 0.1);
     }
 }
