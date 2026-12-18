@@ -27,6 +27,7 @@ import org.firstinspires.ftc.teamcode.opmodes.auto.GardenSoloAutoSimulationTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.GardenSoloSimAutoTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.PedroToFtcTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.RlogWriterTest;
+import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterizationTest;
 import org.firstinspires.ftc.teamcode.util.autotune.SvaFitTest;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityControllerTest;
 import org.firstinspires.ftc.teamcode.util.control.filters.ExtendedKalmanFilterConvergenceTest;
@@ -74,6 +75,7 @@ import org.junit.runners.Suite;
         FromShootAnyPositionTest.class,
         SideSwitchShootTest.class,
         TreeStateTest.class,
+        ShooterCharacterizationTest.class,
         SvaFitTest.class,
         DoubleFlywheelFullVelocityControllerTest.class,
         ExtendedKalmanFilterConvergenceTest.class,

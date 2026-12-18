@@ -151,7 +151,7 @@ public class ShooterPIDSVATuner extends Procedure {
         Inputs.NumberField<Double> velocityHysteresisRpm = inputs.d("Velocity Hysteresis (Deadband) (RPM)")
                 .min(0.0).withDefault(DEFAULT_HYSTERESIS_RPM);
         Inputs.StringField feedforwardTestPowers = inputs.s("Feedforward Test Powers (comma-separated)")
-                .withDefault("0.15,0.25,0.35,0.50,0.75,1.00");
+                .withDefault("0.15,0.25,0.35,0.50,0.75,0.95");
         Inputs.NumberField<Double> feedforwardSettleTimeSecs = inputs.d("Feedforward Settle Time (seconds)")
                 .min(0.0).withDefault(DEFAULT_FEEDFORWARD_SETTLE_SECONDS);
         Inputs.Field<Boolean> tuneIntegralTerm = inputs.b("Tune Integral Term").withDefault(false);
@@ -247,15 +247,17 @@ public class ShooterPIDSVATuner extends Procedure {
             result(key(ch, "power velocity sign (+0.3 power)"), Integer.toString(ch.powerVelocitySign));
         }
 
-        // Phase 1: breakaway probe for kS, per motor.
-        List<Double> breakawayPowers = runOpMode(new BreakawayPhase(
+        // Phase 1: breakaway probe for kS, per motor. Each result
+        // carries the measured battery voltage at breakaway so the
+        // preliminary kS uses real volts, not the nominal input.
+        List<BreakawayResult> breakaways = runOpMode(new BreakawayPhase(
                 channels, ticksPerRev, voltageOn, nominalVolts));
-        if (breakawayPowers == null) {
+        if (breakaways == null) {
             abort("Breakaway phase ended without a result. A wheel did not break away or the phase was stopped. Try again.");
             return;
         }
         for (int i = 0; i < channels.size(); i++) {
-            if (breakawayPowers.get(i) == null) {
+            if (breakaways.get(i) == null) {
                 abort("Breakaway phase: motor '" + channels.get(i).name + "' did not break away. Try again.");
                 return;
             }
@@ -299,7 +301,8 @@ public class ShooterPIDSVATuner extends Procedure {
         List<Double> preliminaryKs = new ArrayList<>();
         List<Double> preliminaryKv = new ArrayList<>();
         for (int i = 0; i < channels.size(); i++) {
-            double[] preliminary = preliminaryKsKv(quasistaticSamples.get(i), breakawayPowers.get(i), voltageOn, nominalVolts);
+            double[] preliminary = preliminaryKsKv(quasistaticSamples.get(i), breakaways.get(i).power,
+                    breakaways.get(i).batteryVoltage, voltageOn, nominalVolts);
             preliminaryKs.add(preliminary[0]);
             preliminaryKv.add(preliminary[1]);
         }
@@ -320,11 +323,15 @@ public class ShooterPIDSVATuner extends Procedure {
             }
         }
 
-        // Fit per motor (pure math, no hardware).
+        // Fit per motor (pure math, no hardware). Samples are combined
+        // with quasistatic weighting (see combineWeighted): ~9 settled
+        // quasistatic means must not be drowned by hundreds of
+        // closed-loop dynamic loop samples.
         List<SvaFit.FitResult> fits = new ArrayList<>();
+        List<Double> quasistaticWeights = new ArrayList<>();
         for (int i = 0; i < channels.size(); i++) {
-            List<SvaFit.Sample> allSamples = new ArrayList<>(quasistaticSamples.get(i));
-            allSamples.addAll(dynamicSamples.get(i));
+            quasistaticWeights.add(quasistaticWeightEach(quasistaticSamples.get(i), dynamicSamples.get(i)));
+            List<SvaFit.Sample> allSamples = combineWeighted(quasistaticSamples.get(i), dynamicSamples.get(i));
             SvaFit.FitResult fit = SvaFit.fit(allSamples, voltageOn);
             if (!fit.accepted) {
                 abort("SVA fit rejected for motor '" + channels.get(i).name + "': " + fit.rejectReason + " Re-run the missing phase; no constants are reported.");
@@ -460,7 +467,8 @@ public class ShooterPIDSVATuner extends Procedure {
             result(key(ch, "relaySwitches"), Integer.toString(relayResult.switchCount));
             result(key(ch, "relayDiscardedCycles"), Integer.toString(relayResult.discardedCycleCount));
             result(key(ch, "relayWarnings"), relayResult.warnings.isEmpty() ? "none" : String.join("; ", relayResult.warnings));
-            result(key(ch, "breakawayPower"), format(breakawayPowers.get(i)));
+            result(key(ch, "breakawayPower"), format(breakaways.get(i).power));
+            result(key(ch, "breakawayVoltage (V, measured; NaN = nominal used)"), format(breakaways.get(i).batteryVoltage));
             result(key(ch, "preliminaryKs"), format(preliminaryKs.get(i)));
             result(key(ch, "preliminaryKv"), format(preliminaryKv.get(i)));
             result(key(ch, "fitRmse"), format(fit.rmse));
@@ -469,6 +477,10 @@ public class ShooterPIDSVATuner extends Procedure {
             result(key(ch, "fitSamplesUsed"), Integer.toString(fit.samplesUsed));
             result(key(ch, "fitSamplesExcluded"), Integer.toString(fit.samplesExcluded));
             result(key(ch, "fitWarnings"), fit.warnings.isEmpty() ? "none" : String.join("; ", fit.warnings));
+            result(key(ch, "fitRmseByPhase"), formatRmseByPhase(fit));
+            result(key(ch, "quasistaticSamples"), Integer.toString(quasistaticSamples.get(i).size()));
+            result(key(ch, "dynamicSamples"), Integer.toString(dynamicSamples.get(i).size()));
+            result(key(ch, "quasistaticWeightEach"), format(quasistaticWeights.get(i)));
             result(key(ch, "holdCheck"), holdChecks.get(i));
             result(key(ch, "targetRpm"), Integer.toString(targetRpmValue));
             result(key(ch, "ticksPerRev"), format(ticksPerRev));
@@ -524,10 +536,20 @@ public class ShooterPIDSVATuner extends Procedure {
         return powers;
     }
 
-    /** Preliminary kS (from breakaway) and kV (quasistatic line, intercept fixed at kS), in fitted units. */
+    /**
+     * Preliminary kS (from breakaway) and kV (quasistatic line,
+     * intercept fixed at kS), in fitted units. The breakaway power is
+     * converted with the battery voltage measured at breakaway when
+     * available (finite and positive), falling back to the nominal
+     * voltage input only when no valid reading was recorded -- using
+     * nominal volts on a sagging battery misstates kS by the sag
+     * fraction.
+     */
     static double[] preliminaryKsKv(List<SvaFit.Sample> quasistaticSamples, double breakawayPower,
-                                    boolean voltageOn, double nominalVolts) {
-        double kS = voltageOn ? breakawayPower * nominalVolts : breakawayPower;
+                                    double breakawayVoltage, boolean voltageOn, double nominalVolts) {
+        double volts = Double.isFinite(breakawayVoltage) && breakawayVoltage > 0.0
+                ? breakawayVoltage : nominalVolts;
+        double kS = voltageOn ? breakawayPower * volts : breakawayPower;
         double sumVv = 0.0;
         double sumYv = 0.0;
         for (SvaFit.Sample s : quasistaticSamples) {
@@ -537,6 +559,88 @@ public class ShooterPIDSVATuner extends Procedure {
         }
         double kV = sumVv > 0.0 ? sumYv / sumVv : 0.0;
         return new double[]{kS, kV};
+    }
+
+    /**
+     * Weight given to each usable quasistatic sample so the
+     * quasistatic phase and the dynamic phase carry equal total
+     * weight in the fit:
+     *
+     * <pre>w_q = (sum of weights of usable dynamic samples)
+     *       / (number of usable quasistatic samples)</pre>
+     *
+     * Dynamic samples keep their recorded weight (1.0 as recorded by
+     * {@link DynamicPhase}), so with the usual counts (~9 quasistatic
+     * means vs ~500 dynamic loop samples before decimation) each
+     * quasistatic mean counts as much as ~55 dynamic samples and the
+     * two phases contribute 50/50. "Usable" mirrors the main
+     * {@link SvaFit#fit} exclusions (finite values, |v| &gt;= 50,
+     * |power| &lt; 0.99 saturated samples excluded, positive weight)
+     * so the totals stay equal after the fit drops saturated/rest
+     * samples. Returns 1.0 when either phase has no usable samples
+     * (the fit then rejects or proceeds unweighted, as before).
+     */
+    static double quasistaticWeightEach(List<SvaFit.Sample> quasistaticSamples,
+                                        List<SvaFit.Sample> dynamicSamples) {
+        int usableQuasistatic = 0;
+        for (SvaFit.Sample s : quasistaticSamples) {
+            if (isUsableForWeighting(s)) {
+                usableQuasistatic++;
+            }
+        }
+        double dynamicTotalWeight = 0.0;
+        for (SvaFit.Sample s : dynamicSamples) {
+            if (isUsableForWeighting(s)) {
+                dynamicTotalWeight += s.weight;
+            }
+        }
+        if (usableQuasistatic == 0 || dynamicTotalWeight <= 0.0) {
+            return 1.0;
+        }
+        return dynamicTotalWeight / usableQuasistatic;
+    }
+
+    /** Mirrors the main SvaFit exclusions, for weighting totals only. */
+    private static boolean isUsableForWeighting(SvaFit.Sample s) {
+        return s != null && Double.isFinite(s.velocityTicksPerSec)
+                && Double.isFinite(s.accelerationTicksPerSecSq) && Double.isFinite(s.power)
+                && Double.isFinite(s.weight) && s.weight > 0.0
+                && Math.abs(s.velocityTicksPerSec) >= 50.0
+                && Math.abs(s.power) < 0.99;
+    }
+
+    /**
+     * Combines quasistatic + dynamic samples for the fit, re-creating
+     * each usable quasistatic sample with weight
+     * {@link #quasistaticWeightEach} (dynamic samples pass through
+     * unchanged). See that method for the exact formula and why:
+     * unweighted, hundreds of closed-loop dynamic samples dominate
+     * the ~9 settled quasistatic means that identify kS/kV.
+     */
+    static List<SvaFit.Sample> combineWeighted(List<SvaFit.Sample> quasistaticSamples,
+                                               List<SvaFit.Sample> dynamicSamples) {
+        double weightEach = quasistaticWeightEach(quasistaticSamples, dynamicSamples);
+        List<SvaFit.Sample> all = new ArrayList<>();
+        for (SvaFit.Sample s : quasistaticSamples) {
+            if (isUsableForWeighting(s)) {
+                all.add(new SvaFit.Sample(s.velocityTicksPerSec, s.accelerationTicksPerSecSq,
+                        s.power, s.batteryVoltage, s.phase, weightEach));
+            } else {
+                all.add(s);
+            }
+        }
+        all.addAll(dynamicSamples);
+        return all;
+    }
+
+    /** Per-phase weighted RMSE as "phase=value, ..." for result reporting. */
+    static String formatRmseByPhase(SvaFit.FitResult fit) {
+        if (fit.rmseByPhase.isEmpty()) {
+            return "none";
+        }
+        List<String> parts = new ArrayList<>();
+        fit.rmseByPhase.forEach((phase, rmse) -> parts.add(phase + "=" + format(rmse)));
+        return String.join(", ", parts);
     }
 
     /** Holding-power cross-check: fitted holding power at the target vs the measured quasistatic level nearest the target. */
@@ -603,6 +707,9 @@ public class ShooterPIDSVATuner extends Procedure {
             sb.append(fit.fittedInVolts ? " V" : " power");
             sb.append(", R^2=").append(format(fit.rSquared));
             sb.append(", samples=").append(fit.samplesUsed).append(".\n");
+            if (!fit.warnings.isEmpty()) {
+                sb.append("// Fit warnings: ").append(String.join("; ", fit.warnings)).append("\n");
+            }
             sb.append("// kS/kV/kA are in ").append(fit.fittedInVolts ? "volts" : "power units");
             sb.append(" (voltage compensation ").append(voltageOn ? "ON" : "OFF").append(").\n");
             sb.append("// TODO-USER-CONSTANTS: verify ticksPerRev and the shot table before use.\n");
@@ -900,8 +1007,19 @@ public class ShooterPIDSVATuner extends Procedure {
         }
     }
 
-    /** Breakaway probe: slow ramp 0 -> 0.35 over 6 s; power at first sustained motion is the result, per motor. */
-    static final class BreakawayPhase extends FlywheelPhase<List<Double>> {
+    /** Breakaway outcome per motor: power at first sustained motion and the battery voltage measured then (NaN when no valid reading). */
+    static final class BreakawayResult {
+        final double power;
+        final double batteryVoltage;
+
+        BreakawayResult(double power, double batteryVoltage) {
+            this.power = power;
+            this.batteryVoltage = batteryVoltage;
+        }
+    }
+
+    /** Breakaway probe: slow ramp 0 -> 0.35 over 6 s; power at first sustained motion (with measured battery voltage) is the result, per motor. */
+    static final class BreakawayPhase extends FlywheelPhase<List<BreakawayResult>> {
         static final double RAMP_SECONDS = 6.0;
         static final double PEAK_POWER = 0.35;
         static final double MOTION_THRESHOLD_TICKS_PER_SEC = 50.0;
@@ -915,12 +1033,12 @@ public class ShooterPIDSVATuner extends Procedure {
         }
 
         @Override
-        protected List<Double> runTuningOpMode() throws InterruptedException {
+        protected List<BreakawayResult> runTuningOpMode() throws InterruptedException {
             waitForStart();
             List<DcMotorEx> motors = openMotors();
             try {
                 List<VelocityFilter> filters = new ArrayList<>();
-                List<Double> breakawayPowers = new ArrayList<>();
+                List<BreakawayResult> breakawayPowers = new ArrayList<>();
                 List<Long> motionStarts = new ArrayList<>();
                 for (int i = 0; i < channels.size(); i++) {
                     filters.add(new VelocityFilter(VELOCITY_FILTER_TAU_SECONDS));
@@ -953,7 +1071,9 @@ public class ShooterPIDSVATuner extends Procedure {
                             if (motionStarts.get(i) < 0) {
                                 motionStarts.set(i, Clock.SYSTEM.nowNanos());
                             } else if ((Clock.SYSTEM.nowNanos() - motionStarts.get(i)) / 1e9 >= MOTION_SUSTAIN_SECONDS) {
-                                breakawayPowers.set(i, power);
+                                double vBatt = readBatteryVoltage();
+                                breakawayPowers.set(i, new BreakawayResult(power,
+                                        Double.isFinite(vBatt) && vBatt > 0.0 ? vBatt : Double.NaN));
                             }
                         } else {
                             motionStarts.set(i, -1L);
@@ -1161,8 +1281,27 @@ public class ShooterPIDSVATuner extends Procedure {
         }
     }
 
-    /** Dynamic trapezoid ramps: follows a velocity profile with the preliminary controller; regressor is profile acceleration. */
+    /**
+     * Dynamic trapezoid ramps: follows a velocity profile with the
+     * preliminary controller. The recorded acceleration regressor is
+     * the ACTUAL acceleration -- an EMA-filtered derivative (tau
+     * {@link #ACCEL_FILTER_TAU_SECONDS}) of the filtered velocity --
+     * not the profile acceleration: the wheel lags the profile and
+     * the controller saturates, so profile a is not the plant's a and
+     * pairing it with recorded power corrupts kA. Ramp-down and rest
+     * segments are not recorded (braking under FLOAT/negative power
+     * is friction braking, not the driven plant the model describes);
+     * only ramp-up and hold segments are characterisation data.
+     * Recording is decimated to at most one sample per
+     * {@link #RECORD_INTERVAL_SECONDS} per channel so loop-rate
+     * samples do not dominate by sheer count/autocorrelation, and
+     * the first {@link #SEGMENT_EXCLUSION_SECONDS} after each segment
+     * change are excluded while the velocity/accel filters settle.
+     */
     static final class DynamicPhase extends FlywheelPhase<List<List<SvaFit.Sample>>> {
+        private static final double ACCEL_FILTER_TAU_SECONDS = 0.08;
+        private static final double SEGMENT_EXCLUSION_SECONDS = 0.25;
+        private static final double RECORD_INTERVAL_SECONDS = 0.05;
         private static final double FAST_ACCEL_TICKS_PER_SEC_SQ = 2000.0;
         private static final double FAST_CEILING_TICKS_PER_SEC = 1000.0;
         private static final double SLOW_ACCEL_TICKS_PER_SEC_SQ = 100.0;
@@ -1179,7 +1318,7 @@ public class ShooterPIDSVATuner extends Procedure {
                      boolean voltageCompensation, double nominalVoltage,
                      List<Double> preliminaryKs, List<Double> preliminaryKv,
                      List<RelayTuner.Result> relayResults, boolean tuneIntegral) {
-            super("Dynamic Ramps", "Trapezoid velocity ramps for kA (profile acceleration is the regressor). No balls loaded.",
+            super("Dynamic Ramps", "Trapezoid velocity ramps for kA (actual filtered acceleration is the regressor). No balls loaded.",
                     channels, ticksPerRev, voltageCompensation, nominalVoltage);
             this.preliminaryKs = new ArrayList<>(preliminaryKs);
             this.preliminaryKv = new ArrayList<>(preliminaryKv);
@@ -1232,6 +1371,17 @@ public class ShooterPIDSVATuner extends Procedure {
                 for (int i = 0; i < channels.size(); i++) {
                     allSamples.add(new ArrayList<>());
                 }
+                // Per-channel actual-acceleration state: previous
+                // filtered velocity and its EMA-filtered derivative.
+                // Updated every loop (including unrecorded ramp-down /
+                // rest segments) so the estimate is settled when a
+                // recorded segment starts; never reset at segment
+                // changes, the exclusion window covers the transient.
+                double[] previousVelocity = new double[channels.size()];
+                double[] filteredAccel = new double[channels.size()];
+                boolean[] accelInitialised = new boolean[channels.size()];
+                long[] lastRecordNano = new long[channels.size()];
+                boolean[] recordedOnce = new boolean[channels.size()];
                 long start = Clock.SYSTEM.nowNanos();
                 long previous = start;
                 int segmentIndex = 0;
@@ -1249,10 +1399,19 @@ public class ShooterPIDSVATuner extends Procedure {
                     }
                     double fraction = segment[0] > 0.0 ? segmentElapsed / segment[0] : 1.0;
                     double profileVelocity = segment[1] + (segment[2] - segment[1]) * fraction;
-                    double profileAccel = segment[0] > 0.0 ? (segment[2] - segment[1]) / segment[0] : 0.0;
                     boolean overspeed = false;
                     for (int i = 0; i < channels.size(); i++) {
                         double velocity = filters.get(i).update(readVelocity(channels.get(i)), dt);
+                        if (!accelInitialised[i]) {
+                            previousVelocity[i] = velocity;
+                            filteredAccel[i] = 0.0;
+                            accelInitialised[i] = true;
+                        } else {
+                            double rawAccel = (velocity - previousVelocity[i]) / dt;
+                            double alpha = dt / (ACCEL_FILTER_TAU_SECONDS + dt);
+                            filteredAccel[i] += alpha * (rawAccel - filteredAccel[i]);
+                            previousVelocity[i] = velocity;
+                        }
                         controllers.get(i).setTarget(profileVelocity);
                         controllers.get(i).update(velocity, dt);
                         double power = controllers.get(i).getOutput();
@@ -1260,23 +1419,33 @@ public class ShooterPIDSVATuner extends Procedure {
                         if (velocity > OVERSPEED_LIMIT_TICKS_PER_SEC) {
                             overspeed = true;
                         }
-                        // Exclude the first 0.10 s after a segment (direction) change: the
-                        // filtered velocity is still catching up and the acceleration
-                        // estimate is not representative of the profile.
-                        // Rest segments are not characterisation data: the wheel is only
-                        // braking to a stop there (target velocity 0, still spinning
-                        // from ramp-down lag, controller power negative, profile
-                        // acceleration 0). Those samples contradict the plant model
-                        // and drag the fitted kS negative -- in simulation 30 of them
-                        // move kS from +0.15 to -0.28, matching the -0.33 seen on the
-                        // robot. Skip them.
+                        // Exclude the first SEGMENT_EXCLUSION_SECONDS
+                        // after a segment change: the filtered velocity
+                        // and the accel EMA are still settling.
+                        // Ramp-down and rest segments are not
+                        // characterisation data: the wheel is braking
+                        // there (FLOAT / negative controller power,
+                        // friction braking), which is not the driven
+                        // plant y = kS + kV*v + kA*a describes; rest
+                        // samples in simulation move kS from +0.15 to
+                        // -0.28. Only ramp-up and hold segments record.
+                        // Decimate to RECORD_INTERVAL_SECONDS per
+                        // channel. The recorded acceleration is the
+                        // actual filtered derivative, never the
+                        // profile acceleration.
                         String segmentLabel = labels.get(segmentIndex);
-                        if (segmentElapsed >= 0.10 && !segmentLabel.contains("rest")) {
+                        boolean recordableSegment = !segmentLabel.contains("ramp-down")
+                                && !segmentLabel.contains("rest");
+                        boolean decimationOk = !recordedOnce[i]
+                                || (now - lastRecordNano[i]) / 1e9 >= RECORD_INTERVAL_SECONDS;
+                        if (segmentElapsed >= SEGMENT_EXCLUSION_SECONDS && recordableSegment && decimationOk) {
                             double vBatt = readBatteryVoltage();
                             if (!Double.isFinite(vBatt) || vBatt <= 0.0) {
                                 vBatt = nominalVoltage;
                             }
-                            allSamples.get(i).add(new SvaFit.Sample(velocity, profileAccel, power, vBatt, segmentLabel));
+                            allSamples.get(i).add(new SvaFit.Sample(velocity, filteredAccel[i], power, vBatt, segmentLabel));
+                            lastRecordNano[i] = now;
+                            recordedOnce[i] = true;
                         }
                     }
                     if (overspeed) {

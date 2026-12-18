@@ -23,16 +23,28 @@ import java.util.function.DoubleSupplier;
  * <pre>
  *   feedforward = sgn(target) * |kS| + kV * target + kA * targetAcceleration
  *       (feedforward is voltage-scaled when compensation is active; see below)
- *   feedback    = kP * error + kI * integralSum + kD * filteredDerivative
+ *   feedback    = feedbackScale * (kP * error + kI * integralSum
+ *                   + kD * filteredDerivative)
  *       (error = target - state; derivative is of error, first-order
- *        low-pass filtered; integral is clamped and frozen on saturation)
+ *        low-pass filtered; integral is clamped and frozen on saturation;
+ *        feedbackScale is nominal/measured voltage when compensation is
+ *        active with a valid reading, else 1.0 — see below)
  *   output      = clamp(feedforward + feedback, -1, 1)
  * </pre>
  * {@code targetAcceleration} is {@code (target - lastTarget) / dt}, i.e.
- * the rate of change of the velocity setpoint. It is exactly zero for a
- * constant setpoint, so {@code kA} contributes only during setpoint
- * changes/ramps. Setpoint steps therefore spike both the derivative and
- * the kA term; callers should ramp setpoints where possible.
+ * the rate of change of the velocity setpoint, <b>clamped to
+ * ±{@link #MAX_TARGET_ACCELERATION_TICKS_PER_SEC_SQ}</b>. It is exactly
+ * zero for a constant setpoint, so {@code kA} contributes only during
+ * setpoint changes/ramps. The clamp matters because real setpoints step:
+ * the shot table re-issues a (slightly different) target every loop, and
+ * a 0 -&gt; 1300 ticks/sec step in one 20 ms loop is an unclamped
+ * 65000 ticks/sec^2, i.e. a ~380 V kA term at the main motor's
+ * kA = 0.00584196 — pure saturation noise that also poisons the
+ * anti-windup decision for that cycle. 4000 ticks/sec^2 is twice the
+ * tuner's fast-ramp acceleration (2000 ticks/sec^2, the fastest ramp
+ * kA was fit/validated on), so genuine ramps pass through untouched and
+ * only steps are bounded. Callers should still ramp setpoints where
+ * possible; the derivative term is not clamped by this.
  *
  * <p>Zero-target deadband: when {@code target == 0} and
  * {@code |state| <= tolerance}, the output is forced to 0 and the
@@ -50,10 +62,19 @@ import java.util.function.DoubleSupplier;
  * measured battery voltage</b> once per update, using a fresh reading
  * from the supplier set with {@link #setVoltageSupplier(DoubleSupplier)}
  * (so {@code u_ff = V_ff / Vbatt}, matching the SVA fit, which stores
- * per-sample {@code power * Vbatt}). Feedback terms are <b>not</b>
- * divided: feedback is closed-loop error correction, and scaling it
- * would make loop gain battery-dependent; feedforward is an open-loop
- * voltage prediction. When the flag is true but no supplier is set,
+ * per-sample {@code power * Vbatt}). Feedback terms are scaled by
+ * {@code nominalVoltage / Vbatt} under exactly the same conditions
+ * (compensation on, valid fresh reading): the gains were tuned as power
+ * at nominal voltage, and one unit of power delivers
+ * {@code Vbatt / nominalVoltage} times the voltage at a sagging battery,
+ * so unscaled feedback would lose loop gain exactly when the battery is
+ * weakest (at 9.6 V, 20% of the tuned gain is gone). Scaling by
+ * nominal/measured makes the <i>voltage</i> the loop commands per unit
+ * error battery-invariant; at nominal voltage the scale is 1.0 and
+ * behaviour is unchanged. On the no-reading fallback the feedback scale
+ * is 1.0 (divisor = nominal), and with compensation off it is always
+ * 1.0 (gains are plain power units, valid only near the tuning
+ * voltage). When the flag is true but no supplier is set,
  * the reading is non-finite, outside {@code [0.75 * nominal,
  * 1.20 * nominal]} (implausible for the battery), or the supplier
  * throws, the divisor for that cycle is {@code nominalVoltage} (the
@@ -96,6 +117,16 @@ import java.util.function.DoubleSupplier;
 public class DoubleFlywheelFullVelocityController implements Controller<Double, Double, Double> {
     /** Filter time constant for the derivative term, seconds. Internal tuning state, not a public gain. TODO-USER-CONSTANTS: confirm on robot. */
     static final double DERIVATIVE_FILTER_TAU_SECONDS = 0.02;
+
+    /**
+     * Cap on |targetAcceleration| (ticks/sec^2) fed to the kA term.
+     * Twice the Shooter PIDSVA Tuner's fast-ramp acceleration
+     * (2000 ticks/sec^2): real ramps the gains were validated on pass
+     * through, while a setpoint step (shot-table retarget, 0 -&gt; shot
+     * speed in one loop) cannot demand hundreds of volts. See the
+     * class Javadoc.
+     */
+    public static final double MAX_TARGET_ACCELERATION_TICKS_PER_SEC_SQ = 4000.0;
 
     private final DoubleFlywheelFullVelocityConstants constants;
     private final Clock clock;
@@ -170,6 +201,11 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
         // are cleared so no stale term kicks in when a nonzero target
         // resumes.
         if (target == 0.0 && Math.abs(state) <= constants.tolerance) {
+            // Keep the debug scale honest even though no power is
+            // applied: without this it kept whatever value the last
+            // spinning cycle computed, so telemetry at standstill
+            // showed a stale battery scale.
+            appliedVoltageScale = computeFeedforwardScale();
             output = 0.0;
             integralSum = 0.0;
             filteredDerivative = 0.0;
@@ -179,9 +215,19 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
             return;
         }
 
-        // Feedforward (voltage-scaled) + feedback (unscaled), see class Javadoc.
+        // Feedforward divided by measured voltage; feedback scaled by
+        // nominal/measured so loop gain is voltage-invariant. Both use
+        // the same divisor decision (see class Javadoc): when
+        // compensation is off, scale is 1.0 and feedbackScale must stay
+        // 1.0 too (gains are power units); when compensation is on,
+        // scale = 1/divisor, so nominal * scale = nominal/divisor,
+        // which is nominal/measured for a valid reading and exactly
+        // 1.0 on the no-reading fallback (divisor = nominal).
         double scale = computeFeedforwardScale();
         appliedVoltageScale = scale;
+        double feedbackScale = constants.voltageCompensation
+                ? constants.nominalVoltage * scale
+                : 1.0;
 
         double feedforward = 0.0;
         if (target != 0.0) {
@@ -194,7 +240,10 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
         // Setpoint acceleration: rate of change of the velocity setpoint.
         double targetAcceleration = 0.0;
         if (!isFirstUpdate && effectiveDt > 0.0) {
-            targetAcceleration = (target - lastTarget) / effectiveDt;
+            targetAcceleration = Math.max(
+                    -MAX_TARGET_ACCELERATION_TICKS_PER_SEC_SQ,
+                    Math.min(MAX_TARGET_ACCELERATION_TICKS_PER_SEC_SQ,
+                            (target - lastTarget) / effectiveDt));
         }
         feedforward += constants.kA * targetAcceleration * scale;
 
@@ -221,9 +270,9 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
             filteredDerivative += alpha * (rawDerivative - filteredDerivative);
         }
 
-        double feedback = constants.kP * error
+        double feedback = feedbackScale * (constants.kP * error
                 + constants.kI * integralSum
-                + constants.kD * filteredDerivative;
+                + constants.kD * filteredDerivative);
 
         double unsaturated = feedforward + feedback;
         double clamped = Math.max(-1.0, Math.min(1.0, unsaturated));
@@ -231,9 +280,9 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
             // Saturated and the error would push further the same way:
             // discard this cycle's integral accumulation.
             integralSum = integralBefore;
-            feedback = constants.kP * error
+            feedback = feedbackScale * (constants.kP * error
                     + constants.kI * integralSum
-                    + constants.kD * filteredDerivative;
+                    + constants.kD * filteredDerivative);
             clamped = Math.max(-1.0, Math.min(1.0, feedforward + feedback));
         }
         output = clamped;

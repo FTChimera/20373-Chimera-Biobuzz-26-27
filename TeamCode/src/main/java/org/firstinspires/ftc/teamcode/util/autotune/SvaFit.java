@@ -21,6 +21,16 @@ import java.util.Map;
  * (raw condition number ~3621 on the design data vs ~5.6 scaled) —
  * scaling is mandatory, not cosmetic.
  *
+ * <p>The fit is weighted least squares: each sample carries a
+ * {@code weight} (default 1.0) and every normal-equation sum, RMSE,
+ * R^2, and per-phase RMSE is weight-scaled. Weighting exists because
+ * the tuner records only ~9 quasistatic mean samples against hundreds
+ * of dynamic loop samples; unweighted, the closed-loop dynamic data
+ * (the least trustworthy phase: lag, saturation) drowns the settled
+ * quasistatic points that actually identify kS/kV. The tuner sets
+ * quasistatic weights so the quasistatic total weight equals the
+ * dynamic total weight (see ShooterPIDSVATuner).
+ *
  * <p>Quasistatic-only or single-rate data are rank-deficient and are
  * rejected, never silently reduced to a two-parameter fit labelled
  * SVA. Negative {@code kS}/{@code kA} beyond small tolerances are
@@ -33,21 +43,37 @@ public final class SvaFit {
     private SvaFit() {
     }
 
-    /** One characterisation sample. Acceleration is the profile acceleration for ramp samples, or the filtered-derivative estimate for step samples — never raw differentiated velocity. */
+    /**
+     * One characterisation sample. Acceleration is the actual
+     * acceleration estimate (filtered derivative of filtered velocity)
+     * for dynamic samples, 0 for settled quasistatic holds — never raw
+     * differentiated velocity and never the commanded profile
+     * acceleration (the wheel lags the profile, so profile a is not
+     * the plant's a). {@code weight} scales this sample's contribution
+     * to the weighted least-squares fit and to RMSE/R^2; samples with
+     * non-finite or non-positive weight are excluded by {@link #fit}.
+     */
     public static final class Sample {
         public final double velocityTicksPerSec;
         public final double accelerationTicksPerSecSq;
         public final double power;
         public final double batteryVoltage;
         public final String phase;
+        public final double weight;
 
         public Sample(double velocityTicksPerSec, double accelerationTicksPerSecSq,
                       double power, double batteryVoltage, String phase) {
+            this(velocityTicksPerSec, accelerationTicksPerSecSq, power, batteryVoltage, phase, 1.0);
+        }
+
+        public Sample(double velocityTicksPerSec, double accelerationTicksPerSecSq,
+                      double power, double batteryVoltage, String phase, double weight) {
             this.velocityTicksPerSec = velocityTicksPerSec;
             this.accelerationTicksPerSecSq = accelerationTicksPerSecSq;
             this.power = power;
             this.batteryVoltage = batteryVoltage;
             this.phase = phase;
+            this.weight = weight;
         }
     }
 
@@ -97,8 +123,13 @@ public final class SvaFit {
      * Fits kS/kV/kA from the given samples.
      *
      * <p>Samples with {@code |v| < 50} ticks/sec are excluded
-     * (stiction-dominated sgn region). Samples with non-finite
-     * velocity/acceleration/power are excluded. When
+     * (stiction-dominated sgn region). Saturated samples
+     * ({@code |power| >= 0.99}) are excluded: the plant input was
+     * clipped there, so the recorded power is the clamp limit, not
+     * the input the model {@code y = kS + kV*v + kA*a} describes, and
+     * such samples (closed-loop dynamic data especially) bias the fit.
+     * Samples with non-finite velocity/acceleration/power, or
+     * non-finite/non-positive weight, are excluded. When
      * {@code voltageCompensationOn} is true, samples with non-finite or
      * non-positive battery voltage are excluded (the caller must apply
      * its voltage fallback ladder before supplying samples).
@@ -112,7 +143,13 @@ public final class SvaFit {
         int excluded = 0;
         for (Sample s : samples) {
             if (s == null || !Double.isFinite(s.velocityTicksPerSec)
-                    || !Double.isFinite(s.accelerationTicksPerSecSq) || !Double.isFinite(s.power)) {
+                    || !Double.isFinite(s.accelerationTicksPerSecSq) || !Double.isFinite(s.power)
+                    || !Double.isFinite(s.weight) || s.weight <= 0.0) {
+                excluded++;
+                continue;
+            }
+            if (Math.abs(s.power) >= 0.99) {
+                // Saturated: input clipped at the clamp, y is not model data.
                 excluded++;
                 continue;
             }
@@ -185,7 +222,11 @@ public final class SvaFit {
             x[i][2] = s.accelerationTicksPerSecSq;
         }
 
-        double[] beta = solveScaledLeastSquares(x, y);
+        double[] w = new double[used.size()];
+        for (int i = 0; i < used.size(); i++) {
+            w[i] = used.get(i).weight;
+        }
+        double[] beta = solveScaledLeastSquares(x, y, w);
         if (beta == null) {
             return rejected("Scaled normal equations are singular or near-singular; characterisation data do not identify all three parameters.",
                     warnings, voltageCompensationOn, used.size(), excluded);
@@ -193,7 +234,7 @@ public final class SvaFit {
         double kS = beta[0];
         double kV = beta[1];
         double kA = beta[2];
-        double condition = scaledConditionNumber(x);
+        double condition = scaledConditionNumber(x, w);
 
         // Sanity checks, in fitted units (volts when compensation is on, power when off).
         double kSNegTol = voltageCompensationOn ? 0.24 : 0.02;
@@ -205,7 +246,7 @@ public final class SvaFit {
         }
         if (kS < 0.0) {
             // Refit with kS fixed at zero (2-parameter fit for kV/kA).
-            double[] beta2 = solveScaledLeastSquaresTwoParam(x, y);
+            double[] beta2 = solveScaledLeastSquaresTwoParam(x, y, w);
             if (beta2 == null) {
                 return rejected("kS was slightly negative and the kS=0 refit is singular; fit rejected.",
                         warnings, voltageCompensationOn, used.size(), excluded);
@@ -249,32 +290,49 @@ public final class SvaFit {
                                          List<Sample> used, double[] y, double[][] x,
                                          double condition, List<String> warnings,
                                          boolean fittedInVolts, int excluded) {
-        // Residuals with the final (possibly clamped) coefficients, in fitted units.
-        double sumSq = 0.0;
-        double sumY = 0.0;
-        for (double v : y) {
-            sumY += v;
+        // Residuals with the final (possibly clamped) coefficients, in
+        // fitted units. All statistics are weighted with the same
+        // per-sample weights as the fit itself, so RMSE/R^2 describe
+        // the objective that was actually minimised (an unweighted
+        // RMSE would be dominated by the hundreds of dynamic samples
+        // the weighting deliberately de-emphasises).
+        double sumW = 0.0;
+        double sumWY = 0.0;
+        for (int i = 0; i < used.size(); i++) {
+            sumW += used.get(i).weight;
+            sumWY += used.get(i).weight * y[i];
         }
-        double meanY = y.length == 0 ? 0.0 : sumY / y.length;
+        double meanY = sumW <= 0.0 ? 0.0 : sumWY / sumW;
+        double sumSq = 0.0;
         double totalSq = 0.0;
-        Map<String, List<Double>> residualsByPhase = new LinkedHashMap<>();
+        // Per phase: [sum of weight*residual^2, sum of weight].
+        Map<String, double[]> phaseSums = new LinkedHashMap<>();
         for (int i = 0; i < used.size(); i++) {
             double predicted = kS * x[i][0] + kV * x[i][1] + kA * x[i][2];
             double residual = y[i] - predicted;
-            sumSq += residual * residual;
-            totalSq += (y[i] - meanY) * (y[i] - meanY);
+            double weight = used.get(i).weight;
+            sumSq += weight * residual * residual;
+            totalSq += weight * (y[i] - meanY) * (y[i] - meanY);
             String phase = used.get(i).phase == null ? "unknown" : used.get(i).phase;
-            residualsByPhase.computeIfAbsent(phase, k -> new ArrayList<>()).add(residual);
+            double[] sums = phaseSums.computeIfAbsent(phase, k -> new double[2]);
+            sums[0] += weight * residual * residual;
+            sums[1] += weight;
         }
-        double rmse = used.isEmpty() ? Double.NaN : Math.sqrt(sumSq / used.size());
+        double rmse = sumW <= 0.0 ? Double.NaN : Math.sqrt(sumSq / sumW);
         double rSquared = totalSq <= 0.0 ? Double.NaN : 1.0 - sumSq / totalSq;
         Map<String, Double> rmseByPhase = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Double>> e : residualsByPhase.entrySet()) {
-            double s = 0.0;
-            for (double r : e.getValue()) {
-                s += r * r;
-            }
-            rmseByPhase.put(e.getKey(), Math.sqrt(s / e.getValue().size()));
+        for (Map.Entry<String, double[]> e : phaseSums.entrySet()) {
+            rmseByPhase.put(e.getKey(), Math.sqrt(e.getValue()[0] / e.getValue()[1]));
+        }
+        if (accepted && fittedInVolts && Double.isFinite(rmse) && rmse > 1.0) {
+            // Quality gate (warning only, fit still accepted): a >1 V
+            // weighted RMSE means the model explains the data poorly
+            // (the pre-weighting robot fits were 7.09 V / 3.82 V at
+            // R^2 0.335 / 0.648 -- constants from such a fit should not
+            // be trusted without investigating the phases).
+            warnings.add("WARNING: fit RMSE " + rmse + " V exceeds 1.0 V; the SVA model "
+                    + "explains this data poorly (R^2=" + rSquared + "). Do not trust these "
+                    + "constants without checking per-phase RMSE and re-running the tuner.");
         }
         return new FitResult(accepted, rejectReason, kS, kV, kA,
                 kSClampedZero, kARejected, rmse, rmseByPhase, rSquared,
@@ -282,7 +340,7 @@ public final class SvaFit {
     }
 
     /** Solves the scaled 3-parameter least squares problem; returns [kS, kV, kA] or null if singular. */
-    private static double[] solveScaledLeastSquares(double[][] x, double[] y) {
+    private static double[] solveScaledLeastSquares(double[][] x, double[] y, double[] w) {
         double vRef = 0.0;
         double aRef = 0.0;
         for (double[] row : x) {
@@ -302,9 +360,9 @@ public final class SvaFit {
         double[] aty = new double[3];
         for (int i = 0; i < scaled.length; i++) {
             for (int r = 0; r < 3; r++) {
-                aty[r] += scaled[i][r] * y[i];
+                aty[r] += w[i] * scaled[i][r] * y[i];
                 for (int c = 0; c < 3; c++) {
-                    ata[r][c] += scaled[i][r] * scaled[i][c];
+                    ata[r][c] += w[i] * scaled[i][r] * scaled[i][c];
                 }
             }
         }
@@ -316,7 +374,7 @@ public final class SvaFit {
     }
 
     /** Solves the scaled 2-parameter (kV, kA) problem with kS fixed at zero; returns [kV, kA] or null if singular. */
-    private static double[] solveScaledLeastSquaresTwoParam(double[][] x, double[] y) {
+    private static double[] solveScaledLeastSquaresTwoParam(double[][] x, double[] y, double[] w) {
         double vRef = 0.0;
         double aRef = 0.0;
         for (double[] row : x) {
@@ -331,9 +389,9 @@ public final class SvaFit {
         for (int i = 0; i < x.length; i++) {
             double[] row = new double[]{x[i][1] / vRef, x[i][2] / aRef};
             for (int r = 0; r < 2; r++) {
-                aty[r] += row[r] * y[i];
+                aty[r] += w[i] * row[r] * y[i];
                 for (int c = 0; c < 2; c++) {
-                    ata[r][c] += row[r] * row[c];
+                    ata[r][c] += w[i] * row[r] * row[c];
                 }
             }
         }
@@ -384,7 +442,7 @@ public final class SvaFit {
     }
 
     /** Frobenius-norm condition estimate of the scaled X^T X matrix (sqrt gives the scaled-X condition). */
-    private static double scaledConditionNumber(double[][] x) {
+    private static double scaledConditionNumber(double[][] x, double[] w) {
         double vRef = 0.0;
         double aRef = 0.0;
         for (double[] row : x) {
@@ -395,11 +453,12 @@ public final class SvaFit {
             return Double.NaN;
         }
         double[][] ata = new double[3][3];
-        for (double[] row : x) {
+        for (int i = 0; i < x.length; i++) {
+            double[] row = x[i];
             double[] s = new double[]{row[0], row[1] / vRef, row[2] / aRef};
             for (int r = 0; r < 3; r++) {
                 for (int c = 0; c < 3; c++) {
-                    ata[r][c] += s[r] * s[c];
+                    ata[r][c] += w[i] * s[r] * s[c];
                 }
             }
         }

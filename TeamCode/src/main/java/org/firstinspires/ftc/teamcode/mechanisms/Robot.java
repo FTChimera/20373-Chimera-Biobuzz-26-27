@@ -346,7 +346,7 @@ public class Robot {
 
 
     public void debug() {
-        telemetry.addData("=== UTILS DEBUG ===", "\n Current Battery Voltage: "+ getBatteryVoltage()+"\n Dt: "+dt*1000+"\n OpMode time (sec): "+ getOpModeTimeSeconds()+ "\n Time Remaining (sec): " + opModeTimeRemaining() + "\n Robot Mode: " +robotMode + "\n Alliance Color: " + allianceColor + "\n TeleOp brake: "+org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_MANUAL_BRAKE_MODE.get());telemetry.addData("\n === DRIVE POWERS ===", drivePowers.toString());
+        telemetry.addData("=== UTILS DEBUG ===", "\n Current Battery Voltage: "+ getBatteryVoltage()+"\n Min Battery Voltage: "+ getMinBatteryVoltage()+"\n Dt: "+dt*1000+"\n OpMode time (sec): "+ getOpModeTimeSeconds()+ "\n Time Remaining (sec): " + opModeTimeRemaining() + "\n Robot Mode: " +robotMode + "\n Alliance Color: " + allianceColor + "\n TeleOp brake: "+org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_MANUAL_BRAKE_MODE.get());telemetry.addData("\n === DRIVE POWERS ===", drivePowers.toString());
         telemetry.addData("=== FOLLOWER DEBUG ===", follower.debug().toString());
         telemetry.addData("Pose", getPose().toString());
         telemetry.addData("Hive state (closest hive pose)", field.getHiveState()
@@ -400,6 +400,8 @@ public class Robot {
     /* UTILS/MATH/GEOM */
 
     double lastVolt = Double.NaN;
+    /** Lowest battery voltage read this OpMode (sag depth); NaN until first valid read. */
+    double minBatteryVoltage = Double.NaN;
     boolean isBatteryLowPower = false;
     double lastBatteryTime;
     public double getBatteryVoltage() {
@@ -418,7 +420,16 @@ public class Robot {
         if (result <= Constants.Robot.Battery.LOW_POWER_VOLTAGE_THRESHOLD-Constants.Robot.Battery.LOW_POWER_VOLTAGE_TOLERANCE) isBatteryLowPower=false; //TODO: We never want to be on low power mode
         else if (result >= Constants.Robot.Battery.LOW_POWER_VOLTAGE_THRESHOLD+Constants.Robot.Battery.LOW_POWER_VOLTAGE_TOLERANCE) isBatteryLowPower=false;
         lastVolt = result;
+        if (Double.isFinite(result)
+                && (Double.isNaN(minBatteryVoltage) || result < minBatteryVoltage)) {
+            minBatteryVoltage = result;
+        }
         return result;
+    }
+
+    /** Lowest battery voltage read this OpMode; NaN if never read validly. */
+    public double getMinBatteryVoltage() {
+        return minBatteryVoltage;
     }
 
     public double getOpModeTimeSeconds() {

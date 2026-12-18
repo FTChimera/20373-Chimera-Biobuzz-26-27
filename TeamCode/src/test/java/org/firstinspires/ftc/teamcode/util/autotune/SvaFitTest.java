@@ -108,4 +108,134 @@ public class SvaFitTest {
         assertEquals(TRUE_KV, result.kV, TOLERANCE);
         assertEquals(TRUE_KA, result.kA, TOLERANCE);
     }
+
+    /** Synthetic sample with an explicit fit weight. */
+    private static SvaFit.Sample weightedSample(double velocity, double acceleration,
+                                                String phase, double weight) {
+        SvaFit.Sample base = sample(velocity, acceleration, phase);
+        return new SvaFit.Sample(base.velocityTicksPerSec, base.accelerationTicksPerSecSq,
+                base.power, base.batteryVoltage, base.phase, weight);
+    }
+
+    /** Nine exact quasistatic means, as the tuner's stepped holds record. */
+    private static List<SvaFit.Sample> quasistaticSamples(double weightEach) {
+        List<SvaFit.Sample> samples = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            samples.add(weightedSample(300 + 150.0 * i, 0, "quasistatic", weightEach));
+        }
+        return samples;
+    }
+
+    @Test
+    public void fiveArgConstructorDefaultsWeightToOne() {
+        assertEquals(1.0, sample(600, 0, "quasistatic").weight, 0.0);
+    }
+
+    @Test
+    public void excludesSaturatedSamples() {
+        // |power| >= 0.99: the input was clipped at the clamp, so the
+        // recorded power is not model data. Bogus saturated samples
+        // must not move the recovered constants.
+        List<SvaFit.Sample> samples = goodSamples();
+        samples.add(new SvaFit.Sample(1400, 1000, 1.0, BATTERY_VOLTAGE, "dynamic"));
+        samples.add(new SvaFit.Sample(1400, 500, 0.99, BATTERY_VOLTAGE, "dynamic"));
+        samples.add(new SvaFit.Sample(1200, 0, -1.0, BATTERY_VOLTAGE, "quasistatic"));
+
+        SvaFit.FitResult result = SvaFit.fit(samples, true);
+
+        assertTrue("Fit should be accepted: " + result.rejectReason, result.accepted);
+        assertEquals(3, result.samplesExcluded);
+        assertEquals(10, result.samplesUsed);
+        assertEquals(TRUE_KS, result.kS, TOLERANCE);
+        assertEquals(TRUE_KV, result.kV, TOLERANCE);
+        assertEquals(TRUE_KA, result.kA, TOLERANCE);
+    }
+
+    @Test
+    public void weightedFitRecoversConstantsDespiteDynamicNoise() {
+        // Exact quasistatic means weighted so their total equals the
+        // dynamic total (200 dynamic samples / 9 quasistatic), against
+        // 200 dynamic samples with deterministic +/-0.8 V noise.
+        List<SvaFit.Sample> samples = quasistaticSamples(200.0 / 9.0);
+        for (int i = 0; i < 200; i++) {
+            double velocity = 200 + (i % 9) * 100.0;
+            double acceleration = i % 2 == 0 ? 300 : 600;
+            double noiseVolts = 0.8 * ((i * 37) % 11 - 5) / 5.0;
+            SvaFit.Sample base = sample(velocity, acceleration, "dynamic");
+            samples.add(new SvaFit.Sample(velocity, acceleration,
+                    base.power + noiseVolts / BATTERY_VOLTAGE, BATTERY_VOLTAGE, "dynamic"));
+        }
+
+        SvaFit.FitResult result = SvaFit.fit(samples, true);
+
+        assertTrue("Fit should be accepted: " + result.rejectReason, result.accepted);
+        assertEquals(TRUE_KS, result.kS, 0.02);
+        assertEquals(TRUE_KV, result.kV, 2e-5);
+        assertEquals(TRUE_KA, result.kA, 5e-6);
+    }
+
+    @Test
+    public void weightingProtectsKsFromBiasedDynamicPhase() {
+        // The old failure shape: 9 exact quasistatic means vs 500
+        // closed-loop dynamic samples whose recorded power is biased
+        // +1.5 V (controller pushing against profile lag). Unweighted,
+        // the dynamic phase drags kS ~1.33 V high; with quasistatic
+        // total weight = dynamic total weight (500/9 each), kS stays
+        // much closer to truth. (The bias still contaminates kA --
+        // weighting protects kS/kV identification; the tuner's
+        // actual-acceleration regressor and saturation/ramp-down
+        // exclusions are what clean up the dynamic phase itself.)
+        List<SvaFit.Sample> unweighted = quasistaticSamples(1.0);
+        List<SvaFit.Sample> weighted = quasistaticSamples(500.0 / 9.0);
+        for (int i = 0; i < 500; i++) {
+            double velocity = 200 + (i % 9) * 100.0;
+            double acceleration = i % 2 == 0 ? 300 : 600;
+            SvaFit.Sample base = sample(velocity, acceleration, "dynamic");
+            SvaFit.Sample biased = new SvaFit.Sample(velocity, acceleration,
+                    base.power + 1.5 / BATTERY_VOLTAGE, BATTERY_VOLTAGE, "dynamic");
+            unweighted.add(biased);
+            weighted.add(biased);
+        }
+
+        SvaFit.FitResult unweightedResult = SvaFit.fit(unweighted, true);
+        SvaFit.FitResult weightedResult = SvaFit.fit(weighted, true);
+
+        assertTrue(unweightedResult.accepted);
+        assertTrue(weightedResult.accepted);
+        double unweightedKsError = Math.abs(unweightedResult.kS - TRUE_KS);
+        double weightedKsError = Math.abs(weightedResult.kS - TRUE_KS);
+        assertTrue("Unweighted kS error should show the old failure, was " + unweightedKsError,
+                unweightedKsError > 1.0);
+        assertTrue("Weighted kS error " + weightedKsError + " should be under half of unweighted "
+                + unweightedKsError, weightedKsError < unweightedKsError / 2.0);
+        assertEquals(TRUE_KS, weightedResult.kS, 0.35);
+    }
+
+    @Test
+    public void warnsLoudlyWhenAcceptedFitRmseExceedsOneVolt() {
+        // Alternating +/-2 V dynamic residuals: fit is accepted but
+        // RMSE > 1 V must produce a loud warning, not silent constants.
+        List<SvaFit.Sample> samples = quasistaticSamples(1.0);
+        for (int i = 0; i < 100; i++) {
+            double velocity = 200 + (i % 7) * 100.0;
+            double acceleration = i % 2 == 0 ? 300 : 600;
+            double biasVolts = (i / 2) % 2 == 0 ? 2.0 : -2.0;
+            SvaFit.Sample base = sample(velocity, acceleration, "dynamic");
+            samples.add(new SvaFit.Sample(velocity, acceleration,
+                    base.power + biasVolts / BATTERY_VOLTAGE, BATTERY_VOLTAGE, "dynamic"));
+        }
+
+        SvaFit.FitResult result = SvaFit.fit(samples, true);
+
+        assertTrue("Fit should be accepted (warning, not rejection): " + result.rejectReason,
+                result.accepted);
+        assertTrue("RMSE should exceed 1 V, was " + result.rmse, result.rmse > 1.0);
+        boolean warned = false;
+        for (String warning : result.warnings) {
+            if (warning.contains("exceeds 1.0 V")) {
+                warned = true;
+            }
+        }
+        assertTrue("Expected a loud RMSE warning, got " + result.warnings, warned);
+    }
 }
