@@ -694,7 +694,7 @@ object Constants {
         }
 
         object Aimer {
-            // From AutoAimerCalculator.calculateTurningPower(): gain 0.5 on
+            // From AutoAimerCalculator.calculateTurningPower(): gain 1.0 on
             // both branches, clamped to ±1.0.
             const val TURNING_POWER_GAIN = 1.0
             const val TURNING_POWER_MAX = 1.0
@@ -857,6 +857,13 @@ object Constants {
             // settles, while still tolerating normal hold correction.
             const val ARRIVAL_POSITION_TOLERANCE_IN = 0.5
             const val ARRIVAL_HEADING_TOLERANCE_DEG = 5.0
+            // After the park settles, the leave off the wall gets this
+            // long to finish before the auto ends anyway. The leave move
+            // is only ~1.5 in (park edge 1.5 in from the wall, touch
+            // margin 3 in), so this is generous; it exists so a stalled
+            // leave cannot hold the OpMode open past its usefulness.
+            // The match clock still ends the OpMode first if it expires.
+            const val LEAVE_AFTER_PARK_TIMEOUT_SEC = 4.0
         }
 
         object Drive {

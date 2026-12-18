@@ -66,6 +66,39 @@ public class RobotLeaveZoneTest {
     }
 
     @Test
+    public void leaveAfterParkStartsInParkZoneAndKeepsPark() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            // Settled on the red Upper park pose: in the loading zone and
+            // still touching by the 3 in margin (body edge 1.5 in out).
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(10, 111.5, 0));
+            robot.start();
+            assertTrue(robot.inParkZone());
+            assertFalse(robot.isClearOfWalls());
+            // The plain leave refuses (park wins); the after-park leave
+            // must take effect anyway.
+            assertFalse(robot.moveToLeaveZone());
+            assertTrue(robot.moveToLeaveZoneAfterPark());
+            assertTrue(robot.follower.following());
+            for (int i = 0; i < 500 && robot.follower.following(); i++) {
+                rig.advance(0.02);
+                simulation.clock.add(20_000_000);
+                robot.update();
+            }
+            assertFalse("Leave path must finish", robot.follower.following());
+            for (int i = 0; i < 250
+                    && robot.getVelocity().toVector2D().magnitude() > 2; i++) {
+                rig.advance(0.02);
+                simulation.clock.add(20_000_000);
+                robot.update();
+            }
+            assertTrue("Robot must end clear of the walls", robot.isClearOfWalls());
+            assertTrue("Leave must not give up PARK: still in the zone at "
+                    + robot.getPose(), robot.inParkZone());
+        }
+    }
+
+    @Test
     public void leaveDoesNotStartWhenAlreadyClear() {
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,

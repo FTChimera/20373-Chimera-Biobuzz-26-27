@@ -39,7 +39,9 @@ public class AutoAimerCalculatorTest {
         // 10 deg above it must give a negative error and negative power;
         // Angle.normalize (unsigned) would read it as +350 deg and turn the
         // wrong way at full power.
-        assertEquals(-0.08726646259971647, calculator.calculateTurningPower(Math.toRadians(10.0)), EPSILON);
+        // Gain is 1.0 (TURNING_POWER_GAIN, raised from 0.5 on 2026-12-14),
+        // so power is the full -10 deg error in radians.
+        assertEquals(-0.17453292519943295, calculator.calculateTurningPower(Math.toRadians(10.0)), EPSILON);
     }
 
     @Test

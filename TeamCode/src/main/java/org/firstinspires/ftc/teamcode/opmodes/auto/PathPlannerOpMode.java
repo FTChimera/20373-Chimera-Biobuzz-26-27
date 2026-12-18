@@ -53,6 +53,10 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     private Command plan;
     private boolean startParked;
     private boolean startLeaved;
+    // Park-then-leave endgame: once the park settles, the OpMode ends
+    // only when the leave is also done (or the robot is not touching a
+    // wall). See ParkLeaveEndgame.
+    private final ParkLeaveEndgame parkLeave = new ParkLeaveEndgame();
     private boolean started;
     private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
 
@@ -125,18 +129,47 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
             robot.start();
             started = true;
         }
-        // Park-stop requires the selected park pose, not merely overlap
-        // with the loading zone: overlap starts when any part of the
-        // body crosses the zone edge, and stopping there left the robot
-        // only partly in. The deadline remains the backstop.
-        if (robot.opModeTimeRemaining() <= 0 || (startParked
-                && robot.settledAtSelectedParkPose())) {
+        // The deadline is the backstop and ends the OpMode regardless of
+        // park/leave state.
+        if (robot.opModeTimeRemaining() <= 0) {
             stopAutonomous();
             return;
         }
 
         robot.update();
         addTelemetry();
+
+        // Park-stop requires the selected park pose, not merely overlap
+        // with the loading zone: overlap starts when any part of the
+        // body crosses the zone edge, and stopping there left the robot
+        // only partly in. Settling on the pose is not the end either:
+        // the pose still counts as touching the wall (edge 1.5 in out,
+        // touch margin 3 in), so the leave must take effect and finish
+        // before the OpMode ends. ParkLeaveEndgame sequences that; the
+        // leave target still overlaps the zone, so PARK is kept.
+        ParkLeaveEndgame.Action endgame = parkLeave.update(
+                robot.getOpModeTimeSeconds(),
+                startParked && robot.settledAtSelectedParkPose(),
+                clearOfWalls(),
+                robot.follower.following(),
+                robot.getVelocity().toVector2D().magnitude());
+        if (endgame == ParkLeaveEndgame.Action.STOP) {
+            stopAutonomous();
+            return;
+        }
+        if (endgame == ParkLeaveEndgame.Action.START_LEAVE) {
+            // The gate retries on its own interval if this fails to
+            // start or ends short; its timeout ends the OpMode anyway.
+            robot.moveToLeaveZoneAfterPark();
+            robot.telemetry.update();
+            return;
+        }
+        if (parkLeave.parkDone()) {
+            // Leave in progress: do not let the park retry below drive
+            // the robot back onto the park pose.
+            robot.telemetry.update();
+            return;
+        }
 
         // A park follow that ended idle short of the selected pose gets
         // retried; a follower still holding the endpoint is correcting
@@ -172,6 +205,17 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
             cleanup();
         } finally {
             super.onStop();
+        }
+    }
+
+    // An invalid pose cannot prove the robot is clear of the walls;
+    // treat it as touching so the gate waits for its timeout (or the
+    // match clock) instead of ending on bad data.
+    private boolean clearOfWalls() {
+        try {
+            return robot.isClearOfWalls();
+        } catch (IllegalArgumentException invalidPose) {
+            return false;
         }
     }
 

@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.VisionLifecycleTest;
 import org.firstinspires.ftc.teamcode.planners.DynamicCycleCommandTest;
 import org.firstinspires.ftc.teamcode.planners.commands.ParkingCommandTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.ParkAutoSimulationTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.ParkLeaveEndgameTest;
 import org.firstinspires.ftc.teamcode.pedro.procedures.EKFPinpointTuningMathTest;
 import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPositionTest;
@@ -93,6 +94,7 @@ import org.junit.runners.Suite;
         DriverTrimsTest.class,
         GardenSoloAutoSimulationTest.class,
         ParkAutoSimulationTest.class,
+        ParkLeaveEndgameTest.class,
         GardenSoloSimAutoTest.class,
         PedroToFtcTest.class,
         RlogWriterTest.class

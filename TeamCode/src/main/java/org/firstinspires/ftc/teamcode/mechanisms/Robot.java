@@ -657,23 +657,44 @@ public class Robot {
      * pose with heading held, mirroring the LeaveTest OpMode.
      */
     public boolean moveToLeaveZone() {
+        return moveToLeaveZone(false);
+    }
+
+    /**
+     * Leave after a completed park. The park pose's body edge is 1.5 in
+     * from the wall, inside the leave touch margin, so a parked robot
+     * still counts as touching; this drives it to the nearest
+     * non-touching pose (centre 11.5 in from the wall, red) even though
+     * it is in the park zone. The body still overlaps the loading zone
+     * by 9 in there, so PARK is preserved — but only if the robot stops
+     * there: unlike the plain leave's float/coast, this holds the
+     * endpoint, because coasting past it would carry the body out of
+     * the zone and give PARK up. Same contract as
+     * {@link #moveToLeaveZone()} otherwise.
+     */
+    public boolean moveToLeaveZoneAfterPark() {
+        return moveToLeaveZone(true);
+    }
+
+    private boolean moveToLeaveZone(boolean allowInParkZone) {
         Pose correctedPose;
         try {
             correctedPose = getPoseCompensatedForVelocity();
-            if (inParkZone() || !leaveZone.isTouchingWall(correctedPose)) return false;
+            if ((!allowInParkZone && inParkZone())
+                    || !leaveZone.isTouchingWall(correctedPose)) return false;
         } catch (IllegalArgumentException invalidPose) {
             telemetry.addData("Leave path unavailable", invalidPose.getMessage());
             return false;
         }
-        // Float mode, not the park's endpoint hold: once the leave path
-        // ends the follower goes idle and the chassis coasts to a stop
-        // instead of holding the target. The leave only needs the robot
-        // clear of the wall, not parked on a precise pose (park keeps
-        // the hold). Set explicitly: a park attempt may have left holdEnd
-        // true.
+        // Plain leave floats: once the path ends the follower goes idle
+        // and the chassis coasts clear of the wall; no precise pose is
+        // needed. Leave-after-park instead holds the endpoint like the
+        // park did, so the coast cannot carry the body out of the
+        // loading zone and give PARK up. Set explicitly either way: a
+        // park attempt may have left holdEnd true.
         boolean previousHoldEnd = follower.holdEnd.get();
         boolean previousBrakeAtEnd = org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.get();
-        follower.holdEnd.set(false);
+        follower.holdEnd.set(allowInParkZone);
         org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(false);
         Pose target = leaveZone.leaveTarget(correctedPose);
         // A straight line out from the wall, heading held: the leave target
