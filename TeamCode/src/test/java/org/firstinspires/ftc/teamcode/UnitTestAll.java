@@ -37,6 +37,7 @@ import org.firstinspires.ftc.teamcode.util.game.AStarPathfinderTest;
 import org.firstinspires.ftc.teamcode.util.game.FieldTransitTest;
 import org.firstinspires.ftc.teamcode.util.game.AuditCorrectionsTest;
 import org.firstinspires.ftc.teamcode.util.game.BiobuzzAprilTagsTest;
+import org.firstinspires.ftc.teamcode.util.game.BallFollowControllerTest;
 import org.firstinspires.ftc.teamcode.util.game.LeaveZoneTest;
 import org.firstinspires.ftc.teamcode.util.hardware.actuator.SmartFlywheelParamsTest;
 import org.firstinspires.ftc.teamcode.util.hardware.gamepad.DriveVectorTest;
@@ -86,6 +87,7 @@ import org.junit.runners.Suite;
         AStarPathfinderTest.class,
         FieldTransitTest.class,
         LeaveZoneTest.class,
+        BallFollowControllerTest.class,
         SmartFlywheelParamsTest.class,
         DriveVectorTest.class,
         VisionLocalizationMathTest.class,
