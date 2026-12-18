@@ -226,7 +226,7 @@ public class RobotParkingTest {
     @Test
     public void moveToParkZoneTargetsSelectedParkPosition() throws Exception {
         // LOWER proves selection: the default is UPPER, so a path ending
-        // on (10, 104.5) can only come from the stored position.
+        // on (10, 90.5) can only come from the stored position.
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.parkPosition.set(ParkPosition.LOWER);
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
@@ -235,7 +235,7 @@ public class RobotParkingTest {
             assertTrue(robot.moveToParkZone());
             Pose end = Pose.fromPedro(robot.follower.currentPath().endPose());
             assertEquals(10.0, end.x(), 1e-9);
-            assertEquals(104.5, end.y(), 1e-9);
+            assertEquals(90.5, end.y(), 1e-9);
         }
     }
 

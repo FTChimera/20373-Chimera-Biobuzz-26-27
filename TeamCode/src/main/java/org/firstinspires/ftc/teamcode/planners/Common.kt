@@ -417,13 +417,14 @@ object Constants {
         // 17x17, so the whole body cannot literally fit inside the zone:
         // its 17 in width exceeds the zone's 12 in width at every heading.
         // Both targets instead sit clearly on their own side of the zone
-        // (centres 7 in apart) with the full 17 in body length inside the
-        // zone's y-range and 1.5 in of clearance from the west wall, so
-        // the robot never touches the wall and the partner can take the
-        // other side: Upper centre (10, 111.5) puts the body at
-        // x 1.5..18.5, y 103..120 (north edge flush with the zone top);
-        // Lower centre (10, 104.5) puts it at x 1.5..18.5, y 96..113
-        // (south edge flush with the zone bottom). Heading 0 red (180
+        // with 1.5 in of clearance from the west wall, so the robot never
+        // touches the wall and the partner can take the other side:
+        // Upper centre (10, 111.5) puts the body at x 1.5..18.5,
+        // y 103..120 (north edge flush with the zone top); Lower centre
+        // (10, 90.5) puts it at x 1.5..18.5, y 82..99 (north edge 3 in
+        // inside the zone bottom). Both overlap the zone, satisfying
+        // PARK's at-least-partially-in wording; verified on robot
+        // 2026-12-18. Heading 0 red (180
         // blue) is the existing park-target convention
         // (ParkAutoStartPoses.destination). Selected in ConfigOpMode,
         // stored in OpModeStorage.parkPosition.
