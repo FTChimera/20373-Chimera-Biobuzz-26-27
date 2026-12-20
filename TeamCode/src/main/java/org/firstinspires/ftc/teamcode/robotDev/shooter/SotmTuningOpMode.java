@@ -82,8 +82,8 @@ public class SotmTuningOpMode extends LinearOpMode {
             if (!aligning) robot.shooter.setVelocity(0, 0);
 
             boolean headingReady = Math.abs(Math.atan2(
-                    Math.sin(robot.aimHeading() - robot.getHeading()),
-                    Math.cos(robot.aimHeading() - robot.getHeading()))) <= Math.toRadians(3.0);
+                    Math.sin(robot.aimHeading() - robot.predictedHeadingAtRelease()),
+                    Math.cos(robot.aimHeading() - robot.predictedHeadingAtRelease()))) <= Math.toRadians(3.0);
             boolean headingRateReady = Math.abs(Math.toDegrees(robot.getSotmVelocity().omega))
                     <= SotmTuning.HEADING_RATE_GATE_DEG_PER_SEC.get();
             boolean feeding = aligning && robot.shooter.upToSpeed()
@@ -130,9 +130,21 @@ public class SotmTuningOpMode extends LinearOpMode {
                     Math.toDegrees(robot.getSotmVelocity().omega),
                     SotmTuning.HEADING_RATE_GATE_DEG_PER_SEC.get());
             telemetry.addData("Distance to goal (in)", "%.1f", robot.shooter.distToGoal);
-            telemetry.addData("Heading error (deg)", "%.1f", Math.toDegrees(Math.atan2(
-                    Math.sin(robot.aimHeading() - robot.getHeading()),
-                    Math.cos(robot.aimHeading() - robot.getHeading()))));
+            telemetry.addData("Heading error now/predicted (deg)", "%.1f / %.1f",
+                    Math.toDegrees(Math.atan2(
+                            Math.sin(robot.aimHeading() - robot.getHeading()),
+                            Math.cos(robot.aimHeading() - robot.getHeading()))),
+                    Math.toDegrees(Math.atan2(
+                            Math.sin(robot.aimHeading() - robot.predictedHeadingAtRelease()),
+                            Math.cos(robot.aimHeading() - robot.predictedHeadingAtRelease()))));
+            if (robot.autoAimerCalculator.getLastSolution() != null) {
+                org.firstinspires.ftc.teamcode.util.shotcalc.SotmSolver.Solution s =
+                        robot.autoAimerCalculator.getLastSolution();
+                telemetry.addData("SOTM radial/tangential (in/s)", "%.1f / %.1f",
+                        s.radialVelocity, s.tangentialVelocity);
+                telemetry.addData("SOTM ratio / tof (s) / feasible", "%.3f / %.3f / %s",
+                        s.launchSpeedRatio, s.flightTimeSec, s.feasible);
+            }
             telemetry.addData("Up to speed / feeding", robot.shooter.upToSpeed() + " / " + feeding);
             telemetry.addData("Shooter", robot.shooter.getDebugString());
             int decided = hits + misses;

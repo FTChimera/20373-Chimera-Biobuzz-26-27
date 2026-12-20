@@ -45,12 +45,14 @@ public final class SotmTuning {
     public static final Var<Double> SHOOTER_OFFSET_LEFT_IN = DashboardVars.doubleVar(
             "SOTM shooter offset left (in)", Constants.Shooter.Sotm.SHOOTER_OFFSET_LEFT_IN, -17.0, 17.0);
     /**
-     * Effective wheel radius (in) for the ticks-to-launch-speed conversion
-     * inside SOTM compensation. Physical radius is 2.83; the shot-table
-     * fit implies ~1.1 effective. Unmeasured — see the tuning procedure.
+     * Turn-power feedforward per rad/s of aim-heading rate (non-hold
+     * align path). 0 = off until swept; see the tuning procedure.
      */
-    public static final Var<Double> EFFECTIVE_WHEEL_RADIUS_IN = DashboardVars.doubleVar(
-            "SOTM effective wheel radius (in)", Constants.Shooter.Sotm.EFFECTIVE_WHEEL_RADIUS_IN, 0.5, 4.0);
+    public static final Var<Double> HEADING_RATE_FEEDFORWARD = DashboardVars.doubleVar(
+            "SOTM heading rate feedforward", Constants.Shooter.Sotm.HEADING_RATE_FEEDFORWARD, -1.0, 1.0);
+    /** Moving shot needing more than this wheel-speed multiple: no shot. */
+    public static final Var<Double> MAX_LAUNCH_SPEED_RATIO = DashboardVars.doubleVar(
+            "SOTM max launch speed ratio", Constants.Shooter.Sotm.MAX_LAUNCH_SPEED_RATIO, 1.0, 2.0);
 
     /** Uploads every tuning Var to the Dashboard (idempotent). */
     public static void uploadAll() {
@@ -62,6 +64,7 @@ public final class SotmTuning {
         DashboardVars.upload(HEADING_RATE_GATE_DEG_PER_SEC);
         DashboardVars.upload(SHOOTER_OFFSET_FORWARD_IN);
         DashboardVars.upload(SHOOTER_OFFSET_LEFT_IN);
-        DashboardVars.upload(EFFECTIVE_WHEEL_RADIUS_IN);
+        DashboardVars.upload(HEADING_RATE_FEEDFORWARD);
+        DashboardVars.upload(MAX_LAUNCH_SPEED_RATIO);
     }
 }

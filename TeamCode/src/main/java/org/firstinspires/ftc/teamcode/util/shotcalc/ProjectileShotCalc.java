@@ -20,16 +20,11 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  * ICE Robotics runs as PHYSICAL and what 23435 Gyrobotic Droids derives in
  * "Hood Angle and Velocity Calcs" — three teams, one equation.
  *
- * <p>Velocity compensation: the ball leaves with the wheel's launch velocity
- * <i>plus</i> the robot's velocity. Let {@code Vreq = u cos(c)} along the shot
- * direction {@code s} (unit vector from the release pose to the goal). The launch
- * vector the wheel must produce is {@code L = Vreq * s - v_robot}: {@code |L|}
- * sets the wheel speed, {@code atan2(L)} sets the aim heading. The parallel
- * component of robot velocity changes the speed; the perpendicular component
- * rotates the heading. This is the exact vector form of 23435's radial /
- * tangential decomposition (their turret offset is the same atan2) and of
- * 11329's SOTF parallel/perp split, without 23435's fixed-flight-time and
- * frozen-vertical-speed approximations.
+ * <p>Velocity compensation lives in {@link SotmSolver}: radial robot
+ * velocity changes flight time (and therefore the launch speed that
+ * still arrives at goal height at a fixed launch angle), tangential
+ * velocity rotates the aim heading. This class is the stationary
+ * model both paths anchor to.
  *
  * <p>Degrade, don't throw: {@link #launchSpeed} returns {@code NaN} when the
  * fixed angle cannot reach the goal from this distance (too close — the rise
@@ -84,97 +79,4 @@ public final class ProjectileShotCalc {
         return ticksPerSecond / Constants.Shooter.SmartFlywheel.TICKS_PER_REV * 2.0 * Math.PI * wheelRadiusIn;
     }
 
-    /**
-     * Velocity compensation. Returns {@code {launchHorizontalSpeed (in/s),
-     * headingOffsetRad}}. The heading offset is how far the aim heading
-     * rotates from the raw bearing to the goal to cancel the robot's sideways
-     * drift; add it to the bearing. {@code robotVelX/Y} are field-frame in/s;
-     * {@code shotDirX/Y} is the unit vector from the release pose to the goal.
-     * The launch horizontal speed is non-positive exactly when the robot is
-     * already moving faster than the ball needs to go along the shot
-     * direction — that shot cannot be made at any wheel speed.
-     *
-     * <p>Sign: the wheel must produce {@code L = Vreq * s - v}, whose
-     * perpendicular component is {@code -vPerp}, so the heading offset is
-     * {@code atan2(-vPerp, launchHorizontal)} — the aim rotates <i>against</i>
-     * the robot's sideways drift, not with it. (A {@code +vPerp} here aims
-     * with the drift and doubles the miss.) The wheel speed uses the full
-     * magnitude {@code |L| = hypot(launchHorizontal, vPerp)}, not just the
-     * parallel component — see {@link #compensateTicks}.
-     */
-    public static double[] compensate(double launchSpeed, double angleDeg,
-                                      double robotVelX, double robotVelY,
-                                      double shotDirX, double shotDirY) {
-        return compensate(launchSpeed, angleDeg, robotVelX, robotVelY,
-                shotDirX, shotDirY, SotmTuning.INHERITANCE_GAIN.get());
-    }
-
-    /**
-     * {@link #compensate} with an explicit inheritance gain: the launch
-     * vector is {@code L = Vreq * s - gain * v_robot}. Gain 1.0 is the
-     * exact-vector form; drag decays the inherited velocity in flight,
-     * so fitted gains land below 1 (top-team fits 0.83-0.96, default
-     * 0.9). Gain 0 is the stationary shot. The gain is applied here and
-     * in {@link #compensateTicks} only — release-pose prediction uses
-     * the full robot velocity, because the robot really does travel
-     * that far during the release delay.
-     */
-    public static double[] compensate(double launchSpeed, double angleDeg,
-                                      double robotVelX, double robotVelY,
-                                      double shotDirX, double shotDirY,
-                                      double inheritanceGain) {
-        double horizontal = launchSpeed * Math.cos(Math.toRadians(angleDeg));
-        double vParallel = inheritanceGain * (robotVelX * shotDirX + robotVelY * shotDirY);
-        double vPerp = inheritanceGain * (-robotVelX * shotDirY + robotVelY * shotDirX);
-        double launchHorizontal = horizontal - vParallel;
-        double headingOffset = Math.atan2(-vPerp, launchHorizontal);
-        return new double[]{launchHorizontal, headingOffset};
-    }
-
-    /**
-     * Compensates a wheel speed (ticks/s) for robot velocity and returns the
-     * compensated wheel speed. The input speed is converted to a launch speed,
-     * the robot-velocity vector is subtracted ({@code L = Vreq * s - v}), and
-     * the result is converted back. The wheel speed comes from the full
-     * magnitude {@code |L| = hypot(launchHorizontal, vPerp)}: the
-     * perpendicular component needs wheel speed too, not just the parallel
-     * one. Returns 0.0 when the shot is infeasible (robot moving faster
-     * than the required launch speed along the shot direction) — the caller
-     * treats 0 as "do not shoot".
-     */
-    public static double compensateTicks(double ticksPerSecond,
-                                         double robotVelX, double robotVelY,
-                                         double shotDirX, double shotDirY) {
-        return compensateTicks(ticksPerSecond, robotVelX, robotVelY, shotDirX, shotDirY,
-                SotmTuning.INHERITANCE_GAIN.get(),
-                SotmTuning.EFFECTIVE_WHEEL_RADIUS_IN.get());
-    }
-
-    /**
-     * {@link #compensateTicks} with explicit gain and effective wheel
-     * radius. The radius cannot cancel out: it sets how many in/s of
-     * launch speed one tick/s means, which is exactly the scale the
-     * robot-velocity subtraction is measured against. It is a single
-     * tunable ({@code SotmTuning.EFFECTIVE_WHEEL_RADIUS_IN}) because
-     * the physical radius (2.83 in) and the shot-table fit (~1.1 in
-     * effective, slip included) disagree and neither is measured for
-     * this conversion — calibrate by range inversion, see the SOTM
-     * tuning procedure.
-     */
-    public static double compensateTicks(double ticksPerSecond,
-                                         double robotVelX, double robotVelY,
-                                         double shotDirX, double shotDirY,
-                                         double inheritanceGain,
-                                         double effectiveWheelRadiusIn) {
-        double launchSpeed = linearSpeed(ticksPerSecond, effectiveWheelRadiusIn);
-        double[] comp = compensate(launchSpeed, Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG,
-                robotVelX, robotVelY, shotDirX, shotDirY, inheritanceGain);
-        if (!(comp[0] > 0.0)) {
-            return 0.0;
-        }
-        double vPerp = inheritanceGain * (-robotVelX * shotDirY + robotVelY * shotDirX);
-        double compensatedSpeed = Math.hypot(comp[0], vPerp)
-                / Math.cos(Math.toRadians(Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG));
-        return ticksPerSecond(compensatedSpeed, effectiveWheelRadiusIn);
-    }
 }

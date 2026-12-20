@@ -54,13 +54,12 @@ public class AutoAimerCalculatorTest {
 
         // Raw bearing to the goal is 0. Driving 30 in/s sideways (+y), the
         // ball inherits gain * velocity (default gain 0.9, so 27 in/s),
-        // and the aim heading rotates AGAINST the drift by
-        // atan2(-27, Vreq) with Vreq = 95.33 in/s: -0.27599 rad. A + sign
-        // here aims with the drift and doubles the miss. updatePedro
-        // wraps the heading with Angle.normalize to [0, 2pi).
-        double expected = 2.0 * Math.PI + Math.atan2(
-                -SotmTuning.INHERITANCE_GAIN.get() * 30.0, 95.33);
-        assertEquals(expected, calculator.getTargetHeading(), 1e-3);
+        // and the coupled solve rotates the aim heading AGAINST the
+        // drift: asin(-27 / L) with solved L = 94.49 in/s at 38.75 in,
+        // -0.28980 rad. A + sign here aims with the drift and doubles
+        // the miss. updatePedro wraps to [0, 2pi).
+        assertEquals(2.0 * Math.PI - 0.28979745700413434,
+                calculator.getTargetHeading(), 1e-6);
     }
 
     @Test
@@ -100,10 +99,8 @@ public class AutoAimerCalculatorTest {
                 new com.pedropathing.math.Velocity(0.0, -30.0, 0.0),
                 0.0, true);
 
-        // Same geometry, drift the other way: the offset mirrors sign,
-        // scaled by the inheritance gain (default 0.9).
-        assertEquals(Math.atan2(SotmTuning.INHERITANCE_GAIN.get() * 30.0, 95.33),
-                calculator.getTargetHeading(), 1e-3);
+        // Same geometry, drift the other way: the offset mirrors sign.
+        assertEquals(0.28979745700413434, calculator.getTargetHeading(), 1e-6);
     }
 
     @Test
@@ -126,5 +123,25 @@ public class AutoAimerCalculatorTest {
                 new com.pedropathing.math.Velocity(0.0, 30.0, 0.0),
                 0.01, 0.01, true);
         org.junit.Assert.assertTrue(Math.abs(withDelay - noDelay.getTargetHeading()) > 0.1);
+    }
+
+    @Test
+    public void turningPowerLeadsWithAngularVelocity() {
+        AutoAimerCalculator calculator = new AutoAimerCalculator(AllianceColor.RED);
+        // SOTM on, stationary translation, release delay 0.15 s.
+        calculator.updatePedro(
+                new com.pedropathing.math.Pose(20.0, 60.0, 0.0),
+                new com.pedropathing.math.Velocity(0.0, 0.0, 0.0),
+                new com.pedropathing.math.Velocity(0.0, 0.0, 0.5),
+                0.01, 0.15, true);
+        // Target heading 0. Heading -0.075 rad rotating at +0.5 rad/s
+        // arrives exactly on target at exit: predicted error 0, so no
+        // turning power (feedforward default 0). Without the omega
+        // lead this would command +0.075 of power and overshoot.
+        assertEquals(0.0, calculator.calculateTurningPower(
+                -0.075, calculator.getTargetHeading(), 0.5,
+                calculator.getDesiredHeadingRate()), 1e-9);
+        // Predicted heading at release matches the same arithmetic.
+        assertEquals(0.0, calculator.predictedHeadingAtRelease(-0.075, 0.5), 1e-9);
     }
 }

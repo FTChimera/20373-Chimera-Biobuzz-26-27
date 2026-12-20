@@ -228,8 +228,11 @@ public class MainTeleOp extends ArchitecturalOpMode {
         boolean autoFire = controls.autoAlignAndStartShoot().isPressed();
         boolean eject = controls.intakeEject().isPressed();
         boolean upToSpeed = robot.shooter.upToSpeed();
+        // Aim heading is desired at ball exit; compare against the
+        // heading predicted at exit (omega * releaseDelay lead), not
+        // the heading now. SOTM off: predicted == current.
         boolean headingReady = headingReady(robot.aimHeading(),
-                robot.getHeading(), AUTO_FIRE_HEADING_TOLERANCE_DEGREES.get());
+                robot.predictedHeadingAtRelease(), AUTO_FIRE_HEADING_TOLERANCE_DEGREES.get());
         // Heading-rate gate: feeding while still swinging through the
         // target heading throws the shot sideways even if the heading
         // error is momentarily inside tolerance. Filtered omega, deg/s.

@@ -44,6 +44,7 @@ import org.firstinspires.ftc.teamcode.util.hardware.gamepad.DriveVectorTest;
 import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMathTest;
 import org.firstinspires.ftc.teamcode.util.shotcalc.AutoAimerCalculatorTest;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculatorTest;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmSolverTest;
 import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
 
@@ -93,6 +94,7 @@ import org.junit.runners.Suite;
         VisionLocalizationMathTest.class,
         AutoAimerCalculatorTest.class,
         ShotCalculatorTest.class,
+        SotmSolverTest.class,
         DriverTrimsTest.class,
         GardenSoloAutoSimulationTest.class,
         ParkAutoSimulationTest.class,

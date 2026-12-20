@@ -15,12 +15,13 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  * sits inside that range. See {@link ProjectileShotCalc} for the model and
  * {@code shotcalc-model-draft/README.md} for the derivation and the fit.
  *
- * <p>Shoot-on-the-move: the wheel speed is compensated for robot velocity
- * ({@link ProjectileShotCalc#compensateTicks}) on top of the latency-based
- * release pose. A shot that cannot be made — too close for the fixed angle,
- * or the robot already moving faster than the required launch speed — degrades
- * to 0 ticks ("do not shoot") instead of throwing: the shooter loop calls
- * this with no guard, and its up-to-speed gate is false at a zero target.
+ * <p>Shoot-on-the-move: the wheel speed scales by the coupled
+ * fixed-angle solve's launch-speed ratio ({@link SotmSolver}) on top
+ * of the latency-based release pose. A shot that cannot be made —
+ * too close for the fixed angle, or no launch speed satisfies both
+ * direction and goal height — degrades to 0 ticks ("do not shoot")
+ * instead of throwing: the shooter loop calls this with no guard,
+ * and its up-to-speed gate is false at a zero target.
  */
 public class IdealShotCalc implements ShotCalculator {
     @Override
@@ -45,16 +46,15 @@ public class IdealShotCalc implements ShotCalculator {
             return new ShotSolution(0.0, 0.0);
         }
         double mainTicks = ProjectileShotCalc.ticksPerSecond(launchSpeed, Constants.Shooter.ShotCalc.WHEEL_RADIUS_IN);
-        double counterTicks = mainTicks * Constants.Shooter.ShotCalc.COUNTER_ROLLER_RATIO;
         if (ctx.sotm && ctx.velocity != null) {
-            double angleToGoal = ctx.angleToTarget();
-            double shotDirX = Math.cos(angleToGoal);
-            double shotDirY = Math.sin(angleToGoal);
-            mainTicks = ProjectileShotCalc.compensateTicks(
-                    mainTicks, ctx.velocity.vx, ctx.velocity.vy, shotDirX, shotDirY);
-            counterTicks = ProjectileShotCalc.compensateTicks(
-                    counterTicks, ctx.velocity.vx, ctx.velocity.vy, shotDirX, shotDirY);
+            SotmSolver.Solution solution = SotmSolver.solve(
+                    distance, ctx.angleToTarget(),
+                    ctx.velocity.vx, ctx.velocity.vy, ctx.velocity.omega,
+                    ctx.robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
+                    ctx.dt, SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+            mainTicks *= solution.launchSpeedRatio;
         }
+        double counterTicks = mainTicks * Constants.Shooter.ShotCalc.COUNTER_ROLLER_RATIO;
         return new ShotSolution(mainTicks, counterTicks);
     }
 

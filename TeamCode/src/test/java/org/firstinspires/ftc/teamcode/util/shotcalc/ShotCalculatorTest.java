@@ -73,11 +73,12 @@ public class ShotCalculatorTest {
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
         // Release pose is (20 + 30 * 0.05, 60) = (21.5, 60); the tables are
-        // read at the release distance, then each table speed is compensated
-        // for the robot velocity the ball inherits (compensatedTicks below,
-        // derived from the live tables and shot constants so table retunes
-        // do not break this). Driving straight at the goal, the wheels spin
-        // slower than the stationary table speed.
+        // read at the release distance, then both speeds scale by the
+        // coupled solver's ratio (compensatedTicks below). Close and
+        // closing at a fixed launch angle, flight time is so short the
+        // ball needs more vertical speed to rise in time — the wheels
+        // spin FASTER than stationary here, not slower. Both motors
+        // scale by the same ratio, preserving their ratio.
         Pose release = context.poseAtRelease();
         double releaseDistance = release.distance(context.targetPose());
         double stationaryMain = tableSpeed(Constants.Shooter.Table.shooterMap, releaseDistance);
@@ -86,8 +87,10 @@ public class ShotCalculatorTest {
                 solution.flywheelTicksPerSecond, EPSILON);
         assertEquals(compensatedTicks(stationaryCounter, context, release),
                 solution.counterRollerTicksPerSecond, EPSILON);
-        assertTrue(solution.flywheelTicksPerSecond < stationaryMain);
-        assertTrue(solution.counterRollerTicksPerSecond < stationaryCounter);
+        assertTrue(solution.flywheelTicksPerSecond > stationaryMain);
+        assertEquals(stationaryCounter / stationaryMain,
+                solution.counterRollerTicksPerSecond / solution.flywheelTicksPerSecond,
+                EPSILON);
     }
 
     @Test
@@ -99,13 +102,12 @@ public class ShotCalculatorTest {
 
         ShotSolution solution = ShotCalculator.table().calculateShot(context);
 
-        // Release pose is (32.5, 60), 26.25 in from the goal, inside both
-        // tables' first entries, so both clamp to their first calibrated
-        // speeds. Those speeds imply less horizontal launch speed than the
-        // 250 in/s the robot is already moving toward the goal — no wheel
-        // speed can make that shot. It degrades to 0 ticks ("do not shoot")
-        // instead of throwing; the shooter's up-to-speed gate is false at a
-        // zero target, so the attempt times out.
+        // Release pose is (32.5, 60), 26.25 in from the goal. Closing at
+        // 250 in/s, the exact coupled solve needs an absurd wheel speed
+        // (past MAX_LAUNCH_SPEED_RATIO) for the ball to rise to goal
+        // height in the tiny flight time. It degrades to 0 ticks ("do
+        // not shoot") instead of throwing; the shooter's up-to-speed
+        // gate is false at a zero target, so the attempt times out.
         assertEquals(0.0, solution.flywheelTicksPerSecond, EPSILON);
         assertEquals(0.0, solution.counterRollerTicksPerSecond, EPSILON);
     }
@@ -186,26 +188,20 @@ public class ShotCalculatorTest {
     }
 
     /**
-     * Independent re-derivation of shoot-on-the-move compensation: the ball
-     * leaves with wheel launch velocity plus robot velocity, so the wheel
-     * must produce L = Vreq * s - v_robot (s = unit vector release -> goal);
-     * |L| at the fixed launch angle sets the compensated wheel speed.
+     * Expected moving ticks: stationary table ticks scaled by the
+     * coupled solver's launch-speed ratio at the release pose (the
+     * solver math itself is pinned independently in SotmSolverTest by
+     * flying the commanded ball to the goal plane).
      */
     private static double compensatedTicks(double tableTicks, ShotContext context, Pose release) {
-        double angle = Math.toRadians(Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG);
-        double wheelRadius = SotmTuning.EFFECTIVE_WHEEL_RADIUS_IN.get();
-        int ticksPerRev = Constants.Shooter.SmartFlywheel.TICKS_PER_REV;
-        double launchSpeed = tableTicks / ticksPerRev * 2.0 * Math.PI * wheelRadius;
         Pose target = context.targetPose();
-        double shotAngle = Math.atan2(target.y() - release.y(), target.x() - release.x());
-        double shotDirX = Math.cos(shotAngle);
-        double shotDirY = Math.sin(shotAngle);
-        double gain = SotmTuning.INHERITANCE_GAIN.get();
-        double vParallel = gain * (context.velocity.vx * shotDirX + context.velocity.vy * shotDirY);
-        double vPerp = gain * (-context.velocity.vx * shotDirY + context.velocity.vy * shotDirX);
-        double launchHorizontal = launchSpeed * Math.cos(angle) - vParallel;
-        double compensatedSpeed = Math.hypot(launchHorizontal, vPerp) / Math.cos(angle);
-        return compensatedSpeed / (2.0 * Math.PI * wheelRadius) * ticksPerRev;
+        double distance = release.distance(target);
+        double bearing = Math.atan2(target.y() - release.y(), target.x() - release.x());
+        SotmSolver.Solution solution = SotmSolver.solve(distance, bearing,
+                context.velocity.vx, context.velocity.vy, context.velocity.omega,
+                release.heading(), SotmTuning.INHERITANCE_GAIN.get(), context.dt,
+                SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+        return tableTicks * solution.launchSpeedRatio;
     }
 
     @Test

@@ -24,6 +24,12 @@ public class AutoAimerCalculator {
     double targetHeading = 0;
     public double turningpower = 0;
     AllianceColor color;
+    // Last SOTM solve (null until the first SOTM-on update) and the
+    // horizons/flag it was computed with, for feed gates and turn
+    // feedforward. Target heading is desired at ball exit, not now.
+    private SotmSolver.Solution lastSolution;
+    private double lastReleaseDelaySec;
+    private boolean lastSotm;
 
     public AutoAimerCalculator(AllianceColor allianceColor) {
         this.color = allianceColor;
@@ -77,6 +83,8 @@ public class AutoAimerCalculator {
             throw new IllegalArgumentException("Auto-aim latency must be finite and nonnegative.");
         }
         this.pedro = true;
+        this.lastSotm = sotm;
+        this.lastReleaseDelaySec = releaseDelaySeconds;
         correctedPose = sotm
                 ? PoseFactory.of(robotPose).exp(velocity, latencySeconds)
                 : PoseFactory.of(robotPose);
@@ -89,36 +97,27 @@ public class AutoAimerCalculator {
                 hivePose.x() - aimPose.x()
         ));
         if (!sotm) {
+            lastSolution = null;
             return;
         }
-        // Shoot-on-the-move: the ball inherits robot velocity, so the aim
-        // heading is the compensated launch direction, not the raw bearing.
-        // The offset is the same vector equation the shot calculators use
-        // (L = Vreq*s - v): L's perpendicular component is -vPerp, so the
-        // heading rotates by atan2(-vPerp, launchHorizontal) — against the
-        // robot's sideways drift. When the projectile solve is infeasible
-        // compensation is infeasible (robot faster than the required launch
-        // speed), keep the raw bearing: this runs in the aimer update every
-        // tick and must never throw. The offset uses the ideal launch speed;
-        // the table the shooter runs differs from it by <1%, so the heading
-        // error from that is under 0.2 deg.
+        // Shoot-on-the-move: coupled fixed-angle solve (SotmSolver) —
+        // radial velocity changes flight time and therefore the launch
+        // speed that still arrives at goal height, tangential velocity
+        // rotates the aim heading against the drift, and omega leads
+        // the predicted heading at exit. Infeasible keeps the raw
+        // bearing: this runs every tick and must never throw. The
+        // wheel-speed third of the same solve lives in the shot
+        // calculators, which scale table ticks by launchSpeedRatio.
         double distance = Math.hypot(
                 hivePose.x() - aimPose.x(),
                 hivePose.y() - aimPose.y());
-        double launchSpeed = ProjectileShotCalc.launchSpeed(
-                distance,
-                Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG,
-                Constants.Shooter.ShotCalc.LAUNCH_HEIGHT_IN,
-                Constants.Shooter.ShotCalc.GOAL_HEIGHT_IN);
-        if (Double.isFinite(launchSpeed)) {
-            double shotDirX = Math.cos(targetHeading);
-            double shotDirY = Math.sin(targetHeading);
-            double[] compensation = ProjectileShotCalc.compensate(
-                    launchSpeed, Constants.Shooter.ShotCalc.LAUNCH_ANGLE_DEG,
-                    sotmVelocity.vx, sotmVelocity.vy, shotDirX, shotDirY);
-            if (compensation[0] > 0.0) {
-                targetHeading = Angle.normalize(targetHeading + compensation[1]);
-            }
+        lastSolution = SotmSolver.solve(distance, targetHeading,
+                sotmVelocity.vx, sotmVelocity.vy, sotmVelocity.omega,
+                robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
+                releaseDelaySeconds,
+                SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+        if (lastSolution.feasible) {
+            targetHeading = lastSolution.targetHeadingRad;
         }
     }
 
@@ -159,6 +158,29 @@ public class AutoAimerCalculator {
         return targetHeading;
     }
 
+    /** Last coupled SOTM solve, or null when SOTM is off / not yet run. */
+    public SotmSolver.Solution getLastSolution() {
+        return lastSolution;
+    }
+
+    /**
+     * How fast the aim heading itself is rotating from translation
+     * (rad/s); 0 when SOTM is off. Heading-controller feedforward.
+     */
+    public double getDesiredHeadingRate() {
+        return lastSolution != null ? lastSolution.desiredHeadingRateRadPerSec : 0.0;
+    }
+
+    /**
+     * Heading the chassis will have at ball exit if the current turn
+     * rate holds: {@code heading + omega * releaseDelay} with SOTM on,
+     * the heading itself with SOTM off. Feed gates compare the target
+     * (desired at exit) against this, not against the heading now.
+     */
+    public double predictedHeadingAtRelease(double currentHeading, double omega) {
+        return lastSotm ? currentHeading + omega * lastReleaseDelaySec : currentHeading;
+    }
+
     public void initializeCorrectedPose(Pose robotPose) {
         if (robotPose == null) {
             throw new IllegalArgumentException("Robot pose is required to initialize corrected pose.");
@@ -186,14 +208,33 @@ public class AutoAimerCalculator {
 
     /** Same, against an explicit target (e.g. with live heading trim applied). */
     public double calculateTurningPower(double currentHeading, double targetHeading) {
+        return calculateTurningPower(currentHeading, targetHeading, 0.0, 0.0);
+    }
+
+    /**
+     * Turning power with angular-velocity lead and aim-rate
+     * feedforward (the fixed-shooter form of BeepBot99's turret
+     * {@code -turningGain * omega} lead). The proportional term acts
+     * on the predicted heading error at ball exit —
+     * {@code target - (heading + omega * releaseDelay)} — so a chassis
+     * already rotating onto the target is not driven past it, and the
+     * feedforward term ({@code SotmTuning.HEADING_RATE_FEEDFORWARD},
+     * power per rad/s, default 0 until swept) supplies the steady
+     * turn power to track an aim point that rotates as the robot
+     * translates. SOTM off: plain proportional on current error.
+     */
+    public double calculateTurningPower(double currentHeading, double targetHeading,
+                                        double omega, double desiredHeadingRate) {
         if (!pedro) {
             return clamp(turningpower * Constants.Shooter.Aimer.TURNING_POWER_GAIN);
         }
         // normalizeSigned, not normalize: the error must keep its sign, or a
         // heading above the target reads as a large positive error and the
         // robot turns the wrong way (clamped to full power).
-        double error = Angle.normalizeSigned(targetHeading - currentHeading);
-        double result = error * Constants.Shooter.Aimer.TURNING_POWER_GAIN; // TODO: tune on auto align test
+        double error = Angle.normalizeSigned(
+                targetHeading - predictedHeadingAtRelease(currentHeading, omega));
+        double result = error * Constants.Shooter.Aimer.TURNING_POWER_GAIN
+                + (lastSotm ? SotmTuning.HEADING_RATE_FEEDFORWARD.get() * desiredHeadingRate : 0.0);
         return clamp(result);
     }
 

@@ -686,11 +686,19 @@ object Constants {
             // omega x r tangential velocity term.
             const val SHOOTER_OFFSET_FORWARD_IN = 0.0
             const val SHOOTER_OFFSET_LEFT_IN = 0.0
-            // Effective wheel radius for ticks<->launch-speed in SOTM
-            // compensation only. FLAG: 2.83 is the physical radius; the
-            // shot-table fit family implies ~1.1 in effective (slip).
-            // Unmeasured — calibrate by range inversion, see procedure.
-            const val EFFECTIVE_WHEEL_RADIUS_IN = 2.83
+            // Turn-power feedforward per rad/s of aim-heading rate
+            // (bearing rotation from translation), non-hold align path.
+            // 0 = off until swept in the SOTM Tuning OpMode; the
+            // omega*releaseDelay predicted-error lead is always on
+            // with SOTM. (Replaced EFFECTIVE_WHEEL_RADIUS_IN: the
+            // coupled solver scales table ticks by ratio, so no
+            // ticks<->launch-speed radius conversion remains.)
+            const val HEADING_RATE_FEEDFORWARD = 0.0
+            // Coupled-solve feasibility cap: a moving shot needing
+            // more than this multiple of the stationary wheel speed
+            // is "do not shoot" (extreme closing speed at close
+            // range solves mathematically at absurd wheel speeds).
+            const val MAX_LAUNCH_SPEED_RATIO = 1.25
         }
 
         object Aimer {

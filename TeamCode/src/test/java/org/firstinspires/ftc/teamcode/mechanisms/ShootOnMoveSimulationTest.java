@@ -112,10 +112,15 @@ public class ShootOnMoveSimulationTest {
         double movingHeading = rig.robot.autoAimerCalculator.getTargetHeading();
         assertTrue("aim must lead against +y drift, not with it",
                 movingHeading > Math.PI && movingHeading < 2 * Math.PI - 0.01);
-        assertTrue("toward-hive velocity must lower MAIN wheel target",
-                rig.robot.shooter.mainMotor.targetTicksPerSecond < stationaryMain - 1);
-        assertTrue("toward-hive velocity must also lower COUNTER wheel target",
-                rig.robot.shooter.counterRoller.targetTicksPerSecond < stationaryCounter - 1);
+        // Coupled fixed-angle solve at 40 in closing+strafing: flight
+        // time shortens enough that the ball needs more vertical
+        // speed to rise in time, so both wheel targets RISE (ratio
+        // ~1.03) — the old direction-only compensation lowered them
+        // and arrived low. Both motors scale by the one ratio.
+        assertTrue("coupled solve must move MAIN wheel target",
+                rig.robot.shooter.mainMotor.targetTicksPerSecond > stationaryMain + 1);
+        assertTrue("coupled solve must move COUNTER wheel target the same way",
+                rig.robot.shooter.counterRoller.targetTicksPerSecond > stationaryCounter + 1);
         assertTrue(rig.robot.shooter.mainMotor.targetTicksPerSecond > 0);
         assertTrue(rig.robot.shooter.counterRoller.targetTicksPerSecond > 0);
         assertEquals("release prediction belongs to the same master switch",

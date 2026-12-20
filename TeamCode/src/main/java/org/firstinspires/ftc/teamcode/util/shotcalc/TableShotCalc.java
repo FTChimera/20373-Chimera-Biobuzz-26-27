@@ -40,20 +40,22 @@ public class TableShotCalc implements ShotCalculator {
         double mainVelocity = interpolate(Constants.Shooter.Table.shooterMap, distanceToTarget);
         double counterRollerVelocity = interpolate(Constants.Shooter.Table.counterRollerMap, distanceToTarget);
         if (ctx.sotm && ctx.velocity != null) {
-            // Shoot-on-the-move: the ball inherits robot velocity, so the
-            // wheel speed that makes the shot is lower when driving toward
-            // the goal (and the aim heading rotates — see
-            // AutoAimerCalculator.updatePedro). Each motor's table speed is
-            // compensated from its own implied launch speed; a shot that
-            // cannot be made degrades to 0 ticks ("do not shoot") instead
-            // of throwing — the shooter loop calls this with no guard.
-            double angleToGoal = ctx.angleToTarget();
-            double shotDirX = Math.cos(angleToGoal);
-            double shotDirY = Math.sin(angleToGoal);
-            mainVelocity = ProjectileShotCalc.compensateTicks(
-                    mainVelocity, ctx.velocity.vx, ctx.velocity.vy, shotDirX, shotDirY);
-            counterRollerVelocity = ProjectileShotCalc.compensateTicks(
-                    counterRollerVelocity, ctx.velocity.vx, ctx.velocity.vy, shotDirX, shotDirY);
+            // Shoot-on-the-move: coupled fixed-angle solve (SotmSolver).
+            // Both table speeds scale by the one launch-speed ratio, so
+            // the main/counter ratio (spin) is preserved and no
+            // ticks-to-launch-speed radius conversion is needed. A shot
+            // that cannot be made degrades to 0 ticks ("do not shoot")
+            // instead of throwing — the shooter loop calls this with
+            // no guard. Heading third: AutoAimerCalculator.updatePedro.
+            SotmSolver.Solution solution = SotmSolver.solve(
+                    distanceToTarget, ctx.angleToTarget(),
+                    ctx.velocity.vx, ctx.velocity.vy, ctx.velocity.omega,
+                    ctx.robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
+                    ctx.dt, SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+            debug += ("\nsotm ratio: ") + (solution.launchSpeedRatio)
+                    + (" tof: ") + (solution.flightTimeSec);
+            mainVelocity *= solution.launchSpeedRatio;
+            counterRollerVelocity *= solution.launchSpeedRatio;
         }
         return recordSolution(new ShotSolution(mainVelocity, counterRollerVelocity));
     }

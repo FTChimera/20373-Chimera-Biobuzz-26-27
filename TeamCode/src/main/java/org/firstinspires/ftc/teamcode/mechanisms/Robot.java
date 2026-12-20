@@ -522,6 +522,16 @@ public class Robot {
         return driverTrims.applyHeadingTrim(autoAimerCalculator.getTargetHeading());
     }
 
+    /**
+     * Heading predicted at ball exit (heading + omega * releaseDelay
+     * with SOTM on, current heading with SOTM off). Feed gates compare
+     * {@link #aimHeading()} — desired at exit — against this.
+     */
+    public double predictedHeadingAtRelease() {
+        return autoAimerCalculator.predictedHeadingAtRelease(
+                getHeading(), getSotmVelocity().omega);
+    }
+
     public void setAutoAlign() {
         autoAlignRequested = true;
         if (follower.following()) {
@@ -542,7 +552,9 @@ public class Robot {
                     getDt() // in seconds
             ).turn()*Constants.Robot.Drive.AUTO_ALIGN_DAMPENING); // a dampening factor
         } else {
-            drivePowers.turn(autoAimerCalculator.calculateTurningPower(getHeading(), aimHeading()));
+            drivePowers.turn(autoAimerCalculator.calculateTurningPower(
+                    getHeading(), aimHeading(), getSotmVelocity().omega,
+                    autoAimerCalculator.getDesiredHeadingRate()));
         }
         this.setTeleOpDrive = true;
     }
