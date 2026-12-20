@@ -5,7 +5,6 @@ import com.rmsftc.cmdlib.EndCondition;
 import com.rmsftc.cmdlib.Status;
 import com.rmsftc.cmdlib.cmd.Command;
 import com.rmsftc.cmdlib.cmd.Commands;
-import com.rmsftc.cmdlib.cmd.InstantCommand;
 import com.rmsftc.cmdlib.cmd.WaitCommand;
 import com.rmsftc.utils.Clock;
 
@@ -173,43 +172,10 @@ public class ShooterCommands {
     }
 
     public static ShotCommand shootAllPollen(Robot robot) {
-        return new StubShotCommand(robot);
+        return new ShotCommand(robot);
     }
 
-    public static final class StubShotCommand extends ShotCommand {
-        private StubShotCommand(Robot robot) {
-            super(robot);
-        }
-
-        @Override
-        public void start() {
-        }
-
-        @Override
-        public void loop() {
-            // No-op: the command is already skipped.
-        }
-
-        @Override
-        public ShotOutcome outcome() {
-            return ShotOutcome.SKIPPED;
-        }
-
-        @Override
-        public boolean attempted() {
-            return false;
-        }
-
-        @Override
-        public Status status() {
-            return Status.FINISHED;
-        }
-
-        @Override
-        public void end(EndCondition endCondition) {}
-    }
-
-    public static class ShotCommand extends Command {
+    public static final class ShotCommand extends Command {
         private final Robot robot;
         private final ShotLifecycle lifecycle = new ShotLifecycle();
         private Timer timer;
@@ -383,10 +349,9 @@ public class ShooterCommands {
                 releaseArducam(robot);
             }
         };
-//        return Commands.sequence(
-//                waitForTag,
-//                new WaitCommand(Constants.Timings.hiveLineupExtraTimeSec * 1000L, robot.clock));
-        return new InstantCommand(() -> {});
+        return Commands.sequence(
+                waitForTag,
+                new WaitCommand(Constants.Timings.hiveLineupExtraTimeSec * 1000L, robot.clock));
     }
 
     public static Command shootCmd(Robot robot, Field.HiveState hiveState) {

@@ -39,7 +39,7 @@ public class GardenSoloAuto extends PathPlannerOpMode {
         // state is PathPlannerOpMode's, already initialized for the
         // garden start in onInit.
         selector = new GardenSoloLegSelector(robot, state);
-        cycle = new DynamicCycleCommand(selector, () -> false,//todo
+        cycle = new DynamicCycleCommand(selector, robot::shouldPark,
                 robot.follower, robot.shooter, robot.transfer, robot.intake);
         return cycle;
     }

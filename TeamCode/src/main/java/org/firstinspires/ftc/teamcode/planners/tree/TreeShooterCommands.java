@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.planners.tree;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.curves.CompoundCurve;
+import com.pedropathing.paths.curves.Curve;
 import com.rmsftc.cmdlib.EndCondition;
 import com.rmsftc.cmdlib.Status;
 import com.rmsftc.cmdlib.cmd.Command;
@@ -14,6 +16,8 @@ import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
 import com.rmsftc.utils.math.Pose;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 import com.rmsftc.utils.Clock;
 
@@ -364,7 +368,24 @@ public final class TreeShooterCommands {
             // direction of travel). The interpolator latches reversed from
             // the initial tangent, so it follows the reversed tangent along
             // the corridor and ends facing the destination heading.
-            path = Paths.through(fromPose, wpFrom, wpTo, toPose)
+            //
+            // Polyline of straight legs, not Paths.through: the single
+            // Bezier fitted through these four points overshoots 13.6 in
+            // past the loading shoot pose (y 133.6 red / 7.9 blue) with a
+            // heading-flip cusp at t~0.12, because the first waypoint is
+            // only 8 in from the start while the corridor leg is 80 in.
+            // From loading, that cusp is at the START of the switch: the
+            // follower oscillates around it and the traverse times out
+            // (Garden Solo sim, 2026-12-20). From garden the same
+            // overshoot sits at the end, where endpoint hold masks it.
+            // The CompoundCurve of lines is the verified polyline with
+            // zero deviation, the same construction Field.transitPath
+            // uses for exactly this Bezier-overshoot reason.
+            List<Curve> legs = Arrays.asList(
+                    Paths.line(fromPose, wpFrom).curve,
+                    Paths.line(wpFrom, wpTo).curve,
+                    Paths.line(wpTo, toPose).curve);
+            path = Paths.path(new CompoundCurve(legs))
                     .heading(CommonKt.reversingTangent(toPose.heading(), toPose.heading(),
                             Constants.Values.fastInterpolationStartTValue,
                             Constants.Values.fastInterpolationEndTValue));
@@ -405,8 +426,14 @@ public final class TreeShooterCommands {
                     return;
                 }
                 // Parametric end only changes control to endpoint hold; it never authorizes shooting.
+                // The closest point can reach t=1 while the robot is
+                // still a few inches short and moving (measured 2.8 in
+                // in the sim plant), so arrival is verified by the
+                // hold/settle stages below, not at this instant; only a
+                // parametric end far from the destination (control lost
+                // or replaced) aborts here.
                 if (follower.hasPathProgress() && follower.atParametricEnd()) {
-                    if (!(follower.localizer.pose().distance(toPose) <= Constants.Tree.Shoot.POSITION_TOLERANCE_IN)) {
+                    if (!(follower.localizer.pose().distance(toPose) <= Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN)) {
                         abort("Side switch parametric end without measured destination arrival");
                         return;
                     }

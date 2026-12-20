@@ -258,6 +258,49 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void sideSwitchPathNeverOvershootsPastItsEndpointsOrFlipsHeading() {
+        // Regression (2026-12-20): the Paths.through Bezier through
+        // the corridor points overshot 13.6 in past the loading pose
+        // with a heading-flip cusp at t~0.12; from loading the
+        // follower oscillated at the cusp until the traverse timeout,
+        // so Garden Solo parked without ever completing the switch.
+        // The polyline must stay inside the endpoints'/waypoints'
+        // bounding box and its heading must never step by 90+ deg.
+        for (AllianceColor color : new AllianceColor[]{AllianceColor.RED, AllianceColor.BLUE}) {
+            CommonKt.init(color);
+            for (Position from : new Position[]{Position.GARDEN_SHOOT, Position.LOADING_SHOOT}) {
+                SwitchRig rig = new SwitchRig(from);
+                rig.enterCorridor();
+                com.pedropathing.paths.Path path = rig.drive.follower.currentPath();
+                Pose[] corners = {
+                        TreeState.poseFor(from),
+                        Constants.PathPoses.underHiveSouth,
+                        Constants.PathPoses.underHiveNorth,
+                        TreeState.poseFor(TreeState.otherShootPosition(from))};
+                double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+                double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+                for (Pose corner : corners) {
+                    minX = Math.min(minX, corner.x()); maxX = Math.max(maxX, corner.x());
+                    minY = Math.min(minY, corner.y()); maxY = Math.max(maxY, corner.y());
+                }
+                double previousHeading = Pose.fromPedro(path.get(0)).heading();
+                for (int sample = 0; sample <= 1000; sample++) {
+                    Pose pose = Pose.fromPedro(path.get(sample / 1000.0));
+                    assertTrue(color + " " + from + " overshoots at " + sample + ": " + pose,
+                            pose.x() >= minX - 1e-6 && pose.x() <= maxX + 1e-6
+                                    && pose.y() >= minY - 1e-6 && pose.y() <= maxY + 1e-6);
+                    double step = Math.abs(Math.atan2(
+                            Math.sin(pose.heading() - previousHeading),
+                            Math.cos(pose.heading() - previousHeading)));
+                    assertTrue(color + " " + from + " heading flips at " + sample,
+                            step < Math.PI / 2);
+                    previousHeading = pose.heading();
+                }
+            }
+        }
+    }
+
+    @Test
     public void interruptedSwitchStopsWithoutSuccessfulDestinationOutcome() {
         SwitchRig rig = new SwitchRig(Position.LOADING_SHOOT);
         rig.enterCorridor();

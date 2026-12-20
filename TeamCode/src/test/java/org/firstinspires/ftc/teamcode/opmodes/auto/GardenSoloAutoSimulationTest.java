@@ -33,13 +33,13 @@ import static org.junit.Assert.*;
  * Full runOpMode for the Plan auto: only createRobot is overridden;
  * no leg, cycle or mechanism is replaced. The no-tag sim burns the
  * tree's 2 s VISION wait per shoot (Constants.Tree.Shoot
- * .VISION_WAIT_MS), so it gets past the preload feed and the garden
- * leg to the loading side, decides to switch back, and the park-stop
- * must then end the match cleanly. The sim plant does not finish the
- * side-switch corridor inside its 10 s traverse bound, so the cycle
- * may end failed on that timeout instead of interrupted by the park;
- * either way the switch decision itself must have been reached --
- * with the old 10 s wait it never was.
+ * .VISION_WAIT_MS), so it feeds preloads, runs the garden leg to the
+ * loading side, side-switches back through the corridor, feeds the
+ * garden batch, repositions, selects the north-flower leg, and the
+ * park-stop then ends the match cleanly. The corridor must complete:
+ * the old Paths.through Bezier overshot past the loading pose with a
+ * heading-flip cusp at its start and the follower oscillated there
+ * until the traverse timeout (2026-12-20).
  */
 public class GardenSoloAutoSimulationTest {
     private static final long STEP_NS = 20_000_000;
@@ -101,11 +101,12 @@ public class GardenSoloAutoSimulationTest {
             assertTrue("The cycle plan must be scheduled", events.scheduled.contains(plan));
             assertTrue("Shutdown must leave no commands running", manager.scheduler().runningCommands().isEmpty());
             // The no-tag sim completes the preload feed, runs the
-            // garden leg to loading, and reaches the switch decision
-            // (2 s VISION wait); the cycle must have recorded the
-            // preload batch.
+            // garden leg to loading, side-switches back through the
+            // corridor and feeds the garden batch (2 s VISION wait
+            // each side); the cycle must have recorded both batches.
             List<Double> feeds = completedFeedDurations(rig);
-            assertTrue("Real preload batch must feed then stop: " + feeds, feeds.size() >= 1);
+            assertTrue("Preload and post-switch batches must feed then stop: " + feeds,
+                    feeds.size() >= 2);
             for (double duration : feeds) {
                 // The batch is nominally exactly shootingTimeMs (900 ms =
                 // 45 ticks); the transition timestamps are accumulated
@@ -116,21 +117,23 @@ public class GardenSoloAutoSimulationTest {
                         duration >= Constants.Timings.shootingTimeMs / 1000.0 - 1e-9);
             }
             TreeState state = (TreeState) readField(runner.opMode().getClass(), runner.opMode(), "state");
-            assertTrue("Cycle must record the preload batch", state.attemptedBatches() >= 1);
+            assertTrue("Cycle must record preload and post-switch batches",
+                    state.attemptedBatches() >= 2);
             DynamicCycleCommand cycle = (DynamicCycleCommand) readField(
                     runner.opMode().getClass(), runner.opMode(), "cycle");
             GardenSoloLegSelector selector = (GardenSoloLegSelector) readField(
                     runner.opMode().getClass(), runner.opMode(), "selector");
             assertNotNull("Cycle must pick at least the preload leg", selector.lastSelection());
-            // The switch decision must be reached (garden leg selected
-            // and run); the only acceptable cycle failure in this
-            // no-tag sim is the sim plant not finishing the corridor
-            // inside the traverse bound.
-            assertEquals(TreeState.Selection.GARDEN_TO_LOADING, selector.lastSelection());
-            assertTrue("Cycle failed for an unexpected reason: "
-                    + state.controlPathFailure(),
-                    !cycle.failed()
-                            || state.controlPathFailure().contains("traversal timed out"));
+            // The side switch must complete and the cycle move on:
+            // after the post-switch garden feed it repositions to the
+            // loading side and selects the north-flower leg, which the
+            // park then interrupts. No cycle failure is acceptable --
+            // the corridor traverse timeout that used to be accepted
+            // here was the Bezier-cusp bug, now fixed.
+            assertEquals(TreeState.Selection.NORTH_FLOWER, selector.lastSelection());
+            assertFalse("Cycle must not fail: " + state.controlPathFailure(), cycle.failed());
+            assertFalse("Control path must not abort: " + state.controlPathFailure(),
+                    state.controlPathAborted());
             assertTrue("Measured drive motion must cover the legs", rig.distanceTravelled() > 40);
             // The tree shoot's VISION phase emits its own blind-feed
             // warning ("No alliance tag for garden preloads") -- it
