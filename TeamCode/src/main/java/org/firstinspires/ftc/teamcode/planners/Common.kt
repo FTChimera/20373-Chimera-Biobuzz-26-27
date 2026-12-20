@@ -764,6 +764,36 @@ object Constants {
             // From TreeShooterCommands.
             const val SWITCH_POSITION_TOLERANCE_IN = 7.0
             const val SWITCH_TRAVERSE_TIMEOUT_MS = 10000.0
+            // Measured turn-in + corridor + turn-out in the sim plant
+            // (4.5-4.7 s both directions, 2026-12-20). The VISION phase
+            // only starts a side switch when this plus the post-switch
+            // vision wait, the feed, and the park drive from the other
+            // side all fit in the time remaining; otherwise it feeds
+            // blind from the current side instead of turning toward a
+            // switch the park interrupt would cancel mid-corridor.
+            const val CORRIDOR_BUDGET_MS = 4700.0
+        }
+
+        // Conservative no-tag leg durations for GardenSolo's time
+        // budget: a leg is only started when its budget plus the park
+        // estimate fits in the time remaining, so the cycle parks
+        // directly instead of repositioning toward a leg it cannot
+        // finish (2026-12-20: reposition at 8.7 s remaining toward a
+        // north-flower leg, park interrupt 4.5 s later). Budgets
+        // include both 2 s vision waits and a possible side switch;
+        // with tags seen legs run several seconds faster, so these
+        // err toward parking early. Garden/preload/reposition are
+        // measured in the sim plant; the rest are estimates to tune
+        // from match logs.
+        object LegBudgetSec {
+            const val SHOOT_PRELOADS = 5.5
+            const val GARDEN_TO_LOADING = 15.5
+            const val NORTH_FLOWER = 9.0
+            const val LOADING_TO_GARDEN = 15.0
+            const val WEST_FLOWER = 16.0
+            const val GARDEN = 15.0
+            const val WEST_FLOWER_TO_GARDEN = 16.0
+            const val REPOSITION = 4.7
         }
     }
 

@@ -130,6 +130,30 @@ public final class TreeShooterCommands {
         return VisionDecision.BLIND_FEED;
     }
 
+    /**
+     * Seconds a side switch still needs after the decision: corridor
+     * travel, the post-switch vision wait, and the feed. Pure.
+     */
+    static double switchBudgetSeconds() {
+        return (Constants.Tree.SideSwitch.CORRIDOR_BUDGET_MS
+                + Constants.Tree.Shoot.VISION_WAIT_MS
+                + Constants.Timings.shootingTimeMs) / 1000.0;
+    }
+
+    /**
+     * A switch only starts when it, the feed after it, and the park
+     * drive from the other side all fit in the time remaining.
+     * Otherwise the park interrupt cancels the switch mid-corridor
+     * and the loaded batch never feeds (Garden Solo sim,
+     * 2026-12-20: turn toward the switch at ~9 s remaining, park
+     * instead; switch+vision+feed+park needs ~11 s). Feeding blind
+     * from the current side at least attempts the batch and still
+     * parks. Pure.
+     */
+    static boolean switchFitsInTime(double timeRemainingSec, double parkEstimateFromOtherSideSec) {
+        return timeRemainingSec > switchBudgetSeconds() + parkEstimateFromOtherSideSec;
+    }
+
     public static final class ShootCommand extends Command {
         private enum Phase { SETTLE, VISION, SWITCH, FEED, DONE }
 
@@ -227,10 +251,17 @@ public final class TreeShooterCommands {
                             switched,
                             robot.getPose().distance(TreeState.poseFor(shotSide)), allowSideSwitch);
                     if (decision == VisionDecision.WAIT) return;
-                    if (decision == VisionDecision.SWITCH) {
+                    if (decision == VisionDecision.SWITCH
+                            && switchFitsInTime(robot.opModeTimeRemaining(),
+                                    robot.parkTimeEstimateSecondsFrom(
+                                            TreeState.poseFor(TreeState.otherShootPosition(shotSide)),
+                                            false))) {
                         sideSwitch = switchSides(robot, shotSide);
                         phase = Phase.SWITCH;
                         return;
+                    }
+                    if (decision == VisionDecision.SWITCH) {
+                        warn("No time to side switch, feed and park; blind batch from current side");
                     }
                     if (decision == VisionDecision.BLIND_FEED) {
                         warn(!allowSideSwitch

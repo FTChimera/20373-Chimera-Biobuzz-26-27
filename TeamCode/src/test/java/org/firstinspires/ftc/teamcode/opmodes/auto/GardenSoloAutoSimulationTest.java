@@ -34,9 +34,12 @@ import static org.junit.Assert.*;
  * no leg, cycle or mechanism is replaced. The no-tag sim burns the
  * tree's 2 s VISION wait per shoot (Constants.Tree.Shoot
  * .VISION_WAIT_MS), so it feeds preloads, runs the garden leg to the
- * loading side, side-switches back through the corridor, feeds the
- * garden batch, repositions, selects the north-flower leg, and the
- * park-stop then ends the match cleanly. The corridor must complete:
+ * loading side, side-switches back through the corridor, and feeds
+ * the garden batch. The next selection is REPOSITION toward the
+ * north-flower leg, but with ~8.7 s remaining that leg plus the park
+ * drive cannot fit, so the selector's time budget ends the cycle and
+ * the robot parks directly from garden instead of repositioning into
+ * a park interrupt (2026-12-20). The corridor must complete:
  * the old Paths.through Bezier overshot past the loading pose with a
  * heading-flip cusp at its start and the follower oscillated there
  * until the traverse timeout (2026-12-20).
@@ -125,12 +128,16 @@ public class GardenSoloAutoSimulationTest {
                     runner.opMode().getClass(), runner.opMode(), "selector");
             assertNotNull("Cycle must pick at least the preload leg", selector.lastSelection());
             // The side switch must complete and the cycle move on:
-            // after the post-switch garden feed it repositions to the
-            // loading side and selects the north-flower leg, which the
-            // park then interrupts. No cycle failure is acceptable --
-            // the corridor traverse timeout that used to be accepted
-            // here was the Bezier-cusp bug, now fixed.
-            assertEquals(TreeState.Selection.NORTH_FLOWER, selector.lastSelection());
+            // after the post-switch garden feed (~8.7 s remaining) the
+            // next selection is REPOSITION toward north flower, but
+            // reposition + north-flower leg + park needs ~18.5 s, so
+            // the time budget blocks it and the robot parks directly
+            // from garden. No cycle failure is acceptable -- the
+            // corridor traverse timeout that used to be accepted here
+            // was the Bezier-cusp bug, now fixed.
+            assertEquals(TreeState.Selection.REPOSITION, selector.lastSelection());
+            assertTrue("Reposition must be budget-blocked, not started",
+                    selector.budgetBlocked());
             assertFalse("Cycle must not fail: " + state.controlPathFailure(), cycle.failed());
             assertFalse("Control path must not abort: " + state.controlPathFailure(),
                     state.controlPathAborted());

@@ -58,6 +58,7 @@ public class GardenSoloAuto extends PathPlannerOpMode {
         robot.telemetry.addData("GardenSolo cycle failed", cycle.failed());
         robot.telemetry.addData("GardenSolo cycle intakes done", state.intakesDone());
         robot.telemetry.addData("GardenSolo cycle next", selector.lastSelection());
+        robot.telemetry.addData("GardenSolo cycle budget blocked", selector.budgetBlocked());
         robot.telemetry.addData("GardenSolo follower mode", robot.follower.mode());
         robot.telemetry.addData("GardenSolo follower path", robot.follower.pathIndex());
     }

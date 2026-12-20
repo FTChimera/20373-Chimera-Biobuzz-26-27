@@ -76,6 +76,21 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void switchOnlyStartsWhenSwitchFeedAndParkFit() {
+        // Garden Solo sim, 2026-12-20: at the garden shoot pose with
+        // ~9 s remaining and no tag, the robot turned toward the side
+        // switch and the park interrupt cancelled it -- corridor
+        // 4.7 s + post-switch vision wait 2 s + feed 0.9 s + park
+        // from the loading side ~3.55 s needs ~11.2 s. The switch
+        // must not start then; the VISION phase feeds blind instead.
+        assertEquals(7.6, TreeShooterCommands.switchBudgetSeconds(), 1e-9);
+        assertFalse(TreeShooterCommands.switchFitsInTime(9.0, 3.55));
+        assertFalse(TreeShooterCommands.switchFitsInTime(11.14, 3.55));
+        assertTrue(TreeShooterCommands.switchFitsInTime(11.16, 3.55));
+        assertTrue(TreeShooterCommands.switchFitsInTime(20.0, 4.83));
+    }
+
+    @Test
     public void plainRuleNoTagAfterSwitchFeedsBlindInsteadOfSwitchingAgain() {
         double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
         assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,

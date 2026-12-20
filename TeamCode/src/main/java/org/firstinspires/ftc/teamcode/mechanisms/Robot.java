@@ -806,16 +806,31 @@ public class Robot {
             return cachedParkTimeEstimateSec;
         }
         lastParkEstimateComputeSec = now;
+        cachedParkTimeEstimateSec = parkTimeEstimateSecondsFrom(getPose(), true);
+        return cachedParkTimeEstimateSec;
+    }
+
+    /**
+     * Park estimate from an arbitrary pose at rest (or with the current
+     * speed along the path, for the live pose), safety included, with
+     * no endgame-window or cache gating. For time budgeting at leg
+     * boundaries and before a side switch, where the question is
+     * whether a leg plus the park drive from its end pose fits; those
+     * callers run a few times per auto, so the A* cost is fine there
+     * even outside the estimate window. Same fallback as the cached
+     * estimate on any failure.
+     */
+    public double parkTimeEstimateSecondsFrom(Pose start, boolean useCurrentSpeed) {
         try {
-            if (atSelectedParkPose()) {
+            Pose target = selectedParkPose();
+            if (start.distance(target) <= Constants.Robot.Park.ARRIVAL_POSITION_TOLERANCE_IN
+                    && Math.abs(Angle.normalizeSigned(target.heading() - start.heading()))
+                    <= Math.toRadians(Constants.Robot.Park.ARRIVAL_HEADING_TOLERANCE_DEG)) {
                 // Already on the selected pose; no travel needed. Merely
                 // overlapping the zone still needs the drive to the pose,
                 // so it goes through the path estimate below.
-                cachedParkTimeEstimateSec = Constants.Robot.AutoPark.SAFETY_SEC;
-                return cachedParkTimeEstimateSec;
+                return Constants.Robot.AutoPark.SAFETY_SEC;
             }
-            Pose start = getPose();
-            Pose target = selectedParkPose();
             Pose staging = field.parkingStagingPose(start, target);
             Path path = field.generateParkingPath(start, target);
 
@@ -843,7 +858,8 @@ public class Robot {
                     / ((field.botLength + field.botWidth) / 2.0);
 
             Vector2D initialTangent = path.curve.tangent(0.0);
-            double currentSpeedAlongPath = initialTangent.magnitude() < 1e-9
+            double currentSpeedAlongPath = !useCurrentSpeed
+                    || initialTangent.magnitude() < 1e-9
                     ? 0.0
                     : Math.max(0.0, getVelocity().toVector2D()
                             .dot(initialTangent.normalized()));
@@ -866,15 +882,13 @@ public class Robot {
                         + 2 * Constants.Robot.Park.SETTLE_DWELL_MS / 1000.0
                         + Constants.Robot.AutoPark.SAFETY_SEC;
             }
-            cachedParkTimeEstimateSec = Double.isFinite(estimate) && estimate > 0.0
+            return Double.isFinite(estimate) && estimate > 0.0
                     ? estimate
                     : Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
         } catch (RuntimeException failure) {
             telemetry.addData("Park estimate unavailable", failure.getMessage());
-            cachedParkTimeEstimateSec =
-                    Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
+            return Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
         }
-        return cachedParkTimeEstimateSec;
     }
 
     /** Breakdown of one park-path travel-time estimate, for tests/telemetry. */

@@ -25,6 +25,8 @@ import org.firstinspires.ftc.teamcode.robotDev.sim.SimIntakeTransferMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimShooterStepMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimSotmAimMetricsTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.GardenSoloAutoSimulationTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.PathPlannerTestSimSimulationTest;
+import org.firstinspires.ftc.teamcode.planners.tree.GardenSoloLegSelectorTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.GardenSoloSimAutoTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.PedroToFtcTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.RlogWriterTest;
@@ -97,6 +99,8 @@ import org.junit.runners.Suite;
         SotmSolverTest.class,
         DriverTrimsTest.class,
         GardenSoloAutoSimulationTest.class,
+        PathPlannerTestSimSimulationTest.class,
+        GardenSoloLegSelectorTest.class,
         ParkAutoSimulationTest.class,
         ParkLeaveEndgameTest.class,
         GardenSoloSimAutoTest.class,
