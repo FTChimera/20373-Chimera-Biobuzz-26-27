@@ -13,6 +13,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.autotune.FlywheelPidDesign;
+import org.firstinspires.ftc.teamcode.util.autotune.NominalVoltageTracker;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterization;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterization.AbortReason;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterization.FitResult;
@@ -44,6 +45,12 @@ import java.util.Locale;
  * aborts the sweep at any time (motors zeroed) and later dismisses
  * the results screen. Full procedure, battery conditions, and
  * acceptance criteria: {@code shooter-sva-procedure.md}.
+ *
+ * <p>Nominal voltage is the voltage while tuning: measured at the
+ * start of each motor's run, sampled throughout, averaged at the
+ * end, and pasted as that motor's NOMINAL_VOLTAGE (the PI design is
+ * scaled by the same average). Start/end/min/max are reported so
+ * sag during the sweep is visible.
  *
  * <p>Directions match production {@code Shooter.java} (main FORWARD,
  * counter REVERSE). {@code getVelocity()} is direction-adjusted, so
@@ -86,6 +93,8 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
     private DcMotorEx counterMotor;
     private final List<MotorResult> results = new ArrayList<>();
     private AbortReason abortReason = AbortReason.NONE;
+    /** Tracker of the motor currently being characterized (sampled in every loop). */
+    private NominalVoltageTracker activeNominalTracker;
     private long sweepStartNanos;
     private double timeoutSeconds;
 
@@ -102,6 +111,8 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
         final String name;
         final List<StepSample> steps = new ArrayList<>();
         FitResult fit;
+        /** Voltage while tuning this motor; its average becomes NOMINAL_VOLTAGE. */
+        final NominalVoltageTracker nominalVoltage = new NominalVoltageTracker();
         double tauSeconds = Double.NaN;
         double spinupSteadyTicksPerSec = Double.NaN;
         String spinupNote = "not run";
@@ -180,6 +191,8 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
             throws InterruptedException {
         MotorResult result = new MotorResult(name);
         results.add(result);
+        activeNominalTracker = result.nominalVoltage;
+        activeNominalTracker.sample(batteryVolts()); // measured at the start of tuning
         other.setPower(0);
         motor.setPower(0);
         RobotLog.ii(TAG, "motor,start," + name);
@@ -258,6 +271,7 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
         while (true) {
             double elapsed = timer.seconds();
             double velocity = motor.getVelocity();
+            if (activeNominalTracker != null) activeNominalTracker.sample(batteryVolts());
             AbortReason reason = ShooterCharacterization.checkSafety(
                     velocity, power, overallElapsed(), timeoutSeconds,
                     gamepad1.b, isStopRequested());
@@ -297,6 +311,7 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
         ElapsedTime timer = new ElapsedTime();
         while (true) {
             double velocity = motor.getVelocity();
+            if (activeNominalTracker != null) activeNominalTracker.sample(batteryVolts());
             AbortReason reason = ShooterCharacterization.checkSafety(
                     velocity, 0.0, overallElapsed(), timeoutSeconds,
                     gamepad1.b, isStopRequested());
@@ -383,6 +398,10 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
                 telemetry.addData(result.name + " fit INVALID", result.fit.reason);
             }
             telemetry.addData(result.name + " spin-up", result.spinupNote);
+            telemetry.addData(result.name + " nominal voltage (avg while tuning)",
+                    result.nominalVoltage.summary()
+                            + (result.nominalVoltage.usedFallback()
+                                    ? " WARNING: no valid voltage measured" : ""));
             double ka = result.approxKa();
             telemetry.addData(result.name + " approx kA (kV*tau, APPROXIMATE)",
                     Double.isFinite(ka) ? String.format(Locale.US, "%.8f", ka)
@@ -410,7 +429,8 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
             FlywheelPidDesign.Design design = designFor(result);
             if (design.valid && result.fit != null && result.fit.valid) {
                 RobotLog.ii(TAG, design.pasteBlock(result.name,
-                        result.fit.kSVolts, result.fit.kVVoltsPerTicksPerSec, result.approxKa()));
+                        result.fit.kSVolts, result.fit.kVVoltsPerTicksPerSec, result.approxKa(),
+                        result.nominalVoltage.summary()));
             }
             RobotLog.ii(TAG, String.format(Locale.US,
                     "summary,%s,abort=%s,spinup=%s,approx_kA=%s",
@@ -421,12 +441,15 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
     }
 
     private FlywheelPidDesign.Design designFor(MotorResult result) {
+        // Nominal = averaged voltage while tuning this motor (per-motor:
+        // main and counter runs happen minutes apart on a draining pack).
+        double nominalVolts = result.nominalVoltage.nominalVolts();
         if (result.fit == null || !result.fit.valid) {
-            return FlywheelPidDesign.design(Double.NaN, Double.NaN, 12.0,
+            return FlywheelPidDesign.design(Double.NaN, Double.NaN, nominalVolts,
                     DESIGN_OMEGA_RAD_PER_SEC, DESIGN_ZETA, 0.25, 0.0);
         }
         return FlywheelPidDesign.design(result.fit.kVVoltsPerTicksPerSec, result.approxKa(),
-                Constants.Shooter.SmartFlywheel.Main.NOMINAL_VOLTAGE,
+                nominalVolts,
                 DESIGN_OMEGA_RAD_PER_SEC, DESIGN_ZETA, 0.25, 0.0);
     }
 

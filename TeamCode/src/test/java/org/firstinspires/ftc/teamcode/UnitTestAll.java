@@ -30,6 +30,8 @@ import org.firstinspires.ftc.teamcode.planners.tree.GardenSoloLegSelectorTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.GardenSoloSimAutoTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.PedroToFtcTest;
 import org.firstinspires.ftc.teamcode.sim.solversscope.RlogWriterTest;
+import org.firstinspires.ftc.teamcode.util.autotune.FlywheelPidDesignTest;
+import org.firstinspires.ftc.teamcode.util.autotune.NominalVoltageTrackerTest;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterizationTest;
 import org.firstinspires.ftc.teamcode.util.autotune.SvaFitTest;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityControllerTest;
@@ -80,6 +82,8 @@ import org.junit.runners.Suite;
         FromShootAnyPositionTest.class,
         SideSwitchShootTest.class,
         TreeStateTest.class,
+        FlywheelPidDesignTest.class,
+        NominalVoltageTrackerTest.class,
         ShooterCharacterizationTest.class,
         SvaFitTest.class,
         DoubleFlywheelFullVelocityControllerTest.class,

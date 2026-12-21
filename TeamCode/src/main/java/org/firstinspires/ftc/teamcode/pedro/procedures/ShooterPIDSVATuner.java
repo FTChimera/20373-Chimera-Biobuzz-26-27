@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
+import org.firstinspires.ftc.teamcode.util.autotune.NominalVoltageTracker;
 import org.firstinspires.ftc.teamcode.util.autotune.RelayTuner;
 import org.firstinspires.ftc.teamcode.util.autotune.SvaFit;
 import org.firstinspires.ftc.teamcode.util.autotune.VelocityFilter;
@@ -52,6 +53,14 @@ import java.util.function.Function;
  * stop it); the power-direction check spins both at +0.3 at once.
  * Validation picks each motor's first passing candidate independently,
  * so the two motors can end up on different candidates.
+ *
+ * <p>Nominal voltage is the voltage while tuning: measured at the
+ * start of the first powered phase, sampled in every phase loop, and
+ * averaged at the end. That average is the nominalVoltage in the
+ * reported constants (no nominal input, no hardcoded 12.0 except as
+ * the no-valid-reading fallback). Phases that need a nominal mid-run
+ * use the running average so far; per-sample fit volts stay
+ * per-sample. Start/end/min/max are reported so sag is visible.
  */
 public class ShooterPIDSVATuner extends Procedure {
 
@@ -63,7 +72,9 @@ public class ShooterPIDSVATuner extends Procedure {
     static final double DEFAULT_HYSTERESIS_RPM = 30.0;
     static final double DEFAULT_RELAY_TIMEOUT_SECONDS = 15.0;
     static final double DEFAULT_FEEDFORWARD_SETTLE_SECONDS = 1.5;
-    static final double DEFAULT_NOMINAL_VOLTAGE = 12.0;
+    // Nominal fallback only, when no valid voltage is ever measured;
+    // normally nominal is the averaged voltage while tuning.
+    static final double DEFAULT_NOMINAL_VOLTAGE = NominalVoltageTracker.FALLBACK_VOLTS;
     static final double DEFAULT_TOLERANCE_TICKS_PER_SEC = 30.0;
     static final double DEFAULT_INTEGRAL_LIMIT_TICKS = 1000.0;
     static final double DERIVATIVE_FILTER_TAU_SECONDS = 0.04;
@@ -156,8 +167,9 @@ public class ShooterPIDSVATuner extends Procedure {
                 .min(0.0).withDefault(DEFAULT_FEEDFORWARD_SETTLE_SECONDS);
         Inputs.Field<Boolean> tuneIntegralTerm = inputs.b("Tune Integral Term").withDefault(false);
         Inputs.Field<Boolean> voltageCompensation = inputs.b("Voltage compensation").withDefault(true);
-        Inputs.NumberField<Double> nominalVoltage = inputs.d("Nominal Voltage (volts)")
-                .min(6.0).max(15.0).withDefault(DEFAULT_NOMINAL_VOLTAGE);
+        // No nominal-voltage input: nominal IS the averaged voltage
+        // while tuning (NominalVoltageTracker), measured from the
+        // first powered phase to the end of validation.
 
         awaitInputs(inputs);
 
@@ -174,7 +186,7 @@ public class ShooterPIDSVATuner extends Procedure {
         double settleSecs = feedforwardSettleTimeSecs.get();
         boolean tuneIntegral = tuneIntegralTerm.get();
         boolean voltageOn = voltageCompensation.get();
-        double nominalVolts = nominalVoltage.get();
+        NominalVoltageTracker nominalTracker = new NominalVoltageTracker();
         // Direction signs are measured, not configured: the two setup
         // OpModes at the front of the Procedure find them (manual spin
         // for the desired direction, +0.3 spin for the power
@@ -191,8 +203,8 @@ public class ShooterPIDSVATuner extends Procedure {
         }
         if (!(relayAmp > 0.0 && relayAmp <= 1.0) || collect < 4 || ignore < 0
                 || relayTimeout <= 0.0 || targetRpmValue <= 0 || hysteresisRpm <= 0.0
-                || settleSecs <= 0.0 || ffPowers.isEmpty() || nominalVolts <= 0.0) {
-            abort("Invalid tuning inputs; check relay amplitude, cycles, target RPM, hysteresis, settle time, and nominal voltage.");
+                || settleSecs <= 0.0 || ffPowers.isEmpty()) {
+            abort("Invalid tuning inputs; check relay amplitude, cycles, target RPM, hysteresis, and settle time.");
             return;
         }
         // Relay default choice (documented): 0.9 is kept as the default
@@ -251,7 +263,7 @@ public class ShooterPIDSVATuner extends Procedure {
         // carries the measured battery voltage at breakaway so the
         // preliminary kS uses real volts, not the nominal input.
         List<BreakawayResult> breakaways = runOpMode(new BreakawayPhase(
-                channels, ticksPerRev, voltageOn, nominalVolts));
+                channels, ticksPerRev, voltageOn, nominalTracker));
         if (breakaways == null) {
             abort("Breakaway phase ended without a result. A wheel did not break away or the phase was stopped. Try again.");
             return;
@@ -265,7 +277,7 @@ public class ShooterPIDSVATuner extends Procedure {
 
         // Phase 2: relay test for PID, per motor.
         List<RelayTuner.Result> relayResults = runOpMode(new RelayPhase(
-                channels, ticksPerRev, voltageOn, nominalVolts,
+                channels, ticksPerRev, voltageOn, nominalTracker,
                 targetTicksPerSec, relayAmp, hysteresisTicksPerSec, collect, ignore, relayTimeout));
         if (relayResults == null) {
             abort("Relay phase ended without a result. No Ku/Tu issued. Adjust relay amplitude, hysteresis, or target RPM and try again.");
@@ -283,7 +295,7 @@ public class ShooterPIDSVATuner extends Procedure {
 
         // Phase 3: quasistatic stepped holds for kS/kV, per motor.
         List<List<SvaFit.Sample>> quasistaticSamples = runOpMode(new QuasistaticPhase(
-                channels, ticksPerRev, voltageOn, nominalVolts, ffPowers, settleSecs));
+                channels, ticksPerRev, voltageOn, nominalTracker, ffPowers, settleSecs));
         if (quasistaticSamples == null) {
             abort("Quasistatic phase ended without usable samples. Try again.");
             return;
@@ -302,7 +314,7 @@ public class ShooterPIDSVATuner extends Procedure {
         List<Double> preliminaryKv = new ArrayList<>();
         for (int i = 0; i < channels.size(); i++) {
             double[] preliminary = preliminaryKsKv(quasistaticSamples.get(i), breakaways.get(i).power,
-                    breakaways.get(i).batteryVoltage, voltageOn, nominalVolts);
+                    breakaways.get(i).batteryVoltage, voltageOn, nominalTracker.nominalVolts());
             preliminaryKs.add(preliminary[0]);
             preliminaryKv.add(preliminary[1]);
         }
@@ -310,7 +322,7 @@ public class ShooterPIDSVATuner extends Procedure {
         // Phase 4: dynamic trapezoid ramps for kA, per motor, following
         // a velocity profile with the preliminary controller.
         List<List<SvaFit.Sample>> dynamicSamples = runOpMode(new DynamicPhase(
-                channels, ticksPerRev, voltageOn, nominalVolts,
+                channels, ticksPerRev, voltageOn, nominalTracker,
                 preliminaryKs, preliminaryKv, relayResults, tuneIntegral));
         if (dynamicSamples == null) {
             abort("Dynamic phase ended without usable samples. Try again.");
@@ -392,11 +404,11 @@ public class ShooterPIDSVATuner extends Procedure {
                 } else {
                     roundConstants.add(buildConstants(
                             candidatesPerMotor.get(i).get(index), fits.get(i), targetTicksPerSec,
-                            tuneIntegral, voltageOn, nominalVolts));
+                            tuneIntegral, voltageOn, nominalTracker.nominalVolts()));
                 }
             }
             List<ValidationResult> roundResults = runOpMode(new ValidationPhase(
-                    channels, ticksPerRev, voltageOn, nominalVolts,
+                    channels, ticksPerRev, voltageOn, nominalTracker,
                     roundConstants, targetTicksPerSec,
                     "candidate " + candidatesPerMotor.get(0).get(index).label));
             if (roundResults == null) {
@@ -430,13 +442,24 @@ public class ShooterPIDSVATuner extends Procedure {
                 chosenCandidates.set(i, candidatesPerMotor.get(i).get(tryOrder[0]));
                 chosenConstantsList.set(i, buildConstants(
                         candidatesPerMotor.get(i).get(tryOrder[0]), fits.get(i), targetTicksPerSec,
-                        tuneIntegral, voltageOn, nominalVolts));
+                        tuneIntegral, voltageOn, nominalTracker.nominalVolts()));
                 chosenValidations.set(i, firstValidations.get(i));
             }
             if (chosenCandidates.get(i) == null || chosenConstantsList.get(i) == null || chosenValidations.get(i) == null) {
                 abort("Validation produced no candidate for motor '" + channels.get(i).name + "'. No constants are reported.");
                 return;
             }
+        }
+
+        // Nominal voltage is final only now: the average over the whole
+        // tuning run. Rebuild the chosen constants with it so the pasted
+        // nominalVoltage is the voltage the gains were tuned at (gains
+        // themselves are power/volt units and do not change).
+        double nominalVolts = nominalTracker.nominalVolts();
+        for (int i = 0; i < channels.size(); i++) {
+            chosenConstantsList.set(i, buildConstants(
+                    chosenCandidates.get(i), fits.get(i), targetTicksPerSec,
+                    tuneIntegral, voltageOn, nominalVolts));
         }
 
         // Results per motor: always at least two entries (Checkpoint finding C5).
@@ -457,7 +480,10 @@ public class ShooterPIDSVATuner extends Procedure {
             result(key(ch, "tolerance (ticks/sec)"), format(constants.tolerance));
             result(key(ch, "integralLimit (ticks)"), format(constants.integralLimit));
             result(key(ch, "voltageCompensation"), Boolean.toString(voltageOn));
-            result(key(ch, "nominalVoltage (V)"), format(nominalVolts));
+            result(key(ch, "nominalVoltage (V, avg while tuning)"), format(nominalVolts));
+            result(key(ch, "nominalVoltageProvenance"), nominalTracker.summary()
+                    + (nominalTracker.usedFallback()
+                            ? " WARNING: no valid voltage measured" : ""));
             result(key(ch, "fitUnits"), fit.fittedInVolts ? "volts" : "power");
             result(key(ch, "Ku"), format(relayResult.ku));
             result(key(ch, "Tu (s)"), format(relayResult.tuSeconds));
@@ -494,7 +520,7 @@ public class ShooterPIDSVATuner extends Procedure {
             result(key(ch, "validationGates"), validation.gateDetail.isEmpty() ? "all passed" : String.join("; ", validation.gateDetail));
         }
 
-        code(Language.JAVA, generatedConstantsCode(chosenConstantsList, relayResults, fits, targetRpmValue, voltageOn));
+        code(Language.JAVA, generatedConstantsCode(chosenConstantsList, relayResults, fits, targetRpmValue, voltageOn, nominalTracker));
     }
 
     // ------------------------------------------------------------------
@@ -690,10 +716,13 @@ public class ShooterPIDSVATuner extends Procedure {
     /** Generated constants for every tuned motor, one block per motor. */
     String generatedConstantsCode(List<DoubleFlywheelFullVelocityConstants> constantsList,
                                   List<RelayTuner.Result> relayResults, List<SvaFit.FitResult> fits,
-                                  int targetRpm, boolean voltageOn) {
+                                  int targetRpm, boolean voltageOn,
+                                  NominalVoltageTracker nominalTracker) {
         StringBuilder sb = new StringBuilder();
         sb.append("// Generated by the Shooter PIDSVA Tuner (Pedro AutoTune Procedure).\n");
         sb.append("// Target: ").append(targetRpm).append(" RPM.\n");
+        sb.append("// ").append(nominalTracker.summary()).append("\n");
+        sb.append("// Constants are valid at that nominal; voltage compensation scales away from it.\n");
         for (int i = 0; i < channels.size(); i++) {
             MotorChannel ch = channels.get(i);
             DoubleFlywheelFullVelocityConstants constants = constantsList.get(i);
@@ -759,16 +788,26 @@ public class ShooterPIDSVATuner extends Procedure {
         // rejecting with "kS materially negative" / "kV is not
         // positive".
         final boolean voltageCompensation;
-        final double nominalVoltage;
+        /** Shared across every phase of one tuner run; sampled in readBatteryVoltage(). */
+        final NominalVoltageTracker nominalTracker;
 
         FlywheelPhase(String name, String description,
                       List<MotorChannel> channels, double ticksPerRev,
-                      boolean voltageCompensation, double nominalVoltage) {
+                      boolean voltageCompensation, NominalVoltageTracker nominalTracker) {
             super(name, description, true);
             this.channels = channels;
             this.ticksPerRev = ticksPerRev;
             this.voltageCompensation = voltageCompensation;
-            this.nominalVoltage = nominalVoltage;
+            this.nominalTracker = nominalTracker;
+        }
+
+        /**
+         * Nominal so far: running average of voltage while tuning
+         * (fallback 12.0 until the first valid reading). The final
+         * average over the whole run is what gets pasted.
+         */
+        double nominalVoltage() {
+            return nominalTracker.nominalVolts();
         }
 
         /** Opens every channel's motor (RUN_WITHOUT_ENCODER, FLOAT, power 0). */
@@ -816,7 +855,11 @@ public class ShooterPIDSVATuner extends Procedure {
             return channel.motor.getVelocity() * channel.desiredVelocitySign;
         }
 
-        /** Best available battery voltage, or NaN when no valid sensor reading exists. */
+        /**
+         * Best available battery voltage, or NaN when no valid sensor
+         * reading exists. Every read also samples the nominal tracker,
+         * so nominal averages the whole tuning run.
+         */
         double readBatteryVoltage() {
             double best = Double.NaN;
             for (VoltageSensor sensor : hardwareMap.voltageSensor) {
@@ -825,6 +868,7 @@ public class ShooterPIDSVATuner extends Procedure {
                     best = v;
                 }
             }
+            nominalTracker.sample(best);
             return best;
         }
 
@@ -1027,9 +1071,9 @@ public class ShooterPIDSVATuner extends Procedure {
         static final double TIMEOUT_SECONDS = 10.0;
 
         BreakawayPhase(List<MotorChannel> channels, double ticksPerRev,
-                       boolean voltageCompensation, double nominalVoltage) {
+                       boolean voltageCompensation, NominalVoltageTracker nominalTracker) {
             super("Breakaway Probe", "Slow ramp to find breakaway power (kS). No balls loaded.",
-                    channels, ticksPerRev, voltageCompensation, nominalVoltage);
+                    channels, ticksPerRev, voltageCompensation, nominalTracker);
         }
 
         @Override
@@ -1102,11 +1146,11 @@ public class ShooterPIDSVATuner extends Procedure {
         private final double timeoutSeconds;
 
         RelayPhase(List<MotorChannel> channels, double ticksPerRev,
-                   boolean voltageCompensation, double nominalVoltage,
+                   boolean voltageCompensation, NominalVoltageTracker nominalTracker,
                    double targetTicksPerSec, double relayAmplitude, double hysteresisTicksPerSec,
                    int cyclesToCollect, int cyclesToIgnore, double timeoutSeconds) {
             super("Relay Test", "Bang-bang relay test for Ku/Tu. No balls loaded; the wheel oscillates around the target.",
-                    channels, ticksPerRev, voltageCompensation, nominalVoltage);
+                    channels, ticksPerRev, voltageCompensation, nominalTracker);
             this.targetTicksPerSec = targetTicksPerSec;
             this.relayAmplitude = relayAmplitude;
             this.hysteresisTicksPerSec = hysteresisTicksPerSec;
@@ -1177,10 +1221,10 @@ public class ShooterPIDSVATuner extends Procedure {
         private final double settleSeconds;
 
         QuasistaticPhase(List<MotorChannel> channels, double ticksPerRev,
-                         boolean voltageCompensation, double nominalVoltage,
+                         boolean voltageCompensation, NominalVoltageTracker nominalTracker,
                          List<Double> powers, double settleSeconds) {
             super("Quasistatic Ramp", "Stepped power holds for kS/kV. No balls loaded.",
-                    channels, ticksPerRev, voltageCompensation, nominalVoltage);
+                    channels, ticksPerRev, voltageCompensation, nominalTracker);
             this.powers = new ArrayList<>(powers);
             this.settleSeconds = settleSeconds;
         }
@@ -1256,7 +1300,7 @@ public class ShooterPIDSVATuner extends Procedure {
                             variance += (v - mean) * (v - mean);
                         }
                         double std = Math.sqrt(variance / window.size());
-                        double meanVoltage = nominalVoltage;
+                        double meanVoltage = nominalVoltage();
                         if (!windowVoltages.get(c).isEmpty()) {
                             double sum = 0.0;
                             for (double v : windowVoltages.get(c)) {
@@ -1315,11 +1359,11 @@ public class ShooterPIDSVATuner extends Procedure {
         private final boolean tuneIntegral;
 
         DynamicPhase(List<MotorChannel> channels, double ticksPerRev,
-                     boolean voltageCompensation, double nominalVoltage,
+                     boolean voltageCompensation, NominalVoltageTracker nominalTracker,
                      List<Double> preliminaryKs, List<Double> preliminaryKv,
                      List<RelayTuner.Result> relayResults, boolean tuneIntegral) {
             super("Dynamic Ramps", "Trapezoid velocity ramps for kA (actual filtered acceleration is the regressor). No balls loaded.",
-                    channels, ticksPerRev, voltageCompensation, nominalVoltage);
+                    channels, ticksPerRev, voltageCompensation, nominalTracker);
             this.preliminaryKs = new ArrayList<>(preliminaryKs);
             this.preliminaryKv = new ArrayList<>(preliminaryKv);
             this.relayResults = new ArrayList<>(relayResults);
@@ -1343,7 +1387,7 @@ public class ShooterPIDSVATuner extends Procedure {
                             candidate.kP, kI, candidate.kD,
                             preliminaryKs.get(i), preliminaryKv.get(i), 0.0,
                             DEFAULT_TOLERANCE_TICKS_PER_SEC, integralLimit,
-                            voltageCompensation, nominalVoltage);
+                            voltageCompensation, nominalVoltage());
                     DoubleFlywheelFullVelocityController controller =
                             new DoubleFlywheelFullVelocityController(preliminary);
                     controller.setVoltageSupplier(this::readBatteryVoltage);
@@ -1441,7 +1485,7 @@ public class ShooterPIDSVATuner extends Procedure {
                         if (segmentElapsed >= SEGMENT_EXCLUSION_SECONDS && recordableSegment && decimationOk) {
                             double vBatt = readBatteryVoltage();
                             if (!Double.isFinite(vBatt) || vBatt <= 0.0) {
-                                vBatt = nominalVoltage;
+                                vBatt = nominalVoltage();
                             }
                             allSamples.get(i).add(new SvaFit.Sample(velocity, filteredAccel[i], power, vBatt, segmentLabel));
                             lastRecordNano[i] = now;
@@ -1510,11 +1554,11 @@ public class ShooterPIDSVATuner extends Procedure {
         private final String candidateLabel;
 
         ValidationPhase(List<MotorChannel> channels, double ticksPerRev,
-                        boolean voltageCompensation, double nominalVoltage,
+                        boolean voltageCompensation, NominalVoltageTracker nominalTracker,
                         List<DoubleFlywheelFullVelocityConstants> constantsList, double targetTicksPerSec,
                         String candidateLabel) {
             super("Validation: " + candidateLabel, "Live test of candidate " + candidateLabel + " at the target RPM. No balls loaded.",
-                    channels, ticksPerRev, voltageCompensation, nominalVoltage);
+                    channels, ticksPerRev, voltageCompensation, nominalTracker);
             this.constantsList = new ArrayList<>(constantsList);
             this.targetTicksPerSec = targetTicksPerSec;
             this.candidateLabel = candidateLabel;

@@ -22,7 +22,10 @@ import java.util.Locale;
  * {@code nominalVoltage / measuredVoltage}, so one unit of gain
  * delivers {@code nominalVoltage} volts per unit error regardless of
  * battery: power gain = volt gain / nominalVoltage. Feedforward
- * kS/kV/kA stay in volts, unchanged.
+ * kS/kV/kA stay in volts, unchanged. Nominal voltage is the
+ * averaged battery voltage while tuning (NominalVoltageTracker),
+ * never a hardcoded 12.0: the pasted NOMINAL_VOLTAGE must be the
+ * same value these gains were scaled by.
  *
  * <p>kD is designed as 0 by default: the plant is first-order, the
  * derivative term in our controller acts on error through a 0.02 s
@@ -61,32 +64,43 @@ public final class FlywheelPidDesign {
         public final double omegaN;
         public final double zeta;
         public final double predictedSettlingSeconds;
+        /** Nominal voltage the power gains were scaled by: the averaged voltage while tuning. */
+        public final double nominalVoltage;
         public final List<String> warnings;
 
         private Design(boolean valid, String reason, double kP, double kI, double kD,
                        double integralLimitTicks, double tau, double wn, double zeta,
-                       double settling, List<String> warnings) {
+                       double settling, double nominalVoltage, List<String> warnings) {
             this.valid = valid; this.reason = reason;
             this.kP = kP; this.kI = kI; this.kD = kD;
             this.integralLimitTicks = integralLimitTicks;
             this.plantTauSeconds = tau; this.omegaN = wn; this.zeta = zeta;
-            this.predictedSettlingSeconds = settling; this.warnings = warnings;
+            this.predictedSettlingSeconds = settling;
+            this.nominalVoltage = nominalVoltage; this.warnings = warnings;
         }
 
         static Design invalid(String reason) {
             return new Design(false, reason, Double.NaN, Double.NaN, Double.NaN,
                     Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
-                    new ArrayList<>());
+                    Double.NaN, new ArrayList<>());
         }
 
-        /** Paste-ready Common.kt lines with provenance placeholders filled by caller. */
-        public String pasteBlock(String motorName, double kS, double kV, double kA) {
+        /**
+         * Paste-ready Common.kt lines. NOMINAL_VOLTAGE is the averaged
+         * voltage while tuning; the gains are valid at that nominal and
+         * the controller's voltage compensation scales away from it.
+         */
+        public String pasteBlock(String motorName, double kS, double kV, double kA,
+                                 String nominalProvenance) {
             return String.format(Locale.US,
                     "// %s sysid design: wn=%.1f rad/s zeta=%.2f tau=%.3fs settling~%.2fs%n"
+                            + "// %s%n"
                             + "KP = %.8f%nKI = %.8f%nKD = %.8f%n"
-                            + "KS = %.6f%nKV = %.8f%nKA = %.8f%nINTEGRAL_LIMIT_TICKS = %.4f",
+                            + "KS = %.6f%nKV = %.8f%nKA = %.8f%nINTEGRAL_LIMIT_TICKS = %.4f%n"
+                            + "NOMINAL_VOLTAGE = %.3f",
                     motorName, omegaN, zeta, plantTauSeconds, predictedSettlingSeconds,
-                    kP, kI, kD, kS, kV, kA, integralLimitTicks);
+                    nominalProvenance,
+                    kP, kI, kD, kS, kV, kA, integralLimitTicks, nominalVoltage);
         }
     }
 
@@ -136,7 +150,7 @@ public final class FlywheelPidDesign {
         double integralLimit = kI > 0 ? frac / kI : 0.0;
         double settling = 4.0 / (zeta * omegaN);
         return new Design(true, "", kP, kI, kD, integralLimit, tau, omegaN, zeta,
-                settling, warnings);
+                settling, nominalVoltage, warnings);
     }
 
     /** Convenience: default wn/zeta, integral cap 25% power, kD = 0. */

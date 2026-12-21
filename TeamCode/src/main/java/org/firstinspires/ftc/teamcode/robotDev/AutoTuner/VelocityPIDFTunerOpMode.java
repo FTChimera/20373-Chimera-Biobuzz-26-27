@@ -9,8 +9,10 @@ import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.util.autotune.NominalVoltageTracker;
 /**
  * Auto-tunes PIDF gains for a velocity-controlled mechanism (flywheel,
  * intake, etc.) using the relay-feedback method.
@@ -27,12 +29,28 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  *     <li>Run this OpMode and press Start.</li>
  *     <li><b>Phase 1 (relay test):</b> motor oscillates around TARGET_RPM automatically.</li>
  *     <li><b>Phase 2 (feedforward sweep):</b> motor ramps through power levels to compute kF.</li>
- *     <li>Read the candidate gain sets from telemetry.</li>
+ *     <li>Read the candidate gain sets from telemetry. Nominal voltage
+ *         is the averaged battery voltage while tuning (measured at
+ *         start, sampled throughout); paste it as NOMINAL_VOLTAGE —
+ *         the gains are valid at that nominal.</li>
  *     <li>Hold gamepad1.A to live-test the classic ZN candidate.</li>
  * </ol>
  */
 @TeleOp(name = "Velocity PIDF Tuner", group = "FtcAutoTune")
 public class VelocityPIDFTunerOpMode extends LinearOpMode {
+    /** Voltage while tuning; its average is the nominal for the pasted gains. */
+    private final NominalVoltageTracker nominalVoltage = new NominalVoltageTracker();
+
+    private void sampleBattery() {
+        double best = Double.NaN;
+        for (VoltageSensor sensor : hardwareMap.voltageSensor) {
+            double v = sensor.getVoltage();
+            if (Double.isFinite(v) && v > 0.0 && (Double.isNaN(best) || v < best)) {
+                best = v;
+            }
+        }
+        nominalVoltage.sample(best);
+    }
 
     @Override
     public void runOpMode() {
@@ -60,8 +78,10 @@ public class VelocityPIDFTunerOpMode extends LinearOpMode {
 
         waitForStart();
         if (isStopRequested()) return;
+        sampleBattery(); // measured at the start of tuning
 
         while (opModeIsActive() && !pid.isTuningComplete()) {
+            sampleBattery();
             pid.tuningStep(getRuntime());
             for (String line : pid.getTelemetryLines()) telemetry.addLine(line);
             telemetry.update();
@@ -78,6 +98,10 @@ public class VelocityPIDFTunerOpMode extends LinearOpMode {
 
         while (opModeIsActive()) {
             for (String line : pid.getResultTelemetryLines()) telemetry.addLine(line);
+            telemetry.addData("Nominal voltage (paste as NOMINAL_VOLTAGE)",
+                    nominalVoltage.summary()
+                            + (nominalVoltage.usedFallback()
+                                    ? " WARNING: no valid voltage measured" : ""));
             if (gamepad1.a) {
                 telemetry.addLine();
                 for (String line : pid.liveTestStep(getRuntime())) telemetry.addLine(line);
