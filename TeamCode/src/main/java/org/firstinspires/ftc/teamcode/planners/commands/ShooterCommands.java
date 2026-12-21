@@ -5,7 +5,6 @@ import com.rmsftc.cmdlib.EndCondition;
 import com.rmsftc.cmdlib.Status;
 import com.rmsftc.cmdlib.cmd.Command;
 import com.rmsftc.cmdlib.cmd.Commands;
-import com.rmsftc.cmdlib.cmd.WaitCommand;
 import com.rmsftc.utils.Clock;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
@@ -300,9 +299,26 @@ public class ShooterCommands {
         }
     }
 
+    /**
+     * Extra settle after hive lineup, in milliseconds. "Already lined
+     * up" means a fresh alliance tag was seen before the lineup
+     * timeout: the hive's scoring face is toward the robot, so only a
+     * short settle remains (ShotCommand still gates heading after
+     * this). The blind timeout path keeps the full extra wait, which
+     * is its only position-settle guarantee.
+     */
+    static long hiveLineupExtraMs(boolean linedUp) {
+        double sec = linedUp
+                ? Constants.Timings.hiveLineupExtraTimeLinedUpSec
+                : Constants.Timings.hiveLineupExtraTimeSec;
+        return Math.round(sec * 1000.0);
+    }
+
     public static Command waitForHiveLineup(Robot robot, Field.HiveState unused) {
-        Command waitForTag = new Command() {
+        return new Command() {
             private Timer timer;
+            private Timer extraTimer;
+            private boolean linedUp;
             private boolean done;
             private long nanoBoundary;
 
@@ -314,6 +330,8 @@ public class ShooterCommands {
                     throw new IllegalStateException("Robot vision subsystem is required for hive lineup.");
                 }
                 timer = new Timer(TimeUnit.SECONDS, robot.clock);
+                extraTimer = null;
+                linedUp = false;
                 done = false;
                 // Demand streaming for lineup (warmUpArducam on the
                 // approach leg normally beat us to it; idempotent).
@@ -325,15 +343,33 @@ public class ShooterCommands {
                 if (done) {
                     return;
                 }
+                if (extraTimer != null) {
+                    // Extra settle: tags are not read here (demand was
+                    // released at the transition below).
+                    if (extraTimer.past(hiveLineupExtraMs(linedUp))) {
+                        done = true;
+                    }
+                    return;
+                }
                 if (robot.vision.anyAllianceFiducialAfter(nanoBoundary)) {
-                    done = true;
+                    linedUp = true;
+                    beginExtraSettle();
                     return;
                 }
                 if (timer.past(Constants.Timings.hiveLineupTimeoutTime)) {
-                    done = true;
                     robot.telemetry.addData("Hive lineup timeout",
                             "WARNING: no fresh post-start alliance frame; continuing blind");
+                    beginExtraSettle();
                 }
+            }
+
+            private void beginExtraSettle() {
+                // Lineup over: stop paying for AprilTag processing. The
+                // extra settle wait does not read tags.
+                releaseArducam(robot);
+                extraTimer = new Timer(TimeUnit.MILLISECONDS, robot.clock);
+                robot.telemetry.addData("Hive lineup extra",
+                        "linedUp=%s extraMs=%d", linedUp, hiveLineupExtraMs(linedUp));
             }
 
             @Override
@@ -343,15 +379,11 @@ public class ShooterCommands {
 
             @Override
             public void end(EndCondition endCondition) {
-                // Lineup over on every exit path (tag seen, timeout,
-                // interrupt): stop paying for AprilTag processing. The
-                // extra settle wait after this does not read tags.
+                // Release on every exit path (interrupt during lineup
+                // or extra settle included); idempotent.
                 releaseArducam(robot);
             }
         };
-        return Commands.sequence(
-                waitForTag,
-                new WaitCommand(Constants.Timings.hiveLineupExtraTimeSec * 1000L, robot.clock));
     }
 
     public static Command shootCmd(Robot robot, Field.HiveState hiveState) {

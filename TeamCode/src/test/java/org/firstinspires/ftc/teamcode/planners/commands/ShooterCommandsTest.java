@@ -5,10 +5,68 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.utils.AllianceColor;
+import com.rmsftc.utils.RobotMode;
+import com.rmsftc.utils.math.Pose;
+
+import org.firstinspires.ftc.teamcode.mechanisms.Robot;
+import org.firstinspires.ftc.teamcode.mechanisms.Vision;
+import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
+import org.firstinspires.ftc.teamcode.testing.RecordingTelemetry;
+import org.firstinspires.ftc.teamcode.testing.RobotTestRig;
+import org.firstinspires.ftc.teamcode.util.game.Field;
+import org.junit.Rule;
 import org.junit.Test;
 
 public class ShooterCommandsTest {
+    @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
     private final ShooterCommands.ShotLifecycle shot = new ShooterCommands.ShotLifecycle();
+
+    @Test
+    public void hiveLineupExtraIsShortWhenLinedUpAndFullWhenBlind() {
+        assertEquals(250, ShooterCommands.hiveLineupExtraMs(true));
+        assertEquals(2000, ShooterCommands.hiveLineupExtraMs(false));
+    }
+
+    @Test
+    public void linedUpHiveOnlyWaitsQuarterSecondExtra() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(40, 10, 0));
+            // Fresh alliance tag on the first lineup tick: already lined up.
+            robot.vision = new Vision.StubVision(rig.hardwareMap, AllianceColor.RED) {
+                @Override
+                public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
+                    return true;
+                }
+            };
+            Command lineup = ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED);
+            assertTrue(lineup.execute().isRunning());
+            simulation.clock.add(249_000_000L);
+            assertTrue(lineup.execute().isRunning());
+            simulation.clock.add(2_000_000L);
+            assertFalse(lineup.execute().isRunning());
+        }
+    }
+
+    @Test
+    public void blindHiveKeepsFullExtraAfterLineupTimeout() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(40, 10, 0));
+            // Stub vision never sees a tag: 10 s lineup timeout, then the
+            // full 2 s extra settle, unchanged.
+            Command lineup = ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED);
+            assertTrue(lineup.execute().isRunning());
+            simulation.clock.add(10_001_000_000L);
+            assertTrue(lineup.execute().isRunning());
+            simulation.clock.add(1_999_000_000L);
+            assertTrue(lineup.execute().isRunning());
+            simulation.clock.add(2_000_000L);
+            assertFalse(lineup.execute().isRunning());
+        }
+    }
 
     @Test
     public void startsNotAttemptedAndWaitsForSpeed() {

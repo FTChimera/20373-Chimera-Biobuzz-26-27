@@ -174,6 +174,12 @@ object Constants {
         const val autoAlignTimeoutTime = 2
         const val gardenIntakeTimeoutMs = 5000
         const val hiveLineupExtraTimeSec = 2
+        // Extra settle after lineup when the hive is already lined up
+        // (fresh alliance tag seen before the lineup timeout, so the
+        // scoring face is toward the robot): the full 2 s above is only
+        // the blind/timeout path's position-settle guarantee. ShotCommand
+        // still gates heading (3 deg / 150 ms dwell) after this.
+        const val hiveLineupExtraTimeLinedUpSec = 0.25
     }
 
     object Values {
