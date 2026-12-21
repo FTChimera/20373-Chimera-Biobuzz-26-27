@@ -12,6 +12,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
+import org.firstinspires.ftc.teamcode.util.autotune.FlywheelPidDesign;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterization;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterization.AbortReason;
 import org.firstinspires.ftc.teamcode.util.autotune.ShooterCharacterization.FitResult;
@@ -70,6 +71,10 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
     public static double SPINUP_POWER = 0.6;
     /** Overall sweep timeout in seconds, both motors included. */
     public static double OVERALL_TIMEOUT_SECONDS = 180.0;
+    /** Closed-loop design bandwidth for model-based PI gains (rad/s). See FlywheelPidDesign. */
+    public static double DESIGN_OMEGA_RAD_PER_SEC = FlywheelPidDesign.DEFAULT_OMEGA_N_RAD_PER_SEC;
+    /** Closed-loop design damping (1.0 = critically damped). */
+    public static double DESIGN_ZETA = FlywheelPidDesign.DEFAULT_ZETA;
 
     private static final String TAG = "ShooterChar";
     private static final double RECORD_WINDOW_SECONDS = 0.5;
@@ -382,6 +387,15 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
             telemetry.addData(result.name + " approx kA (kV*tau, APPROXIMATE)",
                     Double.isFinite(ka) ? String.format(Locale.US, "%.8f", ka)
                             : "n/a (needs valid fit + tau)");
+            FlywheelPidDesign.Design design = designFor(result);
+            telemetry.addData(result.name + " designed kP/kI/kD (sysid, validate before paste)",
+                    design.valid ? String.format(Locale.US, "%.8f / %.8f / %.8f  tau=%.3fs settle~%.2fs",
+                            design.kP, design.kI, design.kD,
+                            design.plantTauSeconds, design.predictedSettlingSeconds)
+                            : "n/a (" + design.reason + ")");
+            for (String warning : design.warnings) {
+                telemetry.addData(result.name + " design warning", warning);
+            }
         }
         telemetry.update();
     }
@@ -393,12 +407,27 @@ public class ShooterCharacterizationOpMode extends LinearOpMode {
                 RobotLog.ii(TAG, csvLine(result.name, s));
             }
             if (result.fit != null) RobotLog.ii(TAG, fitLine(result));
+            FlywheelPidDesign.Design design = designFor(result);
+            if (design.valid && result.fit != null && result.fit.valid) {
+                RobotLog.ii(TAG, design.pasteBlock(result.name,
+                        result.fit.kSVolts, result.fit.kVVoltsPerTicksPerSec, result.approxKa()));
+            }
             RobotLog.ii(TAG, String.format(Locale.US,
                     "summary,%s,abort=%s,spinup=%s,approx_kA=%s",
                     result.name, abortReason, result.spinupNote,
                     Double.isFinite(result.approxKa())
                             ? String.format(Locale.US, "%.8f", result.approxKa()) : "n/a"));
         }
+    }
+
+    private FlywheelPidDesign.Design designFor(MotorResult result) {
+        if (result.fit == null || !result.fit.valid) {
+            return FlywheelPidDesign.design(Double.NaN, Double.NaN, 12.0,
+                    DESIGN_OMEGA_RAD_PER_SEC, DESIGN_ZETA, 0.25, 0.0);
+        }
+        return FlywheelPidDesign.design(result.fit.kVVoltsPerTicksPerSec, result.approxKa(),
+                Constants.Shooter.SmartFlywheel.Main.NOMINAL_VOLTAGE,
+                DESIGN_OMEGA_RAD_PER_SEC, DESIGN_ZETA, 0.25, 0.0);
     }
 
     private String csvLine(String name, StepSample s) {

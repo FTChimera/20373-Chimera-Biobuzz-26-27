@@ -213,10 +213,16 @@ public final class ShooterCharacterization {
     }
 
     /**
-     * Ordinary least squares {@code appliedVolts = kS + kV * velocity}
-     * over the usable steps. Needs at least 3 usable points spanning a
-     * real velocity range; a negative slope is rejected as a wiring /
-     * sign problem, not a fit to paste.
+     * Inverse regression for {@code appliedVolts = kS + kV * velocity}
+     * over the usable steps (BeepBot99 FlywheelSysIdTuner, 2026-12-20):
+     * applied volts are commanded (near-exact) and velocity is the noisy
+     * measurement, so fit {@code velocity = a + b * appliedVolts} and
+     * invert ({@code kV = 1/b}, {@code kS = -a/b}). Regressing volts on
+     * noisy velocity instead biases kV toward zero
+     * (errors-in-variables attenuation). R2 is therefore in velocity
+     * space; RMSE is still reported in volts from the inverted line.
+     * Needs at least 3 usable points spanning a real voltage range; a
+     * negative slope is rejected as a wiring / sign problem.
      */
     public static FitResult fitKsKv(List<StepSample> samples) {
         int total = samples == null ? 0 : samples.size();
@@ -226,8 +232,8 @@ public final class ShooterCharacterization {
         for (StepSample s : samples) {
             if (s != null && s.usableForFit()) {
                 used++;
-                sumX += s.meanVelocityTicksPerSec;
-                sumY += s.appliedVolts();
+                sumX += s.appliedVolts();
+                sumY += s.meanVelocityTicksPerSec;
             }
         }
         if (used < 3) {
@@ -241,17 +247,19 @@ public final class ShooterCharacterization {
         double sxx = 0, sxy = 0, syy = 0;
         for (StepSample s : samples) {
             if (s == null || !s.usableForFit()) continue;
-            double dx = s.meanVelocityTicksPerSec - meanX;
-            double dy = s.appliedVolts() - meanY;
+            double dx = s.appliedVolts() - meanX;
+            double dy = s.meanVelocityTicksPerSec - meanY;
             sxx += dx * dx;
             sxy += dx * dy;
             syy += dy * dy;
         }
         if (!(sxx > 0)) {
-            return FitResult.invalid("usable steps span no velocity range", used, total);
+            return FitResult.invalid("usable steps span no applied-voltage range", used, total);
         }
-        double kV = sxy / sxx;
-        double kS = meanY - kV * meanX;
+        double b = sxy / sxx;
+        double a = meanY - b * meanX;
+        double kV = b > 0 ? 1.0 / b : Double.NaN;
+        double kS = b > 0 ? -a / b : Double.NaN;
         if (!(kV > 0)) {
             return FitResult.invalid("fitted kV <= 0 — check motor direction / velocity sign", used, total);
         }
@@ -262,7 +270,13 @@ public final class ShooterCharacterization {
             ssRes += residual * residual;
         }
         double rmse = Math.sqrt(ssRes / used);
-        double r2 = syy > 0 ? 1.0 - ssRes / syy : Double.NaN;
+        double ssResVel = 0;
+        for (StepSample s : samples) {
+            if (s == null || !s.usableForFit()) continue;
+            double residual = s.meanVelocityTicksPerSec - (a + b * s.appliedVolts());
+            ssResVel += residual * residual;
+        }
+        double r2 = syy > 0 ? 1.0 - ssResVel / syy : Double.NaN;
         return new FitResult(true, "", kS, kV, r2, rmse, used, total);
     }
 
