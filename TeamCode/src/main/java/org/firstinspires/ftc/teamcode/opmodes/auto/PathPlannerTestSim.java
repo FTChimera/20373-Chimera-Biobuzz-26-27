@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.utils.RobotMode;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Plan;
@@ -23,11 +24,26 @@ import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
  * chain. Registered in TeamCodeSim's mode list so ftcsim discovers
  * it; the public no-arg constructor and named {@code @TeleOp} are
  * what OpMode discovery instantiates.
+ *
+ * <p>Runs RobotMode.TEST (no match clock), like ParkingTest and
+ * LeaveTest. This harness exists to observe the side switch; under
+ * the 30 s autonomous clock the switch time-budget gate refuses the
+ * switch whenever the ftcsim plant reaches the VISION decision late
+ * and the leg blind-feeds from the loading side instead
+ * (2026-12-20, "even though side switch is allowed it feeds like no
+ * side switch happened"). The budget gate itself is match
+ * protection and stays; only the harness clock changes. Park still
+ * runs after the plan finishes.
  */
 @TeleOp(name = "PathPlannerTestSim")
 public class PathPlannerTestSim extends PathPlannerOpMode {
     public PathPlannerTestSim() {
         super("PathPlannerTestSim", Position.GARDEN_START);
+    }
+
+    @Override
+    protected RobotMode robotMode() {
+        return RobotMode.TEST;
     }
 
     @Override

@@ -111,7 +111,22 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     // autos that used to inline this construction get the same Robot.
     protected Robot createRobot() {
         return new Robot(telemetry, hardwareMap, OpModeStorage.allianceColor.get(),
-                RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
+                robotMode(), OpModeStorage.pose.get());
+    }
+
+    /**
+     * Match clock for this OpMode. Real autos run the 30 s autonomous
+     * limit, and the side-switch/leg time budgets and park trigger
+     * read it. A dev harness that exists to observe a leg
+     * (PathPlannerTestSim) overrides this with RobotMode.TEST, like
+     * ParkingTest/LeaveTest: under the 30 s clock the ftcsim plant
+     * reaches the VISION decision slower than the unit plant, the
+     * switch budget gate (correctly, for a match) refuses the switch,
+     * and the harness blind-feeds instead of showing the switch it
+     * exists to show (2026-12-20).
+     */
+    protected RobotMode robotMode() {
+        return RobotMode.AUTONOMOUS;
     }
 
     @Override

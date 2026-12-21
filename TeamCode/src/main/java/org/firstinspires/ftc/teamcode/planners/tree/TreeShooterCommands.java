@@ -251,11 +251,19 @@ public final class TreeShooterCommands {
                             switched,
                             robot.getPose().distance(TreeState.poseFor(shotSide)), allowSideSwitch);
                     if (decision == VisionDecision.WAIT) return;
+                    // Decision inputs on telemetry: a blind feed here has
+                    // three different causes (tag rule, pose, budget)
+                    // and the warning alone does not show the margin.
+                    double parkFromOtherSide = robot.parkTimeEstimateSecondsFrom(
+                            TreeState.poseFor(TreeState.otherShootPosition(shotSide)), false);
+                    robot.telemetry.addData("Tree shooting decision", decision);
+                    robot.telemetry.addData("Tree shooting time remaining (sec)",
+                            robot.opModeTimeRemaining());
+                    robot.telemetry.addData("Tree shooting switch budget (sec)",
+                            switchBudgetSeconds() + parkFromOtherSide);
                     if (decision == VisionDecision.SWITCH
                             && switchFitsInTime(robot.opModeTimeRemaining(),
-                                    robot.parkTimeEstimateSecondsFrom(
-                                            TreeState.poseFor(TreeState.otherShootPosition(shotSide)),
-                                            false))) {
+                                    parkFromOtherSide)) {
                         sideSwitch = switchSides(robot, shotSide);
                         phase = Phase.SWITCH;
                         return;

@@ -27,6 +27,16 @@ import static org.junit.Assert.*;
  * degraded it to a no-op, and the auto parked at t~0. With the
  * preload leg first the state reaches GARDEN_SHOOT, the garden leg
  * intakes, side-switches on stub vision, feeds, and parks.
+ *
+ * <p>Second regression, 2026-12-20 ("even though side switch is
+ * allowed it feeds like no side switch happened"): in ftcsim the
+ * plant reaches the VISION decision slower than this unit plant,
+ * the 30 s autonomous clock left less than the switch+feed+park
+ * budget, and the budget gate blind-fed from the loading side. The
+ * harness now runs RobotMode.TEST (no match clock) like the other
+ * dev tests; the assertions below pin that the SWITCH phase
+ * actually happens, which the old batches/distance assertions
+ * could not distinguish from a blind feed.
  */
 public class PathPlannerTestSimSimulationTest {
     private static final long STEP_NS = 20_000_000;
@@ -37,8 +47,10 @@ public class PathPlannerTestSimSimulationTest {
         private final RobotTestRig rig;
         public Example(RobotTestRig rig) { this.rig = rig; }
         @Override protected Robot createRobot() {
+            // robotMode(), not a hardcoded mode: the harness clock is
+            // part of the behavior under test.
             return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
-                    RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
+                    robotMode(), OpModeStorage.pose.get());
         }
     }
 
@@ -71,6 +83,27 @@ public class PathPlannerTestSimSimulationTest {
                     state.intakesDone().contains(TreeState.IntakeArea.GARDEN));
             assertFalse("Control path must not abort: " + state.controlPathFailure(),
                     state.controlPathAborted());
+            // The switch itself, not just a second batch: a blind feed
+            // from the loading side also records two batches.
+            boolean sawSwitch = false;
+            boolean sawGardenFeedAfterSwitch = false;
+            for (RecordingTelemetry.Update update : telemetry.updates()) {
+                java.util.Map<String, String> values = update.values();
+                if ("SWITCH".equals(values.get("Tree shooting phase"))) sawSwitch = true;
+                if (sawSwitch && "FEED".equals(values.get("Tree shooting phase"))
+                        && "GARDEN_SHOOT".equals(values.get("Tree shooting side"))) {
+                    sawGardenFeedAfterSwitch = true;
+                }
+                assertFalse("Budget gate must not blind-feed the harness: "
+                                + values.get("Tree shooting WARNING"),
+                        String.valueOf(values.get("Tree shooting WARNING"))
+                                .contains("No time to side switch"));
+            }
+            assertTrue("Side switch phase must run", sawSwitch);
+            assertTrue("Post-switch feed must be from the garden side",
+                    sawGardenFeedAfterSwitch);
+            assertEquals("Harness runs without a match clock",
+                    RobotMode.TEST, rig.robot.robotMode);
         }
     }
 
