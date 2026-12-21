@@ -109,6 +109,53 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void shortApproachRecoversOnceInsteadOfBlindFeeding() {
+        // ftcsim, 2026-12-20: PathPlannerTestSim reached the loading
+        // VISION decision ~24 in short of the shoot pose (approach
+        // timeout in the slow plant), tag seen false, side switch
+        // allowed, TEST clock effectively infinite -- and blind-fed
+        // at a clamped 108 in table distance. No tag + switch
+        // allowed + pose past the 7 in switch tolerance must
+        // recover to the intended pose and re-decide, once.
+        double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
+        assertEquals(TreeShooterCommands.VisionDecision.RECOVER,
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 24, true, false));
+        // Second short arrival: no recovery loop, blind fallback.
+        assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 24, true, true));
+        // Already switched: post-switch arrival is verified by the
+        // corridor command, so a far pose blind-feeds, no recovery.
+        assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
+                TreeShooterCommands.decideVisionAction(false, waitMs, true, 24, true, false));
+        // Preloads never recover/switch.
+        assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 24, false, false));
+        // Non-finite pose: no trustworthy transit start.
+        assertEquals(TreeShooterCommands.VisionDecision.BLIND_FEED,
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, Double.NaN, true, false));
+        // In tolerance still switches directly; tag still shoots.
+        assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
+                TreeShooterCommands.decideVisionAction(false, waitMs, false, 7, true, false));
+        assertEquals(TreeShooterCommands.VisionDecision.SHOOT,
+                TreeShooterCommands.decideVisionAction(true, waitMs, false, 24, true, false));
+        // Still waits out the vision bound before recovering.
+        assertEquals(TreeShooterCommands.VisionDecision.WAIT,
+                TreeShooterCommands.decideVisionAction(false, waitMs - 1, false, 24, true, false));
+    }
+
+    @Test
+    public void recoveryOnlyStartsWhenRecoverySwitchFeedAndParkFit() {
+        // 24 in short: recovery 24/25 + settle/vision 3.5 = 4.46 s,
+        // switch+feed 7.6 s, park from garden ~4.83 s -> ~16.9 s.
+        assertEquals(4.46, TreeShooterCommands.recoveryBudgetSeconds(24), 1e-9);
+        assertFalse(TreeShooterCommands.recoveryFitsInTime(9.0, 24, 4.83));
+        assertFalse(TreeShooterCommands.recoveryFitsInTime(16.88, 24, 4.83));
+        assertTrue(TreeShooterCommands.recoveryFitsInTime(16.90, 24, 4.83));
+        // TEST harness clock: always fits.
+        assertTrue(TreeShooterCommands.recoveryFitsInTime(2.1474836425260496E9, 24, 4.83));
+    }
+
+    @Test
     public void gardenShootPoseHasNonzeroFlywheelSolutionForBothMotors() {
         // Garden shoot pose (40, 10, 65 deg), mirroring Constants.ShootPoses.garden
         // for RED, to the red untipped hive goal (58.75, 60): ~53.40 in.

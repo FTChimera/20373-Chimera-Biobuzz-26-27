@@ -758,6 +758,12 @@ object Constants {
             const val LINEAR_SPEED_TOLERANCE_IN_PER_SEC = 2.0
             const val ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC = 5.0
             const val SHOOT_APPROACH_TIMEOUT_MS = 10000.0
+            // Conservative approach speed for budgeting the one
+            // recovery drive back to the shoot pose when an approach
+            // leg times out short of it (past the 7 in switch
+            // tolerance, no tag): recovery + switch + feed + park
+            // must all fit, else the batch blind-feeds as before.
+            const val RECOVERY_SPEED_IN_PER_SEC = 25.0
         }
 
         object SideSwitch {

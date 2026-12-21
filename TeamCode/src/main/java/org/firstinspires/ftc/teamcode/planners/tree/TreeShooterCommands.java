@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.pedro.Follower;
 import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
+import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
 import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
 import com.rmsftc.utils.math.Pose;
 
@@ -104,7 +105,7 @@ public final class TreeShooterCommands {
     }
 
     /** What the VISION phase does with the latest camera result. Pure. */
-    enum VisionDecision { WAIT, SHOOT, SWITCH, BLIND_FEED }
+    enum VisionDecision { WAIT, SHOOT, SWITCH, RECOVER, BLIND_FEED }
 
     /**
      * The plain tag rule, as a pure decision: a tag in the latest result
@@ -122,12 +123,62 @@ public final class TreeShooterCommands {
     static VisionDecision decideVisionAction(boolean tagSeen, double visionElapsedMs,
                                              boolean switched,
                                              double positionError, boolean allowSideSwitch) {
+        // No recovery attempt left: the original blind-feed fallback.
+        return decideVisionAction(tagSeen, visionElapsedMs, switched, positionError,
+                allowSideSwitch, true);
+    }
+
+    static VisionDecision decideVisionAction(boolean tagSeen, double visionElapsedMs,
+                                             boolean switched,
+                                             double positionError, boolean allowSideSwitch,
+                                             boolean recovered) {
         if (tagSeen) return VisionDecision.SHOOT;
         // Tree-specific bound, not the plain legs' 10 s lineup timeout:
         // see Constants.Tree.Shoot.VISION_WAIT_MS.
         if (visionElapsedMs < Constants.Tree.Shoot.VISION_WAIT_MS) return VisionDecision.WAIT;
         if (allowSideSwitch && canSwitchSides(switched, positionError)) return VisionDecision.SWITCH;
+        // No tag, switch allowed, but the approach leg timed out short
+        // of the shoot pose (ftcsim plant, 2026-12-20: ~24 in short at
+        // the loading decision, pose error past the 7 in switch
+        // tolerance). Blind-feeding from there wastes the batch at a
+        // clamped table distance, and starting the corridor anyway
+        // aborts the whole control path in SideSwitchCommand.start.
+        // One bounded recovery drive back to the intended pose, then
+        // settle/vision again, is strictly better when the time
+        // budget fits; the caller checks that budget. A non-finite
+        // pose never recovers: there is no trustworthy start point
+        // for a transit path.
+        if (allowSideSwitch && !switched && !recovered
+                && Double.isFinite(positionError)
+                && positionError > Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN) {
+            return VisionDecision.RECOVER;
+        }
         return VisionDecision.BLIND_FEED;
+    }
+
+    /**
+     * Seconds one recovery drive still needs before the switch
+     * decision can be retried: travel at a conservative approach
+     * speed, then the settle and vision waits again. Pure.
+     */
+    static double recoveryBudgetSeconds(double positionError) {
+        return positionError / Constants.Tree.Shoot.RECOVERY_SPEED_IN_PER_SEC
+                + (Constants.Tree.Shoot.SHOOT_SETTLE_MS
+                + Constants.Tree.Shoot.VISION_WAIT_MS) / 1000.0;
+    }
+
+    /**
+     * Recovery only starts when recovery + switch + feed + park all
+     * fit, the same protection switchFitsInTime gives the corridor.
+     * In the TEST harness the remaining time is effectively infinite,
+     * so the harness always recovers and switches; in a match a late
+     * short approach still blind-feeds rather than getting park-
+     * cancelled mid-recovery. Pure.
+     */
+    static boolean recoveryFitsInTime(double timeRemainingSec, double positionError,
+                                      double parkEstimateFromOtherSideSec) {
+        return timeRemainingSec > recoveryBudgetSeconds(positionError)
+                + switchBudgetSeconds() + parkEstimateFromOtherSideSec;
     }
 
     /**
@@ -155,7 +206,7 @@ public final class TreeShooterCommands {
     }
 
     public static final class ShootCommand extends Command {
-        private enum Phase { SETTLE, VISION, SWITCH, FEED, DONE }
+        private enum Phase { SETTLE, VISION, SWITCH, RECOVER, FEED, DONE }
 
         private final Robot robot;
         private final TreeState state;
@@ -169,8 +220,17 @@ public final class TreeShooterCommands {
         private boolean poseSettled;
         private boolean tagSeen;
         private boolean switched;
+        private boolean recovered;
         private SideSwitchCommand sideSwitch;
+        private Command recovery;
         private ShooterCommands.ShotCommand feed;
+        // Last VISION decision and its inputs, kept for telemetry:
+        // the decision lines used to be added only on the deciding
+        // tick, so a FEED-phase snapshot showed no decision, pose
+        // error, or budget at all (2026-12-20 ftcsim report).
+        private VisionDecision lastDecision;
+        private double lastPositionError = Double.NaN;
+        private double lastSwitchBudgetSec = Double.NaN;
 
         private ShootCommand(Robot robot, TreeState state, Position intendedSide,
                              TreeState.IntakeArea intakeArea, boolean allowSideSwitch) {
@@ -202,8 +262,13 @@ public final class TreeShooterCommands {
             poseSettled = false;
             tagSeen = false;
             switched = false;
+            recovered = false;
             feed = null;
             sideSwitch = null;
+            recovery = null;
+            lastDecision = null;
+            lastPositionError = Double.NaN;
+            lastSwitchBudgetSec = Double.NaN;
             if (state.controlPathAborted()) {
                 phase = Phase.DONE;
                 return;
@@ -226,6 +291,13 @@ public final class TreeShooterCommands {
             robot.telemetry.addData("Tree shooting side", shotSide);
             robot.telemetry.addData("Tree shooting tag seen", tagSeen);
             robot.telemetry.addData("Tree shooting side switch allowed", allowSideSwitch);
+            if (lastDecision != null) {
+                robot.telemetry.addData("Tree shooting decision", lastDecision);
+                robot.telemetry.addData("Tree shooting position error (in)", lastPositionError);
+                robot.telemetry.addData("Tree shooting time remaining (sec)",
+                        robot.opModeTimeRemaining());
+                robot.telemetry.addData("Tree shooting switch budget (sec)", lastSwitchBudgetSec);
+            }
             switch (phase) {
                 case SETTLE:
                     poseSettled = settle.settled(
@@ -247,20 +319,26 @@ public final class TreeShooterCommands {
                         warn("Using a cached alliance tag; current hive visibility is unconfirmed");
                     }
                     robot.telemetry.addData("Tree shooting tag seen", tagSeen);
+                    double positionError = robot.getPose().distance(TreeState.poseFor(shotSide));
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
-                            switched,
-                            robot.getPose().distance(TreeState.poseFor(shotSide)), allowSideSwitch);
+                            switched, positionError, allowSideSwitch, recovered);
                     if (decision == VisionDecision.WAIT) return;
-                    // Decision inputs on telemetry: a blind feed here has
-                    // three different causes (tag rule, pose, budget)
-                    // and the warning alone does not show the margin.
+                    // Decision inputs on telemetry, kept in fields so
+                    // they survive into later phases: a blind feed here
+                    // has three different causes (tag rule, pose,
+                    // budget) and the warning alone does not show the
+                    // margin.
                     double parkFromOtherSide = robot.parkTimeEstimateSecondsFrom(
                             TreeState.poseFor(TreeState.otherShootPosition(shotSide)), false);
+                    lastDecision = decision;
+                    lastPositionError = positionError;
+                    lastSwitchBudgetSec = switchBudgetSeconds() + parkFromOtherSide;
                     robot.telemetry.addData("Tree shooting decision", decision);
+                    robot.telemetry.addData("Tree shooting position error (in)", positionError);
                     robot.telemetry.addData("Tree shooting time remaining (sec)",
                             robot.opModeTimeRemaining());
                     robot.telemetry.addData("Tree shooting switch budget (sec)",
-                            switchBudgetSeconds() + parkFromOtherSide);
+                            lastSwitchBudgetSec);
                     if (decision == VisionDecision.SWITCH
                             && switchFitsInTime(robot.opModeTimeRemaining(),
                                     parkFromOtherSide)) {
@@ -270,6 +348,15 @@ public final class TreeShooterCommands {
                     }
                     if (decision == VisionDecision.SWITCH) {
                         warn("No time to side switch, feed and park; blind batch from current side");
+                    }
+                    if (decision == VisionDecision.RECOVER) {
+                        if (!recoveryFitsInTime(robot.opModeTimeRemaining(),
+                                positionError, parkFromOtherSide)) {
+                            warn("No time to recover, side switch, feed and park; blind batch from current side");
+                        } else if (beginRecovery()) {
+                            return;
+                        }
+                        // Route failure already warned in beginRecovery.
                     }
                     if (decision == VisionDecision.BLIND_FEED) {
                         warn(!allowSideSwitch
@@ -295,6 +382,18 @@ public final class TreeShooterCommands {
                     // with a fresh bounded wait from the new side.
                     visionStart = now;
                     phase = Phase.VISION;
+                    break;
+                case RECOVER:
+                    if (recovery.execute() == Status.RUNNING) return;
+                    // Arrived or timed out again: settle and re-decide
+                    // from wherever the robot actually is. recovered
+                    // stays true, so a second short arrival blind-
+                    // feeds instead of looping.
+                    Pose recoverTarget = pedroPose(TreeState.poseFor(shotSide));
+                    Pose recoverActual = Pose.fromPedro(robot.follower.localizer.pose());
+                    robot.follower.hold(shootingHoldPose(recoverActual, recoverTarget));
+                    settle = new SettleWindow(now, Constants.Tree.Shoot.SHOOT_SETTLE_MS);
+                    phase = Phase.SETTLE;
                     break;
                 case FEED:
                     if (feed.execute() == Status.RUNNING) return;
@@ -330,6 +429,30 @@ public final class TreeShooterCommands {
             }
         }
 
+        /**
+         * One bounded, collision-checked transit drive back to the
+         * intended shoot pose after a short approach. Returns false
+         * (caller blind-feeds) when no route exists from the measured
+         * pose.
+         */
+        private boolean beginRecovery() {
+            Path path;
+            try {
+                path = robot.field.generateTransitPath(
+                        robot.getPose(), TreeState.poseFor(shotSide));
+            } catch (RuntimeException e) {
+                warn("Recovery route failed (" + e.getMessage()
+                        + "); blind batch from current side");
+                return false;
+            }
+            recovered = true;
+            recovery = DrivetrainCommands.followWithTimeout(robot.follower, () -> path,
+                    Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock);
+            warn("Approach short of shoot pose; recovering to intended side before deciding");
+            phase = Phase.RECOVER;
+            return true;
+        }
+
         private void beginFeed() {
             // Lineup decided: tags are not read during the feed.
             ShooterCommands.releaseArducam(robot);
@@ -355,6 +478,7 @@ public final class TreeShooterCommands {
                     sideSwitch.invalidate();
                     state.abortControlPath("Side switch interrupted before verified destination");
                 }
+                if (phase == Phase.RECOVER && recovery != null) recovery.invalidate();
                 if (feed != null) feed.invalidate();
                 robot.follower.stop();
             }
