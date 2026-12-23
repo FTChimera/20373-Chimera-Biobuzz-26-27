@@ -95,7 +95,7 @@ public class BallFollowTestOpMode extends LinearOpMode {
 
         waitForStart();
         robot.start();
-        robot.intake.setDeployed(true);
+        robot.intake.setDeployed(false);
         robot.shooter.setVelocity(0, 0);
         robot.transfer.stop();
 

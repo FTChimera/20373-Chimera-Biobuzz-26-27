@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.util.game;
 
+import com.rmsftc.utils.ftc.utils.Hooks;
+
 import java.util.List;
 
 /**
@@ -114,19 +116,20 @@ public final class BallFollowController {
      */
     public static BallDetection selectTarget(List<BallDetection> detections, Config config) {
         if (detections == null) return null;
-        BallDetection best = null;
-        for (BallDetection d : detections) {
-            if (d == null || d.label == null || !d.label.equals(config.targetLabel)) continue;
-            if (!Double.isFinite(d.confidencePercent) || !Double.isFinite(d.targetAreaPercent)
-                    || !Double.isFinite(d.targetXDegrees)) continue;
-            if (!(d.confidencePercent > config.minConfidence * 100.0)) continue;
-            if (best == null
-                    || d.targetAreaPercent > best.targetAreaPercent
-                    || (d.targetAreaPercent == best.targetAreaPercent
-                            && d.confidencePercent > best.confidencePercent)) {
-                best = d;
-            }
-        }
+        if (detections.isEmpty()) {Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("DETECTIONS", "ISEMPTY"); return null;}
+        BallDetection best = detections.get(0);
+//        for (BallDetection d : detections) {
+//            if (d == null || d.label == null || !d.label.equals(config.targetLabel)) continue;
+//            if (!Double.isFinite(d.confidencePercent) || !Double.isFinite(d.targetAreaPercent)
+//                    || !Double.isFinite(d.targetXDegrees)) continue;
+//            if (!(d.confidencePercent > config.minConfidence * 100.0)) continue;
+//            if (best == null
+//                    || d.targetAreaPercent > best.targetAreaPercent
+//                    || (d.targetAreaPercent == best.targetAreaPercent
+//                            && d.confidencePercent > best.confidencePercent)) {
+//                best = d;
+//            }
+//        }
         return best;
     }
 
