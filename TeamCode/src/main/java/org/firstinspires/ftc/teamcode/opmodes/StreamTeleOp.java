@@ -4,28 +4,28 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.rmsftc.cmd2.scheduler.InstanceHolder;
 import com.rmsftc.cmd2.scheduler.StreamScheduler;
 import com.rmsftc.ftc.ArchitecturalOpMode;
+import com.rmsftc.ftc.GamepadStreamTriggers;
 import com.rmsftc.utils.RobotMode;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.util.CompTeleNames;
 import org.firstinspires.ftc.teamcode.util.dashboard.DashboardVars;
 
 /**
- * Cmd2 (stream/subsystem) TeleOp, alongside MainTeleOp and the cmd1
- * CommandTeleOp for comparison. Subsystems own default commands; the
- * manager tick executes the cmd2 singleton scheduler before onLoop,
- * so onLoop only updates the robot and telemetry — drive resumes
- * automatically when park ends, with no reschedule step.
+ * Cmd2 TeleOp alongside MainTeleOp and cmd1 CommandTeleOp.
+ * Subsystems own default commands; the manager tick executes the
+ * cmd2 singleton before onLoop, so drive resumes automatically
+ * when park ends.
  *
- * <p>A fresh StreamScheduler is installed as the cmd2 singleton in
- * onInit, before any gamepad stream trigger is created (triggers
- * auto-register with the singleton), and replaced with an empty one
- * on cleanup. The singleton's trigger/subsystem registries are never
- * cleared by reset/cancelAll in BA 1.1.0, so without this, bindings
- * from a previous OpMode would keep polling in the next one.
+ * <p>A fresh StreamScheduler is installed as the singleton in
+ * onInit, before any stream trigger is created, and replaced with
+ * an empty one on cleanup: BA 1.1.0 never clears the singleton's
+ * trigger/subsystem registries, so bindings would otherwise leak
+ * into the next OpMode.
  */
-@TeleOp(name = CompTeleNames.STREAM_TWO_DRIVERS, group = org.firstinspires.ftc.teamcode.pedro.Constants.COMPETITION_GROUP)
+@TeleOp(name = CompTeleNames.STREAM_TWO_DRIVERS, group = Constants.COMPETITION_GROUP)
 public class StreamTeleOp extends ArchitecturalOpMode {
 
     private Robot robot;
@@ -45,7 +45,7 @@ public class StreamTeleOp extends ArchitecturalOpMode {
         DashboardVars.upload(MainTeleOp.AUTO_FIRE_HEADING_TOLERANCE_DEGREES);
         scheduler = new StreamScheduler();
         InstanceHolder.setSchedulerInstance(scheduler);
-        com.rmsftc.ftc.GamepadStreamTriggers primary = gamepad1StreamTriggers();
+        GamepadStreamTriggers primary = gamepad1StreamTriggers();
         commands = StreamTeleOpCommands.install(robot, gamepad1,
                 oneController ? gamepad1 : gamepad2,
                 primary,
@@ -108,7 +108,7 @@ public class StreamTeleOp extends ArchitecturalOpMode {
         }
     }
 
-    @TeleOp(name = CompTeleNames.STREAM_ONE_DRIVER, group = org.firstinspires.ftc.teamcode.pedro.Constants.COMPETITION_GROUP)
+    @TeleOp(name = CompTeleNames.STREAM_ONE_DRIVER, group = Constants.COMPETITION_GROUP)
     public static class StreamTeleOneController extends StreamTeleOp {
         public StreamTeleOneController() {
             this.oneController = true;
