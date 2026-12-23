@@ -6,72 +6,67 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.rmsftc.utils.DriveVector;
+import com.rmsftc.utils.RobotMode;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.BallFollowController;
-import com.rmsftc.utils.DriveVector;
-import com.rmsftc.utils.RobotMode;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Automated ball detection + follow test: the Limelight detector
- * (pipeline 1) finds {@code yellow_pollen}, the robot drives at the
- * largest one intake-first, strafing to centre it, intake running,
- * and stops when the ball reaches the intake.
+ * Automated ball detection + intake path test, rebuilt 2026-12-23
+ * after Shlok's robot test of the strafe version: no strafing, no
+ * manual turn servo — the follower handles heading. {@link org.firstinspires.ftc.teamcode.util.game.IntakeBallPath}
+ * (ported from the old branch) plans one path through the most
+ * yellow_pollen balls; the Pedro follower drives it, intake on,
+ * deployer UP (down pushes balls away, flower only), and the test
+ * stops when the follower reaches the end pose. No pollen passing
+ * IntakeBallPath's gates: sit still.
  *
- * <p>All selection/servo/stop logic lives in
- * {@link BallFollowController}; this shell owns the Robot, gamepad,
- * telemetry, and dashboard tunables, and reuses the production
- * drive/intake paths ({@code Robot.setTeleOpDrive} robot-centric,
- * {@code intake.setFullPower/stop}) — no parallel drivetrain logic.
- * Note setTeleOpDrive also applies Constants.Robot.Drive.SCALE
- * (0.7), so MAX_DRIVE_POWER 0.4 commands at most 0.28 at the motors.
+ * <p>B aborts, A resets for another run. Shooter never spins,
+ * transfer never feeds.
  *
- * <p>Behaviour: no qualifying ball = sit still, intake off (no
- * search spin). Tracking = intake on, forward scaled down as the
- * ball's area grows, strafe centres tx. Stop on area threshold,
- * lost-at-close, timeout, or gamepad1 B (abort, everything off).
- * After an area/lost-at-close stop the intake keeps running for
- * INTAKE_HOLD_AFTER_STOP_SECONDS so the ball finishes entering.
- * Gamepad1 A resets for another run without restarting the OpMode.
- * The shooter is never spun up and the transfer never feeds.
+ * <p>Calibration warning: IntakeBallPath constants are v1 unmeasured
+ * values, exposed below as dashboard tunables. AREA_DISTANCE_SCALE
+ * 18 was flagged ~6x too large (derived ~3.1) and MIN_TARGET_AREA
+ * 15% likely rejects real balls beyond ~8 in. Watch Detections /
+ * Planned balls / End pose in telemetry and calibrate: ball at known
+ * distances, record area, scale = distance * sqrt(areaPercent/100);
+ * set MIN_TARGET_AREA_PERCENT below the farthest working area;
+ * measure LENS_HEIGHT_INCHES / MOUNT_ANGLE_DEGREES (0/0 = area-only).
  *
- * <p>Before running: pipeline 1 must actually be active — telemetry
- * shows active/desired and the switch state. If it reads "stuck",
- * check the Limelight web UI ignore/user-switching toggle and close
- * UI tabs first (see Vision Test). STOP_AREA_PERCENT /
- * LOST_CLOSE_AREA_PERCENT defaults are starting points: watch the
- * target area in telemetry as a ball reaches the intake and set the
- * thresholds from that.
+ * <p>Pipeline flag (2026-12-23, not fixed): init/start re-enable the
+ * Limelight web UI user-pipeline-switch (ignoreNT) toggle and active
+ * pipeline can sit at 0 until switched manually in the web UI;
+ * disabling the toggle re-enables itself while code runs. That is
+ * Vision's retry POSTing /pipeline-switch?index=1 every 750 ms while
+ * active != desired — the endpoint itself sets user-switching mode.
+ * Telemetry shows attempts/lastPost so the state is visible; see
+ * Vision.ensureDetectorPipeline.
  */
 @Config
 @Utility(name = "Ball Follow Test",
-        description = "Limelight yellow_pollen follow: drive intake-first at largest ball, strafe to centre, stop at intake. B aborts, A resets.")
+        description = "IntakeBallPath through most yellow_pollen, follower drives, deployer up. B aborts, A resets.")
 public class BallFollowTestOpMode extends LinearOpMode {
-    /** Minimum detector confidence, fraction (0.5 = 50%). Strictly greater-than. */
-    public static double MIN_CONFIDENCE = 0.5;
-    /** Cap on commanded forward/strafe before Robot's 0.7 drive scale. */
-    public static double MAX_DRIVE_POWER = 0.4;
-    /** Target area percent that counts as "at the intake": stop. Tune from telemetry. */
-    public static double STOP_AREA_PERCENT = 8.0;
-    /** Last-seen area percent above which losing the ball means it was taken in. */
-    public static double LOST_CLOSE_AREA_PERCENT = 4.0;
-    /** Seconds a close target must stay missing before lost-at-close stops. */
-    public static double LOST_GRACE_SECONDS = 0.3;
-    /** Strafe power per degree of tx past the deadband. */
-    public static double STRAFE_GAIN_PER_DEGREE = 0.02;
-    /** |tx| degrees at or below which no strafe is commanded. */
-    public static double TX_DEADBAND_DEGREES = 1.5;
-    /** Forward floor as a fraction of MAX_DRIVE_POWER for the final creep. */
-    public static double MIN_FORWARD_FRACTION = 0.25;
-    /** Self-stop this many seconds after start/reset. */
+    /** Balls to collect in one path. */
+    public static int NUM_BALLS = 4;
+    /** UNMEASURED v1 value, derived estimate ~3.1. Calibrate. */
+    public static double AREA_DISTANCE_SCALE = 18.0;
+    /** UNMEASURED v1 gate, percent of frame. Likely far too high. */
+    public static double MIN_TARGET_AREA_PERCENT = 15.0;
+    public static double MIN_CONFIDENCE = 0.35;
+    /** 0 = unmeasured, area fallback only. */
+    public static double LENS_HEIGHT_INCHES = 0.0;
+    public static double MOUNT_ANGLE_DEGREES = 0.0;
+    /** Distance to end pose (in) that counts as reached. */
+    public static double REACHED_TOLERANCE_INCHES = 2.0;
     public static double TIMEOUT_SECONDS = 20.0;
-    /** Intake run-on after an area/lost-at-close stop, seconds. */
+    /** Intake run-on after reaching the pose, seconds. */
     public static double INTAKE_HOLD_AFTER_STOP_SECONDS = 1.0;
 
     private Robot robot;
@@ -88,8 +83,8 @@ public class BallFollowTestOpMode extends LinearOpMode {
         robot.setSmartIntakeControl(false);
         robot.setSmartShooterControl(false);
 
-        telemetry.addLine("Ball Follow Test: drives at the largest yellow_pollen, intake on.");
-        telemetry.addLine("B: abort (everything off). A: reset for another run.");
+        telemetry.addLine("Ball Follow Test: IntakeBallPath through most yellow_pollen.");
+        telemetry.addLine("Deployer UP. B: abort. A: reset.");
         telemetry.addLine("Pipeline must read active/desired 1/1 before it can see balls.");
         telemetry.update();
 
@@ -109,19 +104,33 @@ public class BallFollowTestOpMode extends LinearOpMode {
             while (opModeIsActive()) {
                 if (gamepad1.aWasPressed()) {
                     controller.reset();
+                    robot.breakFollowing();
                     clock.reset();
                     stoppedAtSeconds = Double.NaN;
                 }
                 copyTunables(config);
 
-                // Detections are from Robot.update()'s vision poll last
-                // loop; one loop of latency, no double-polling.
                 List<BallDetection> detections = robot.vision.getBallDetections();
+                boolean followerBusy = robot.follower.following();
+                double distanceToEnd = robot.follower.distanceToEndpoint();
                 BallFollowController.Output out = controller.update(
-                        detections, clock.seconds(), gamepad1.b);
+                        detections, robot.follower.localizer.pose(),
+                        clock.seconds(), gamepad1.b,
+                        followerBusy, distanceToEnd);
 
-                robot.setTeleOpDrive(
-                        new DriveVector(out.forward, out.strafe, 0.0), false, false);
+                if (out.startPath != null) {
+                    robot.follower.follow(out.startPath);
+                }
+                if (out.state == BallFollowController.State.STOPPED
+                        && out.stopReason == BallFollowController.StopReason.ABORT) {
+                    robot.breakFollowing();
+                }
+                if (out.state == BallFollowController.State.SEARCHING) {
+                    robot.setTeleOpDrive(new DriveVector(0.0, 0.0, 0.0), false, false);
+                }
+
+                // Deployer up always: down pushes balls away (flower only).
+                robot.intake.setDeployed(!out.deployerUp);
 
                 if (out.state == BallFollowController.State.STOPPED
                         && Double.isNaN(stoppedAtSeconds)) {
@@ -142,19 +151,17 @@ public class BallFollowTestOpMode extends LinearOpMode {
                 telemetry.addData("Pipeline (active/desired)",
                         robot.vision.getActivePipelineIndex() + "/"
                                 + robot.vision.getDesiredPipelineIndex());
-                telemetry.addData("Pipeline switch", robot.vision.getPipelineSwitchState());
+                telemetry.addData("Pipeline switch", robot.vision.getPipelineSwitchState()
+                        + " attempts=" + robot.vision.getPipelineSwitchAttempts()
+                        + " (user-switch toggle re-enables by design, flagged)");
                 telemetry.addData("Detections", out.detectionCount);
-                if (out.target != null) {
-                    telemetry.addData("Target", String.format(Locale.US,
-                            "%s conf=%.0f%% area=%.2f%% tx=%.1fdeg ty=%.1fdeg",
-                            out.target.label, out.target.confidencePercent,
-                            out.target.targetAreaPercent, out.target.targetXDegrees,
-                            out.target.targetYDegrees));
-                } else {
-                    telemetry.addData("Target", "none");
-                }
-                telemetry.addData("Drive fwd/strafe", "%.2f / %.2f", out.forward, out.strafe);
+                telemetry.addData("Planned balls", out.plannedBalls);
+                telemetry.addData("End pose", out.endPose == null ? "none"
+                        : String.format(Locale.US, "(%.1f, %.1f)",
+                                out.endPose.x(), out.endPose.y()));
+                telemetry.addData("Distance to end (in)", "%.1f", distanceToEnd);
                 telemetry.addData("Intake", out.intakeOn && !intakeHoldExpired ? "on" : "off");
+                telemetry.addData("Deployer", out.deployerUp ? "up" : "down");
                 telemetry.addData("Elapsed (s)", "%.1f / %.0f",
                         clock.seconds(), TIMEOUT_SECONDS);
                 telemetry.update();
@@ -167,14 +174,13 @@ public class BallFollowTestOpMode extends LinearOpMode {
     }
 
     private void copyTunables(BallFollowController.Config config) {
-        config.minConfidence = MIN_CONFIDENCE;
-        config.maxDrivePower = MAX_DRIVE_POWER;
-        config.stopAreaPercent = STOP_AREA_PERCENT;
-        config.lostCloseAreaPercent = LOST_CLOSE_AREA_PERCENT;
-        config.lostGraceSeconds = LOST_GRACE_SECONDS;
-        config.strafeGainPerDegree = STRAFE_GAIN_PER_DEGREE;
-        config.txDeadbandDegrees = TX_DEADBAND_DEGREES;
-        config.minForwardFraction = MIN_FORWARD_FRACTION;
+        config.reachedToleranceInches = REACHED_TOLERANCE_INCHES;
         config.timeoutSeconds = TIMEOUT_SECONDS;
+        config.path.numBalls = NUM_BALLS;
+        config.path.areaDistanceScale = AREA_DISTANCE_SCALE;
+        config.path.minTargetArea = MIN_TARGET_AREA_PERCENT / 100.0;
+        config.path.minConfidence = MIN_CONFIDENCE;
+        config.path.lensHeightInches = LENS_HEIGHT_INCHES;
+        config.path.mountAngleDegrees = MOUNT_ANGLE_DEGREES;
     }
 }

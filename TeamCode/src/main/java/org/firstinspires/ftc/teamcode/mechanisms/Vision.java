@@ -16,8 +16,6 @@ import android.app.Activity;
 
 import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.AllianceColor;
-import com.rmsftc.utils.ftc.utils.Hooks;
-import com.rmsftc.utils.logger.Logger;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -957,7 +955,6 @@ public class Vision {
      */
     public List<BallDetection> getBallDetections() {
         if (latestResult == null || latestResult.getDetectorResults() == null) {
-            Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("vision", "latest result is null or detector result is null");
             return Collections.emptyList();
         }
         List<BallDetection> out = new ArrayList<>();
