@@ -4,9 +4,8 @@ import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.CompoundCurve;
 import com.pedropathing.paths.curves.Curve;
-import com.rmsftc.cmdlib.EndCondition;
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.EndCondition;
+import com.rmsftc.cmd1.cmd.Command;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
@@ -368,7 +367,7 @@ public final class TreeShooterCommands {
                     beginFeed();
                     break;
                 case SWITCH:
-                    if (sideSwitch.execute() == Status.RUNNING) return;
+                    if (sideSwitch.execute()) return;
                     if (!sideSwitch.reachedDestination()) {
                         state.abortControlPath(sideSwitch.failureReason());
                         warn("CONTROL PATH ABORTED: " + sideSwitch.failureReason());
@@ -384,7 +383,7 @@ public final class TreeShooterCommands {
                     phase = Phase.VISION;
                     break;
                 case RECOVER:
-                    if (recovery.execute() == Status.RUNNING) return;
+                    if (recovery.execute()) return;
                     // Arrived or timed out again: settle and re-decide
                     // from wherever the robot actually is. recovered
                     // stays true, so a second short arrival blind-
@@ -396,7 +395,7 @@ public final class TreeShooterCommands {
                     phase = Phase.SETTLE;
                     break;
                 case FEED:
-                    if (feed.execute() == Status.RUNNING) return;
+                    if (feed.execute()) return;
                     if (feed.attempted()) {
                         boolean positionVerified = robot.getPose().distance(TreeState.poseFor(shotSide))
                                 <= Constants.Tree.Shoot.POSITION_TOLERANCE_IN;
@@ -467,7 +466,7 @@ public final class TreeShooterCommands {
             robot.telemetry.addData("Tree shooting WARNING", reason);
         }
 
-        @Override public Status status() { return Status.of(phase != Phase.DONE); }
+        @Override public boolean isRunning() { return phase != Phase.DONE; }
 
         @Override public void end(EndCondition condition) {
             // Every exit path releases streaming demand (idempotent;
@@ -634,7 +633,7 @@ public final class TreeShooterCommands {
             warning.accept(reason);
         }
 
-        @Override public Status status() { return Status.of(outcome == SwitchOutcome.RUNNING); }
+        @Override public boolean isRunning() { return outcome == SwitchOutcome.RUNNING; }
 
         @Override public void end(EndCondition condition) {
             if (condition == EndCondition.INTERRUPTED) {
@@ -663,13 +662,13 @@ public final class TreeShooterCommands {
             }
 
             @Override public void loop() {
-                if (done || inner.execute() == Status.RUNNING) return;
+                if (done || inner.execute()) return;
                 if (inner.reachedDestination()) state.setPosition(target);
                 else state.abortControlPath(inner.failureReason());
                 done = true;
             }
 
-            @Override public Status status() { return Status.of(!done); }
+            @Override public boolean isRunning() { return !done; }
 
             @Override public void end(EndCondition condition) {
                 if (condition == EndCondition.INTERRUPTED && inner != null && !done) {

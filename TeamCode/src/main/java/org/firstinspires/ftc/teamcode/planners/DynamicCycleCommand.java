@@ -1,8 +1,7 @@
 package org.firstinspires.ftc.teamcode.planners;
 
-import com.rmsftc.cmdlib.EndCondition;
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.EndCondition;
+import com.rmsftc.cmd1.cmd.Command;
 
 import java.util.function.BooleanSupplier;
 
@@ -77,7 +76,7 @@ public final class DynamicCycleCommand extends Command {
     public void loop() {
         if (done) return;
         if (current != null) {
-            if (current.execute().isRunning()) return;
+            if (current.execute()) return;
             current = null;
             // A leg failed. Stop the cycle explicitly; the auto's park
             // block takes over from here.
@@ -98,7 +97,7 @@ public final class DynamicCycleCommand extends Command {
             done = true;
             return;
         }
-        if (!current.execute().isRunning()) {
+        if (!current.execute()) {
             current = null;
             if (selector.legFailed()) {
                 failed = true;
@@ -108,8 +107,8 @@ public final class DynamicCycleCommand extends Command {
     }
 
     @Override
-    public Status status() {
-        return Status.of(!done);
+    public boolean isRunning() {
+        return !done;
     }
 
     @Override

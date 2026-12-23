@@ -2,8 +2,8 @@ package org.firstinspires.ftc.teamcode.planners.modules;
 
 import static org.junit.Assert.assertTrue;
 
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 
 import com.rmsftc.utils.math.Pose;
 import org.junit.Test;

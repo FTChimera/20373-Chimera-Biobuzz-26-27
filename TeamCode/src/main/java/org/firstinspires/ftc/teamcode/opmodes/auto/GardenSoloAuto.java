@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.cmd.Command;
 
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -35,7 +35,7 @@ public class GardenSoloAuto extends PathPlannerOpMode {
     }
 
     @Override
-    protected Command build() {
+    protected Command buildPlan() {
         // state is PathPlannerOpMode's, already initialized for the
         // garden start in onInit.
         selector = new GardenSoloLegSelector(robot, state);

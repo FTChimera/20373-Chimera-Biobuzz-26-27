@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.utils.RobotMode;
 
 import org.firstinspires.ftc.teamcode.planners.Constants;
@@ -47,7 +47,7 @@ public class PathPlannerTestSim extends PathPlannerOpMode {
     }
 
     @Override
-    protected Command build() {
+    protected Command buildPlan() {
         return Plan.sequence(Position.GARDEN_START, Constants.StartPoses.gardenArea,
                 new SideSwitchShoot.ShootPreloads(robot, state),
                 new SideSwitchShoot.Garden(robot, state, Position.LOADING_SHOOT));

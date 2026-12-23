@@ -1,10 +1,9 @@
 package org.firstinspires.ftc.teamcode.planners.commands;
 
 import com.pedropathing.utils.Angle;
-import com.rmsftc.cmdlib.EndCondition;
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.EndCondition;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.utils.Clock;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
@@ -157,8 +156,8 @@ public class ShooterCommands {
             }
 
             @Override
-            public Status status() {
-                return Status.of(!done);
+            public boolean isRunning() {
+                return !done;
             }
 
             @Override
@@ -281,9 +280,9 @@ public class ShooterCommands {
         }
 
         @Override
-        public Status status() {
-            return Status.of(!attempted() && outcome() != ShotOutcome.INTERRUPTED
-                    && outcome() != ShotOutcome.SKIPPED);
+        public boolean isRunning() {
+            return !attempted() && outcome() != ShotOutcome.INTERRUPTED
+                    && outcome() != ShotOutcome.SKIPPED;
         }
 
         @Override
@@ -373,8 +372,8 @@ public class ShooterCommands {
             }
 
             @Override
-            public Status status() {
-                return Status.of(!done);
+            public boolean isRunning() {
+                return !done;
             }
 
             @Override

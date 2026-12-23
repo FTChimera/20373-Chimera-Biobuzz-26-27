@@ -1,9 +1,8 @@
 package org.firstinspires.ftc.teamcode.planners.commands;
 
 import com.pedropathing.paths.Path;
-import com.rmsftc.cmdlib.EndCondition;
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.EndCondition;
+import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.math.Pose;
 
@@ -177,8 +176,8 @@ public final class ParkingCommand extends Command {
         }
     }
 
-    @Override public Status status() {
-        return Status.of(phase != Phase.DONE);
+    @Override public boolean isRunning() {
+        return phase != Phase.DONE;
     }
 
     @Override public void end(EndCondition condition) {

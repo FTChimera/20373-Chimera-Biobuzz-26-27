@@ -1,11 +1,11 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.ICommand;
-import com.rmsftc.cmdlib.cmd.groups.SequentialCommandGroup;
-import com.rmsftc.cmdlib.cmd.decorators.WrapperCommand;
-import com.rmsftc.cmdlib.scheduler.SchedulerEventListener;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.ICommand;
+import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup;
+import com.rmsftc.cmd1.cmd.decorators.WrapperCommand;
+import com.rmsftc.cmd1.scheduler.SchedulerEventListener;
 import com.rmsftc.ftc.ArchitecturalOpMode;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.utils.AllianceColor;
@@ -95,6 +95,8 @@ public class MatchOpModeSimulationTest {
         @Override public void onFinished(ICommand command) { finished.add(command); }
         @Override public void onInterrupted(ICommand command) { cancelled.add(command); }
         @Override public void onCancelled(ICommand command) { cancelled.add(command); }
+        @Override public void onSuspended(ICommand command) { }
+        @Override public void onResumed(ICommand command) { }
     }
 
     private void configureMatch() {

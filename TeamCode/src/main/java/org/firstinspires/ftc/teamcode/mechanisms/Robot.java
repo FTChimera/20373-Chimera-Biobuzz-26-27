@@ -256,7 +256,7 @@ public class Robot {
         if (!autoAlignRequested) follower.headingOverride = null;
         if (parkCommand != null) {
             try {
-                if (!parkCommand.execute().isRunning()) parkCommand = null;
+                if (!parkCommand.execute()) parkCommand = null;
             } catch (RuntimeException failure) {
                 // Drop the broken park command so it cannot block the
                 // follower every tick; OpMode retry logic can re-request.
@@ -639,7 +639,7 @@ public class Robot {
             }
             ParkingCommand command = new ParkingCommand(follower, field, target, clock,
                     reason -> telemetry.addData("Park path unavailable", reason));
-            boolean running = command.execute().isRunning();
+            boolean running = command.execute();
             if (command.failed()) {
                 follower.holdEnd.set(previousHoldEnd);
                 org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(previousBrakeAtEnd);

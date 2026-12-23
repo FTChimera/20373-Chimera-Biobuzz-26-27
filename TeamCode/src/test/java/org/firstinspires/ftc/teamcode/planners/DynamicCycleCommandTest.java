@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.planners;
 
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 import org.junit.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,7 +16,7 @@ public class DynamicCycleCommandTest {
             @Override public boolean complete() { return runs.get() > 0; }
             @Override public boolean legFailed() { return false; }
         }, () -> false);
-        for (int tick = 0; tick < 3 && cycle.execute().isRunning(); tick++) {
+        for (int tick = 0; tick < 3 && cycle.execute(); tick++) {
             assertEquals(1, runs.get());
         }
         assertEquals(1, runs.get());
@@ -30,7 +30,7 @@ public class DynamicCycleCommandTest {
             @Override public boolean complete() { return false; }
             @Override public boolean legFailed() { return runs.get() > 0; }
         }, () -> false);
-        assertFalse(cycle.execute().isRunning());
+        assertFalse(cycle.execute());
         assertTrue(cycle.failed());
         assertEquals(1, runs.get());
     }

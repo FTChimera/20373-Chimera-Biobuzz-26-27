@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.planners;
 
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 
 import com.rmsftc.utils.math.Pose;
 

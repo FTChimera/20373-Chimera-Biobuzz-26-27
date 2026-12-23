@@ -66,7 +66,8 @@ public class MainTeleOp extends ArchitecturalOpMode {
         robot.setSmartIntakeControl(true);
         robot.setSmartShooterControl(false);
         DashboardVars.upload(AUTO_FIRE_HEADING_TOLERANCE_DEGREES);
-        controls = new Controls(gamepad1, gamepad2, oneController);
+        controls = new Controls(gamepad1, gamepad2, oneController,
+                gamepad1Triggers(), oneController ? gamepad1Triggers() : gamepad2Triggers());
     }
 
     protected Robot createRobot() {
@@ -76,7 +77,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
 
     @Override
     protected void onLoop() {
-        if (cleanedUp) return;
+        if (cleanedUp) { if (controls != null) controls.clearEdges(); return; }
         // Start FIRST: robot.start() stamps the match timer, and the
         // loops below (parking estimate, lights) read elapsed/remaining
         // time from it, so it must run before any of them on tick 1.
@@ -91,7 +92,8 @@ public class MainTeleOp extends ArchitecturalOpMode {
             robot.start();
             started = true;
         }
-        controls.update();
+        // Controls state was recorded by trigger bindings during the
+        // manager tick before onLoop; edges clear at the end below.
         trimLoop();
         intakeLoop();
         parkingLoop();
@@ -102,6 +104,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
                 parkingRequested, parkingInitiated, automaticParkingCancelled);
         robot.update();
         robot.telemetry.update();
+        controls.clearEdges();
     }
 
     // Live driver trims, one step per press (edge-triggered): gamepad2
@@ -306,7 +309,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
     }
 
     private void cleanup() {
-        if (cleanedUp) return;
+        if (cleanedUp) { if (controls != null) controls.clearEdges(); return; }
         cleanedUp = true;
         try {
             if (robot != null) {

@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 import static org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands.ShotOutcome.*;
 
 import com.pedropathing.math.Velocity;
-import com.rmsftc.cmdlib.EndCondition;
+import com.rmsftc.cmd1.EndCondition;
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
@@ -153,7 +153,7 @@ public class ShootOnMoveSimulationTest {
         command.start();
         command.loop();
         assertEquals(WAITING_FOR_SPEED, command.outcome());
-        assertTrue(command.status().isRunning());
+        assertTrue(command.isRunning());
         rig.assertNoFeed();
 
         long timeoutNanos = Constants.Timings.upToSpeedShooterTimeoutTimeMs * 1_000_000L;
@@ -173,7 +173,7 @@ public class ShootOnMoveSimulationTest {
         simulation.clock.add(1);
         command.loop();
         assertEquals(SKIPPED, command.outcome());
-        assertFalse(command.status().isRunning());
+        assertFalse(command.isRunning());
         assertFalse(command.attempted());
         command.end(EndCondition.NATURALLY);
         rig.step(100);
@@ -222,7 +222,7 @@ public class ShootOnMoveSimulationTest {
         command.loop();
         assertEquals(ATTEMPTED, command.outcome());
         assertTrue(command.attempted());
-        assertFalse(command.status().isRunning());
+        assertFalse(command.isRunning());
         command.end(EndCondition.NATURALLY);
         assertEquals("command end cuts intake on the same tick", 0, rig.intake.getPower(), 0);
         assertEquals("command end cuts transfer on the same tick", 0, rig.transfer.getPower(), 0);

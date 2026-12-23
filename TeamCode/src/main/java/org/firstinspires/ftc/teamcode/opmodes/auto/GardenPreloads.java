@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.cmd.Command;
 
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -15,7 +15,7 @@ public class GardenPreloads extends PathPlannerOpMode {
     }
 
     @Override
-    protected Command build() {
+    protected Command buildPlan() {
         return sequence(
                 new FromStartGardenPose.ShootPreloads(robot));
     }

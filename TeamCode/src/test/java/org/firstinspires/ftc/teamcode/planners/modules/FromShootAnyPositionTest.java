@@ -284,13 +284,13 @@ public class FromShootAnyPositionTest {
     public void stateWriteBackOnNaturalFinish() {
         state.setPosition(Position.LOADING_SHOOT);
         AtomicBoolean delegateRan = new AtomicBoolean();
-        com.rmsftc.cmdlib.cmd.Command command =
+        com.rmsftc.cmd1.cmd.Command command =
                 FromShootAnyPosition.withStateWriteBack(
-                        com.rmsftc.cmdlib.cmd.Commands.runOnce(
+                        com.rmsftc.cmd1.cmd.Commands.runOnce(
                                 () -> delegateRan.set(true)),
                         state, Position.GARDEN_SHOOT,
                         TreeState.IntakeArea.WEST_FLOWER);
-        assertFalse(command.execute().isRunning());
+        assertFalse(command.execute());
         assertTrue(delegateRan.get());
         assertEquals(Position.GARDEN_SHOOT, state.position());
         assertTrue(state.intakesDone().contains(TreeState.IntakeArea.WEST_FLOWER));
@@ -301,12 +301,12 @@ public class FromShootAnyPositionTest {
     @Test
     public void stateWriteBackNotOnInterrupt() {
         state.setPosition(Position.LOADING_SHOOT);
-        com.rmsftc.cmdlib.cmd.Command command =
+        com.rmsftc.cmd1.cmd.Command command =
                 FromShootAnyPosition.withStateWriteBack(
-                        com.rmsftc.cmdlib.cmd.Commands.waitUntil(() -> false),
+                        com.rmsftc.cmd1.cmd.Commands.waitUntil(() -> false),
                         state, Position.GARDEN_SHOOT,
                         TreeState.IntakeArea.WEST_FLOWER);
-        assertTrue(command.execute().isRunning());
+        assertTrue(command.execute());
         command.invalidate();
         assertEquals(Position.LOADING_SHOOT, state.position());
         assertTrue(state.intakesDone().isEmpty());

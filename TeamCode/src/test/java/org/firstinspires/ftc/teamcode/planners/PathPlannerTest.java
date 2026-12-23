@@ -1,10 +1,10 @@
 package org.firstinspires.ftc.teamcode.planners;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.junit.Test;
@@ -62,12 +62,12 @@ public class PathPlannerTest {
     @Test
     public void buildPathsThrowDegradesToDoneInsteadOfThrowing() {
         PathPlanner planner = new ThrowingPlanner(true);
-        assertEquals(Status.FINISHED, planner.execute());
+        assertFalse(planner.execute());
     }
 
     @Test
     public void buildCommandThrowDegradesToDoneInsteadOfThrowing() {
         PathPlanner planner = new ThrowingPlanner(false);
-        assertEquals(Status.FINISHED, planner.execute());
+        assertFalse(planner.execute());
     }
 }

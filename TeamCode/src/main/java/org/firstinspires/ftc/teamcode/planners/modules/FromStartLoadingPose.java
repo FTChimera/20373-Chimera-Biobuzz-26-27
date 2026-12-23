@@ -4,8 +4,8 @@ import androidx.annotation.NonNull;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 
 import static org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands.follow;
 

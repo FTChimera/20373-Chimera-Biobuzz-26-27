@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
-import com.rmsftc.cmdlib.cmd.ICommand;
-import com.rmsftc.cmdlib.scheduler.SchedulerEventListener;
+import com.rmsftc.cmd1.cmd.ICommand;
+import com.rmsftc.cmd1.scheduler.SchedulerEventListener;
 import com.rmsftc.ftc.ArchitecturalOpMode;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.utils.AllianceColor;
@@ -66,6 +66,8 @@ public class GardenSoloAutoSimulationTest {
         @Override public void onFinished(ICommand command) { finished.add(command); }
         @Override public void onInterrupted(ICommand command) { cancelled.add(command); }
         @Override public void onCancelled(ICommand command) { cancelled.add(command); }
+        @Override public void onSuspended(ICommand command) { }
+        @Override public void onResumed(ICommand command) { }
     }
 
     @Test public void planAutoRunsPreloadShootThenParksAtParkStop() throws Exception {

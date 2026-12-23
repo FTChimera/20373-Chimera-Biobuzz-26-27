@@ -6,7 +6,6 @@ import static org.junit.Assert.assertEquals;
 
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.math.Pose;
-import com.rmsftc.cmdlib.Status;
 import org.firstinspires.ftc.teamcode.pedro.FollowerTestRig;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
@@ -208,14 +207,14 @@ public class TreeShooterCommandsTest {
         void settleCurrentHold() {
             drive.pose = drive.follower.holdPose;
             drive.follower.update(0.02);
-            assertEquals(Status.RUNNING, command.execute());
+            assertTrue(command.execute());
             now.add(150 * MS);
             drive.follower.update(0.02);
             command.execute();
         }
 
         void enterCorridor() {
-            assertEquals(Status.RUNNING, command.execute());
+            assertTrue(command.execute());
             settleCurrentHold();
             assertTrue(drive.follower.following());
         }

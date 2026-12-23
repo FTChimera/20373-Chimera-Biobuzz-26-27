@@ -36,7 +36,7 @@ public class ParkingCommandTest {
         void settleHold() {
             drive.pose = drive.follower.holdPose;
             drive.follower.update(0.02);
-            assertTrue(command.execute().isRunning());
+            assertTrue(command.execute());
             clock.add((long) Constants.Robot.Park.SETTLE_DWELL_MS * MS);
             drive.follower.update(0.02);
             command.execute();
@@ -45,7 +45,7 @@ public class ParkingCommandTest {
 
     @Test public void wrongHeadingAtTheTargetMovesClearBeforeTurningAndApproaching() {
         Rig rig = new Rig();
-        assertTrue(rig.command.execute().isRunning());
+        assertTrue(rig.command.execute());
         assertTrue(rig.drive.follower.holding());
         assertEquals(Math.PI / 2, rig.drive.follower.holdPose.heading(), 1e-9);
         // Staging insets the centre one turning-clearance radius (half the
@@ -71,7 +71,7 @@ public class ParkingCommandTest {
         Rig rig = new Rig();
         rig.command.execute();
         rig.clock.add((long) Constants.Robot.Park.CLEARANCE_TIMEOUT_MS * MS);
-        assertFalse(rig.command.execute().isRunning());
+        assertFalse(rig.command.execute());
         assertTrue(rig.command.failed());
         assertTrue(rig.drive.follower.idle());
         assertFalse(rig.warnings.isEmpty());
@@ -81,7 +81,7 @@ public class ParkingCommandTest {
         Rig rig = new Rig();
         rig.command.execute();
         rig.drive.follower.manual(0.5, 0, 0);
-        assertFalse(rig.command.execute().isRunning());
+        assertFalse(rig.command.execute());
         assertTrue(rig.command.failed());
         // The replacement owner (manual drive) must not be stopped by the
         // park aborting over losing the follower.
@@ -94,7 +94,7 @@ public class ParkingCommandTest {
         rig.command.execute();
         Pose replacement = new Pose(48, 72, 0);
         rig.drive.follower.hold(replacement);
-        assertFalse(rig.command.execute().isRunning());
+        assertFalse(rig.command.execute());
         assertTrue(rig.command.failed());
         assertTrue(rig.drive.follower.holding());
         assertSame(replacement, rig.drive.follower.holdPose);
@@ -108,7 +108,7 @@ public class ParkingCommandTest {
         assertTrue(rig.drive.follower.following());
         rig.drive.follower.follow(FollowerTestRig.path());
         long replacementRun = rig.drive.follower.pathRunId();
-        assertFalse(rig.command.execute().isRunning());
+        assertFalse(rig.command.execute());
         assertTrue(rig.command.failed());
         assertTrue(rig.drive.follower.following());
         assertEquals(replacementRun, rig.drive.follower.pathRunId());
@@ -133,7 +133,7 @@ public class ParkingCommandTest {
         List<String> warnings = new ArrayList<>();
         ParkingCommand command = new ParkingCommand(drive.follower,
                 new Field(AllianceColor.RED, 17, 17), target, brokenClock, warnings::add);
-        assertFalse(command.execute().isRunning());
+        assertFalse(command.execute());
         assertTrue(command.failed());
         assertTrue(drive.follower.idle());
         assertFalse(warnings.isEmpty());
@@ -149,7 +149,7 @@ public class ParkingCommandTest {
     @Test public void anAlreadyParkedRobotHoldsInsteadOfMovingOutAgain() {
         Rig rig = new Rig();
         rig.drive.pose = rig.target;
-        assertFalse(rig.command.execute().isRunning());
+        assertFalse(rig.command.execute());
         assertTrue(rig.drive.follower.holding());
         assertEquals(rig.target.x(), rig.drive.follower.holdPose.x(), 0);
         assertFalse(rig.command.failed());
@@ -160,7 +160,7 @@ public class ParkingCommandTest {
         rig.drive.pose = new Pose(48, 72, 0);
         rig.drive.follower.follow(FollowerTestRig.path());
         long run = rig.drive.follower.pathRunId();
-        assertFalse(rig.command.execute().isRunning());
+        assertFalse(rig.command.execute());
         assertTrue(rig.command.failed());
         assertFalse(rig.warnings.isEmpty());
         assertTrue(rig.drive.follower.following());

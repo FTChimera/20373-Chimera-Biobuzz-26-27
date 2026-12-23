@@ -2,10 +2,9 @@ package org.firstinspires.ftc.teamcode.planners;
 
 import androidx.annotation.NonNull;
 
-import com.rmsftc.cmdlib.EndCondition;
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
+import com.rmsftc.cmd1.EndCondition;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import com.rmsftc.utils.math.Pose;
@@ -33,7 +32,7 @@ public abstract class PathPlanner extends Command {
     protected Pose startPose;
 
     private Command inner;
-    private Status innerStatus = Status.RUNNING;
+    private boolean innerRunning = true;
 
     protected PathPlanner(Robot robot, Object... tokens) {
         this.robot = robot;
@@ -100,17 +99,17 @@ public abstract class PathPlanner extends Command {
             }
             inner = Commands.waitMs(0);
         }
-        innerStatus = Status.RUNNING;
+        innerRunning = true;
     }
 
     @Override
     public final void loop() {
-        innerStatus = inner.execute();
+        innerRunning = inner.execute();
     }
 
     @Override
-    public final Status status() {
-        return innerStatus;
+    public final boolean isRunning() {
+        return innerRunning;
     }
 
     @Override

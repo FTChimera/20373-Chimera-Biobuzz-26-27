@@ -1,142 +1,154 @@
 package org.firstinspires.ftc.teamcode.opmodes
 
 import com.qualcomm.robotcore.hardware.Gamepad
+import com.rmsftc.cmd1.cmd.Commands
+import com.rmsftc.cmd1.trigger.Trigger
+import com.rmsftc.ftc.GamepadTriggers
 import org.firstinspires.ftc.teamcode.planners.Constants
-import org.firstinspires.ftc.teamcode.util.hardware.gamepad.FancyButton
-import org.firstinspires.ftc.teamcode.util.hardware.gamepad.GpFancyButton
 
+/**
+ * TeleOp bindings over BA cmd1 [GamepadTriggers].
+ *
+ * The manager ticks the scheduler (polling triggers and running the
+ * binding commands) before MainTeleOp.onLoop, so each binding only
+ * records state here; MainTeleOp's loops consume [ButtonState] exactly
+ * as they consumed FancyButton before, then call [clearEdges] at the
+ * end of the loop. Edge flags therefore live for exactly one onLoop.
+ *
+ * Toggle state is output state, not raw input: [ButtonState.risingEdge]
+ * fires on the press that flips the toggle on, fallingEdge on the press
+ * that flips it off. Initial toggle values match the mechanisms' init
+ * state (intake on, deployer stowed, shooter off) with no edge, so the
+ * first press acts instead of being swallowed.
+ */
 class Controls(
     var gamepad1: Gamepad,
     var gamepad2: Gamepad,
-    val oneController: Boolean
+    val oneController: Boolean,
+    primaryTriggers: GamepadTriggers,
+    secondaryTriggers: GamepadTriggers
 ) {
 
-    // Starts pressed: MainTeleOp enables smart intake at init, so the toggle
-    // must reflect that or the first press is swallowed (it would "turn on"
-    // what is already on) and the intake takes two presses to stop.
-    private val intakeControlButton = GpFancyButton(FancyButton.PressType.Toggle) {
-        secondary().x
-    }.apply {
-        setPressed(true)
+    /** One binding's output state for MainTeleOp to poll. */
+    class ButtonState(initialPressed: Boolean = false) {
+        private var pressed = initialPressed
+        private var rising = false
+        private var falling = false
+
+        fun isPressed(): Boolean = pressed
+        fun risingEdge(): Boolean = rising
+        fun fallingEdge(): Boolean = falling
+
+        internal fun setPressed(value: Boolean) {
+            if (value == pressed) return
+            pressed = value
+            if (value) rising = true else falling = true
+        }
+
+        internal fun toggle() = setPressed(!pressed)
+
+        internal fun clearEdges() {
+            rising = false
+            falling = false
+        }
     }
 
-    fun intakeControl(): GpFancyButton = intakeControlButton
+    private val states = mutableListOf<ButtonState>()
 
-    private val intakeEjectButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().back
+    private fun normal(trigger: Trigger): ButtonState {
+        val state = ButtonState()
+        states += state
+        trigger.onTrue(Commands.runOnce(Runnable { state.setPressed(true) }))
+        trigger.onFalse(Commands.runOnce(Runnable { state.setPressed(false) }))
+        return state
     }
 
-    fun intakeEject(): GpFancyButton = intakeEjectButton
-
-    private val moveToParkZoneButton = GpFancyButton(FancyButton.PressType.Normal) {
-        primary().dpad_up
+    private fun toggle(trigger: Trigger, initialPressed: Boolean): ButtonState {
+        val state = ButtonState(initialPressed)
+        states += state
+        trigger.onTrue(Commands.runOnce(Runnable { state.toggle() }))
+        return state
     }
 
-    fun moveToParkZone(): GpFancyButton = moveToParkZoneButton
+    // Starts pressed: MainTeleOp enables smart intake at init, so the
+    // toggle must reflect that or the first press is swallowed (it would
+    // "turn on" what is already on) and the intake takes two presses
+    // to stop.
+    private val intakeControlButton = toggle(secondaryTriggers.x, initialPressed = true)
+    fun intakeControl(): ButtonState = intakeControlButton
 
-    private val stopParkButton = GpFancyButton(FancyButton.PressType.Normal) {
-        primary().dpad_down
-    }
+    private val intakeEjectButton = normal(secondaryTriggers.back)
+    fun intakeEject(): ButtonState = intakeEjectButton
 
-    fun stopPark(): GpFancyButton = stopParkButton
+    private val moveToParkZoneButton = normal(primaryTriggers.dpadUp)
+    fun moveToParkZone(): ButtonState = moveToParkZoneButton
 
-    private val reZeroGardenButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().dpad_right
-    }
+    private val stopParkButton = normal(primaryTriggers.dpadDown)
+    fun stopPark(): ButtonState = stopParkButton
 
-    fun reZeroGarden(): GpFancyButton = reZeroGardenButton
+    private val reZeroGardenButton = normal(secondaryTriggers.dpadRight)
+    fun reZeroGarden(): ButtonState = reZeroGardenButton
 
-    private val reZeroLoadingButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().dpad_left
-    }
-
-    fun reZeroLoading(): GpFancyButton = reZeroLoadingButton
+    private val reZeroLoadingButton = normal(secondaryTriggers.dpadLeft)
+    fun reZeroLoading(): ButtonState = reZeroLoadingButton
 
     // Deployable intake ramp. Starts stowed, matching Intake's init state.
-    private val deployerButton = GpFancyButton(FancyButton.PressType.Toggle) {
-        secondary().start
-    }.apply {
-        setPressed(false)
-    }
+    private val deployerButton = toggle(secondaryTriggers.start, initialPressed = false)
+    fun deployer(): ButtonState = deployerButton
 
-    fun deployer(): GpFancyButton = deployerButton
+    // GamepadTriggers analog threshold is strict (>); the old
+    // FancyButton supplier used >=. At exactly 0.5 the feed now waits
+    // for any further squeeze — no practical difference on an analog
+    // trigger, noted for parity.
+    private val runTransferFastButton =
+        normal(secondaryTriggers.rightTrigger(Constants.TeleOp.Controls.TRIGGER_THRESHOLD))
+    fun runTransferFast(): ButtonState = runTransferFastButton
 
-    private val runTransferFastButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().right_trigger>=Constants.TeleOp.Controls.TRIGGER_THRESHOLD
-    }
+    private val runTransferSlowButton =
+        normal(secondaryTriggers.leftTrigger(Constants.TeleOp.Controls.TRIGGER_THRESHOLD))
+    fun runTransferSlow(): ButtonState = runTransferSlowButton
 
-    fun runTransferFast(): GpFancyButton = runTransferFastButton
+    private val panicShootButton = normal(secondaryTriggers.b)
+    fun panicShoot(): ButtonState = panicShootButton
 
-    private val runTransferSlowButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().left_trigger>=Constants.TeleOp.Controls.TRIGGER_THRESHOLD
-    }
+    private val autoAlignAndStartShootButton = normal(secondaryTriggers.y)
+    fun autoAlignAndStartShoot(): ButtonState = autoAlignAndStartShootButton
 
-    fun runTransferSlow(): GpFancyButton = runTransferSlowButton
+    private val keepShooterOnButton = toggle(secondaryTriggers.a, initialPressed = false)
+    fun keepShooterOn(): ButtonState = keepShooterOnButton
 
-    private val panicShootButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().b
-    }
+    // Reverse the outtake to clear a jammed ball. Left stick button is
+    // free in both one- and two-controller modes (dpad up/down are park
+    // on the primary gamepad, which is also the secondary in
+    // one-controller mode).
+    private val reverseOuttakeButton = normal(secondaryTriggers.leftStickButton)
+    fun reverseOuttake(): ButtonState = reverseOuttakeButton
 
-    fun panicShoot(): GpFancyButton = panicShootButton
+    // Live driver trims. Secondary dpad up/down are free in
+    // two-controller mode (dpad left/right are the re-zeros); in
+    // one-controller mode the secondary IS the primary, where dpad
+    // up/down are park — so speed trim is not bound there rather than
+    // stealing park. Heading trim uses the bumpers (free in both
+    // modes, left/right matches the aim direction), and right stick
+    // button resets both trims.
+    private val speedTrimUpButton =
+        if (oneController) ButtonState().also { states += it }
+        else normal(secondaryTriggers.dpadUp)
+    fun speedTrimUp(): ButtonState = speedTrimUpButton
 
-    private val autoAlignAndStartShootButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().y
-    }
+    private val speedTrimDownButton =
+        if (oneController) ButtonState().also { states += it }
+        else normal(secondaryTriggers.dpadDown)
+    fun speedTrimDown(): ButtonState = speedTrimDownButton
 
-    fun autoAlignAndStartShoot(): GpFancyButton = autoAlignAndStartShootButton
+    private val headingTrimLeftButton = normal(secondaryTriggers.leftBumper)
+    fun headingTrimLeft(): ButtonState = headingTrimLeftButton
 
-    private val keepShooterOnButton = GpFancyButton(FancyButton.PressType.Toggle) {
-        secondary().a
-    }.apply {
-        setPressed(false)
-    }
+    private val headingTrimRightButton = normal(secondaryTriggers.rightBumper)
+    fun headingTrimRight(): ButtonState = headingTrimRightButton
 
-    fun keepShooterOn(): GpFancyButton = keepShooterOnButton
-
-    // Reverse the outtake to clear a jammed ball. Left stick button is free
-    // in both one- and two-controller modes (dpad up/down are park on the
-    // primary gamepad, which is also the secondary in one-controller mode).
-    private val reverseOuttakeButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().left_stick_button
-    }
-
-    fun reverseOuttake(): GpFancyButton = reverseOuttakeButton
-
-    // Live driver trims. Secondary dpad up/down are free in two-controller
-    // mode (dpad left/right are the re-zeros); in one-controller mode the
-    // secondary IS the primary, where dpad up/down are park — so speed trim
-    // is gated off there rather than stealing park. Heading trim uses the
-    // bumpers (free in both modes, left/right matches the aim direction),
-    // and right stick button resets both trims.
-    private val speedTrimUpButton = GpFancyButton(FancyButton.PressType.Normal) {
-        !oneController && secondary().dpad_up
-    }
-
-    fun speedTrimUp(): GpFancyButton = speedTrimUpButton
-
-    private val speedTrimDownButton = GpFancyButton(FancyButton.PressType.Normal) {
-        !oneController && secondary().dpad_down
-    }
-
-    fun speedTrimDown(): GpFancyButton = speedTrimDownButton
-
-    private val headingTrimLeftButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().left_bumper
-    }
-
-    fun headingTrimLeft(): GpFancyButton = headingTrimLeftButton
-
-    private val headingTrimRightButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().right_bumper
-    }
-
-    fun headingTrimRight(): GpFancyButton = headingTrimRightButton
-
-    private val trimResetButton = GpFancyButton(FancyButton.PressType.Normal) {
-        secondary().right_stick_button
-    }
-
-    fun trimReset(): GpFancyButton = trimResetButton
+    private val trimResetButton = normal(secondaryTriggers.rightStickButton)
+    fun trimReset(): ButtonState = trimResetButton
 
     fun primary(): Gamepad = gamepad1
 
@@ -144,24 +156,8 @@ class Controls(
         return if (oneController) gamepad1 else gamepad2
     }
 
-    fun update() {
-        intakeControl().update()
-        intakeEject().update()
-        moveToParkZone().update()
-        stopPark().update()
-        reZeroGarden().update()
-        reZeroLoading().update()
-        deployer().update()
-        runTransferFast().update()
-        runTransferSlow().update()
-        panicShoot().update()
-        autoAlignAndStartShoot().update()
-        keepShooterOn().update()
-        reverseOuttake().update()
-        speedTrimUp().update()
-        speedTrimDown().update()
-        headingTrimLeft().update()
-        headingTrimRight().update()
-        trimReset().update()
+    /** Clears one-loop edge flags. MainTeleOp calls this after its loops. */
+    fun clearEdges() {
+        states.forEach { it.clearEdges() }
     }
 }

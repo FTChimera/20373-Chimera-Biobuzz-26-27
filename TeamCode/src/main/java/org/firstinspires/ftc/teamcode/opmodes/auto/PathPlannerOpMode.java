@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.ftc.ArchitecturalOpMode;
 import com.rmsftc.utils.RobotMode;
@@ -66,7 +66,7 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     }
 
     /** This auto's legs, in order. Called once from build(manager). */
-    protected abstract Command build();
+    protected abstract Command buildPlan();
 
     /** Plan.sequence from this auto's start position/pose. */
     protected final Command sequence(PathPlanner... legs) {
@@ -131,7 +131,7 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
 
     @Override
     protected final void build(ArchitectureManager manager) {
-        plan = build();
+        plan = buildPlan();
         manager.schedule(plan);
     }
 

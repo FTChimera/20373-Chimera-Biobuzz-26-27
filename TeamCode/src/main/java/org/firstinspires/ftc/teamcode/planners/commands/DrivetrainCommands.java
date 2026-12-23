@@ -2,9 +2,8 @@ package org.firstinspires.ftc.teamcode.planners.commands;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.rmsftc.cmdlib.EndCondition;
-import com.rmsftc.cmdlib.Status;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.EndCondition;
+import com.rmsftc.cmd1.cmd.Command;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -100,7 +99,7 @@ public class DrivetrainCommands {
             done = elapsedMs(now, dwellStarted) >= dwellMs;
         }
 
-        @Override public Status status() { return Status.of(!done); }
+        @Override public boolean isRunning() { return !done; }
 
         @Override public void end(EndCondition condition) {
             follower.finishPathCommand(runId);
@@ -152,7 +151,7 @@ public class DrivetrainCommands {
             }
         }
 
-        @Override public Status status() { return Status.of(!ready); }
+        @Override public boolean isRunning() { return !ready; }
 
         @Override public void end(EndCondition condition) {
             if (condition == EndCondition.INTERRUPTED) follower.stop();
@@ -315,7 +314,7 @@ public class DrivetrainCommands {
                 }
             }
 
-            @Override public Status status() { return Status.of(!done); }
+            @Override public boolean isRunning() { return !done; }
             @Override public void end(EndCondition condition) { }
         };
     }
@@ -335,11 +334,11 @@ public class DrivetrainCommands {
             }
 
             @Override public void loop() {
-                if (trigger != null && !trigger.execute().isRunning()) trigger = null;
+                if (trigger != null && !trigger.execute()) trigger = null;
             }
 
-            @Override public Status status() {
-                return Status.of(trigger != null || !robot.follower.pathRunFinished());
+            @Override public boolean isRunning() {
+                return trigger != null || !robot.follower.pathRunFinished();
             }
 
             @Override public void end(EndCondition condition) {

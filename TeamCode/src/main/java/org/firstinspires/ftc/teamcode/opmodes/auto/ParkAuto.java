@@ -5,7 +5,7 @@ import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.ftc.ArchitecturalOpMode;
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.utils.Clock;
 import com.rmsftc.utils.ftc.telemetry.GamepadMenu;
 import com.rmsftc.utils.ftc.telemetry.TelemetryLogger;

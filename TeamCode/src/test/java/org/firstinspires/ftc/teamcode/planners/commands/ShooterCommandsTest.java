@@ -5,7 +5,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import com.rmsftc.cmdlib.cmd.Command;
+import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
@@ -42,11 +42,11 @@ public class ShooterCommandsTest {
                 }
             };
             Command lineup = ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED);
-            assertTrue(lineup.execute().isRunning());
+            assertTrue(lineup.execute());
             simulation.clock.add(249_000_000L);
-            assertTrue(lineup.execute().isRunning());
+            assertTrue(lineup.execute());
             simulation.clock.add(2_000_000L);
-            assertFalse(lineup.execute().isRunning());
+            assertFalse(lineup.execute());
         }
     }
 
@@ -58,13 +58,13 @@ public class ShooterCommandsTest {
             // Stub vision never sees a tag: 10 s lineup timeout, then the
             // full 2 s extra settle, unchanged.
             Command lineup = ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED);
-            assertTrue(lineup.execute().isRunning());
+            assertTrue(lineup.execute());
             simulation.clock.add(10_001_000_000L);
-            assertTrue(lineup.execute().isRunning());
+            assertTrue(lineup.execute());
             simulation.clock.add(1_999_000_000L);
-            assertTrue(lineup.execute().isRunning());
+            assertTrue(lineup.execute());
             simulation.clock.add(2_000_000L);
-            assertFalse(lineup.execute().isRunning());
+            assertFalse(lineup.execute());
         }
     }
 

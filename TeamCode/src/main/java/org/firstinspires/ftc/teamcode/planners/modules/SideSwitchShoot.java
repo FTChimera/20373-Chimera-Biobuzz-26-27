@@ -3,9 +3,9 @@ package org.firstinspires.ftc.teamcode.planners.modules;
 import androidx.annotation.NonNull;
 
 import com.pedropathing.paths.Path;
-import com.rmsftc.cmdlib.cmd.Command;
-import com.rmsftc.cmdlib.cmd.Commands;
-import com.rmsftc.cmdlib.cmd.WaitCommand;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
+import com.rmsftc.cmd1.cmd.WaitCommand;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.planners.Constants;
