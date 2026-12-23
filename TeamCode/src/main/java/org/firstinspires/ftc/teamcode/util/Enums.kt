@@ -8,4 +8,6 @@ object CompTeleNames {
     const val TWO_DRIVERS = "Main TeleOp: Two Controllers"
     const val COMMAND_ONE_DRIVER = "Command TeleOp: One Controller"
     const val COMMAND_TWO_DRIVERS = "Command TeleOp: Two Controllers"
+    const val STREAM_ONE_DRIVER = "Stream TeleOp: One Controller"
+    const val STREAM_TWO_DRIVERS = "Stream TeleOp: Two Controllers"
 }
