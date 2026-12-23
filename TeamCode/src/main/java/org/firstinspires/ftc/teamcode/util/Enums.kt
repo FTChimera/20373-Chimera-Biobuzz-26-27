@@ -6,4 +6,6 @@ package org.firstinspires.ftc.teamcode.util
 object CompTeleNames {
     const val ONE_DRIVER = "Main TeleOp: One Controller"
     const val TWO_DRIVERS = "Main TeleOp: Two Controllers"
+    const val COMMAND_ONE_DRIVER = "Command TeleOp: One Controller"
+    const val COMMAND_TWO_DRIVERS = "Command TeleOp: Two Controllers"
 }
