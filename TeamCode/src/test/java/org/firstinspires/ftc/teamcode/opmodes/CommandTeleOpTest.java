@@ -37,7 +37,7 @@ public class CommandTeleOpTest {
         final Gamepad gamepad1 = new Gamepad();
         final Gamepad gamepad2 = new Gamepad();
         final Scheduler scheduler = new Scheduler(Clock.SYSTEM);
-        final TeleOpCommands commands;
+        final CommandTeleOp.TeleOpCommands commands;
 
         Rig(boolean oneController) {
             robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
@@ -49,7 +49,7 @@ public class CommandTeleOpTest {
             GamepadTriggers secondary = oneController
                     ? primary
                     : new GamepadTriggers(gamepad2, scheduler, Clock.SYSTEM);
-            commands = TeleOpCommands.install(robot, gamepad1, oneController ? gamepad1 : gamepad2, primary, secondary,
+            commands = CommandTeleOp.TeleOpCommands.install(robot, gamepad1, oneController ? gamepad1 : gamepad2, primary, secondary,
                     oneController, scheduler);
             robot.start();
             commands.scheduleDefaults();

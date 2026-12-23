@@ -46,7 +46,7 @@ public class StreamTeleOpTest {
         final Gamepad gamepad1 = new Gamepad();
         final Gamepad gamepad2 = new Gamepad();
         final StreamScheduler scheduler = new StreamScheduler();
-        final StreamTeleOpCommands commands;
+        final StreamTeleOp.StreamTeleOpCommands commands;
 
         Rig(boolean oneController) {
             robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
@@ -60,7 +60,7 @@ public class StreamTeleOpTest {
             GamepadStreamTriggers secondary = oneController
                     ? primary
                     : new GamepadStreamTriggers(gamepad2);
-            commands = StreamTeleOpCommands.install(robot, gamepad1,
+            commands = StreamTeleOp.StreamTeleOpCommands.install(robot, gamepad1,
                     oneController ? gamepad1 : gamepad2, primary, secondary,
                     oneController, scheduler);
             robot.start();
