@@ -6,6 +6,7 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.CompoundCurve;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
+import com.rmsftc.utils.ftc.utils.Hooks;
 
 import org.firstinspires.ftc.teamcode.util.math.MathUtils;
 
@@ -126,7 +127,8 @@ public final class IntakeBallPath {
             return null;
         }
         List<DetectionCandidate> candidates = buildCandidates(robotPose, detections, config);
-        if (candidates.isEmpty()) return null;
+        if (candidates.isEmpty()) {
+            return null;}
         List<DetectionCandidate> selected = selectBestSequence(candidates, Math.min(config.numBalls, candidates.size()), config);
         if (selected.isEmpty()) return null;
         Path path = buildSmoothPath(robotPose, selected, config);
@@ -139,10 +141,14 @@ public final class IntakeBallPath {
     static List<DetectionCandidate> buildCandidates(
             Pose robotPose, List<BallDetection> detections, Config config) {
         List<DetectionCandidate> candidates = new ArrayList<>();
+        Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("Detections: 0 og", detections.size());
         for (BallDetection d : detections) {
+            Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("A detection", d==null);
             DetectionCandidate candidate = toCandidate(robotPose, d, config);
             if (candidate != null) candidates.add(candidate);
+            else Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("null","");
         }
+        Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("Detections: 1", candidates.size());
         candidates.sort(Comparator.comparingDouble(
                 (DetectionCandidate c) -> c.qualityScore).reversed());
 
@@ -153,13 +159,16 @@ public final class IntakeBallPath {
                 if (MathUtils.distance(candidate.forwardDistance, candidate.lateralOffset,
                         existing.forwardDistance, existing.lateralOffset)
                         < config.mergeDistanceInches) {
-                    duplicate = true;
+                    //duplicate = true;
                     break;
                 }
             }
             if (!duplicate) deduped.add(candidate);
         }
         deduped.sort(Comparator.comparingDouble(c -> c.forwardDistance));
+        Hooks.getOpModeManager()
+                .getActiveOpMode()
+                .telemetry.addData("Detect2", deduped.size());
         return deduped;
     }
 
@@ -170,6 +179,8 @@ public final class IntakeBallPath {
                 || !Double.isFinite(detection.targetAreaPercent)
                 || !Double.isFinite(detection.targetXDegrees)
                 || !Double.isFinite(detection.targetYDegrees)) {
+            Hooks.getOpModeManager()
+                    .getActiveOpMode().telemetry.addData(",nofinite or null","");
             return null;
         }
         double confidence = detection.confidencePercent / 100.0;
@@ -181,6 +192,8 @@ public final class IntakeBallPath {
         if (!Double.isFinite(forwardDistance)
                 || forwardDistance < config.minForwardDistanceInches
                 || forwardDistance > config.maxForwardDistanceInches) {
+            Hooks.getOpModeManager()
+                    .getActiveOpMode().telemetry.addData(",=double.isfinite forward distance or not in min or max","");
             return null;
         }
 
@@ -189,6 +202,8 @@ public final class IntakeBallPath {
                 * Math.tan(Math.toRadians(detection.targetXDegrees));
         if (!Double.isFinite(lateralOffset)
                 || Math.abs(lateralOffset) > config.maxLateralOffsetInches) {
+            Hooks.getOpModeManager()
+                    .getActiveOpMode().telemetry.addData(",=double.isfinite lateral distance or not in min or max","");
             return null;
         }
 
