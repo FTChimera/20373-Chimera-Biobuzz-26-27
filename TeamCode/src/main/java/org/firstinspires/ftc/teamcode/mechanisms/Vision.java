@@ -965,15 +965,14 @@ public class Vision {
     }
 
     /**
-     * Maps one Limelight detector result onto a BallDetection. Confidence and
-     * target area are already percentages (0–100) in the Limelight JSON, so
-     * they pass through unchanged — the same mapping the intake planner's
-     * adapter uses. Package-private for tests.
+     * Maps fractional Limelight confidence (0–1) to BallDetection's percent
+     * contract (0–100). Target area is already a percentage and is unchanged.
+     * Package-private for tests.
      */
     static BallDetection fromDetectorResult(LLResultTypes.DetectorResult result) {
         Objects.requireNonNull(result, "result");
         return new BallDetection(
-                result.getConfidence(),
+                result.getConfidence() * 100.0,
                 result.getTargetArea(),
                 result.getTargetXDegrees(),
                 result.getTargetYDegrees(),

@@ -13,8 +13,10 @@ import java.util.Objects;
  * one detection list can be re-projected under a different mount without
  * re-detecting.
  *
- * <p>Units: confidence and target area are percentages (0–100) as reported by
- * the detector; targetX/targetY are degrees from the camera boresight
+ * <p>Units: confidence and target area are percentages (0–100). The Vision
+ * adapter converts fractional Limelight confidence to percent, but leaves
+ * its already-percent target area unchanged. targetX/targetY are degrees from
+ * the camera boresight
  * (positive X = to the camera's right, positive Y = above the boresight —
  * the Limelight convention). The optional label is the detector's class name
  * (e.g. "pollen"); a colour pipeline reports no class, so it is null, and

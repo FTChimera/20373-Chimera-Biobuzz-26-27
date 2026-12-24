@@ -6,6 +6,40 @@ This module, TeamCode, is the place where you will write/paste the code for your
 robot controller App. This module is currently empty (a clean slate) but the
 process for adding OpModes is straightforward.
 
+## Ball Follow Test calibration lock
+
+`robotDev/vision/BallFollowTestOpMode` starts with
+`DISTANCE_CALIBRATED=false`: no drive path or intake command is allowed.
+Once the calibration lock has latched, confirming calibration requires an
+explicit A reset before a run; revoking confirmation while following cancels
+the path. B, timeout, and all other stopped
+states cancel the follower and command zero drive.
+
+Bench defaults are one ball, 70% minimum confidence, 0.01% minimum image area,
+2–12 inches forward, at most 3 inches lateral, 1-inch reached tolerance,
+5-second timeout, and 0.25-second intake run-on after reaching the endpoint.
+These limits do not cap follower speed, guarantee collision clearance, or
+compensate for camera-to-intake offsets. They are not measured robot tuning.
+Limelight confidence is fractional; the Vision adapter converts it to percent.
+Limelight target area is already percent and must not receive that conversion.
+
+Keep confirmation off, the shooter empty, the chassis securely supported, and
+mechanisms clear while calibrating. With a target ball at several measured
+forward distances (not slant ranges), record area and the range preview in telemetry.
+For area ranging, set `AREA_DISTANCE_SCALE` to
+`distanceInches * sqrt(areaPercent / 100)`. The default zero disables area
+ranging; do not replace it with an arbitrary smaller number to pass a gate.
+Zero lens height disables ty ranging; only enter a measured lens height and
+mount angle. With the robot stationary and the ball in front of the camera,
+verify the preview against measured forward distances and both tx signs.
+
+Only after calibration, confirm `DISTANCE_CALIBRATED` and press A for a supported
+single-ball trial. Verify endpoint direction, B, timeout, calibration revocation,
+and Driver Station STOP before a clear-floor test. Changing dashboard tunables
+alone does not release a latched stop. `MIN_TARGET_AREA_PERCENT` overrides the
+planner's area gate every loop; lower it only using measured detector performance.
+The planning telemetry reports rejection reasons instead of relying on Hooks.
+
 ## BIOBUZZ ftcsim component diagnostics
 
 Android and `TeamCodeSim` both compile the build stamp from

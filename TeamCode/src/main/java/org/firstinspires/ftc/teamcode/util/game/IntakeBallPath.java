@@ -6,13 +6,13 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.CompoundCurve;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
-import com.rmsftc.utils.ftc.utils.Hooks;
 
 import org.firstinspires.ftc.teamcode.util.math.MathUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Port of v1 {@code library.IntakeBallPath} from the {@code old} branch
@@ -23,8 +23,8 @@ import java.util.List;
  *   <li>Input is {@link BallDetection} (current Vision API) instead of
  *   raw {@code LLResultTypes.DetectorResult}; lens height / mount angle
  *   come from {@link Config} because current Vision has no such
- *   getters. Defaults are 0/0, which makes the ty trig inert and the
- *   area fallback do all the work — measure and set them.</li>
+ *   getters. A zero lens height disables ty ranging; area ranging
+ *   also requires a measured positive scale.</li>
  *   <li>Pedro 3.0.2 has no PathBuilder/PathChain: the curve-through
  *   branch is {@code Paths.through(...).tangent()}, the adaptive-handle
  *   branch is explicit cubic segments in one {@link CompoundCurve}.
@@ -38,15 +38,11 @@ import java.util.List;
  *   mirror.)</li>
  * </ul>
  *
- * <p>Everything else is v1 as-is, including its calibration constants
- * as {@link Config} defaults — and those constants are UNMEASURED:
- * {@code areaDistanceScale=18} was flagged in the Dec 4 analysis as
- * ~6x too large for a 2.8 in ball (derived value ~3.1), and
- * {@code minTargetArea=0.15} (15% of frame) likely rejects real balls
- * beyond ~8 in. They are dashboard tunables in BallFollowTestOpMode
- * precisely so they can be calibrated on the robot without a code
- * change; do not trust a run until a real detection passes the gate
- * and the endpoint lands on the ball.
+ * <p>Defaults are conservative bench-test limits, not measured robot
+ * calibration: one ball, 2–12 in forward, at most 3 in lateral.
+ * Planning is locked until {@link Config#distanceCalibrated} is confirmed.
+ * Measure the camera mount or area-distance scale before unlocking;
+ * an estimated or artificially reduced scale is not a safety limit.
  *
  * <p>Selection is v1's: score every candidate (confidence, area,
  * lateral penalty), dedupe within {@code mergeDistanceInches}, then a
@@ -56,16 +52,17 @@ import java.util.List;
  */
 public final class IntakeBallPath {
 
-    /** v1 constants, dashboard-overridable via BallFollowTestOpMode. */
+    /** Bench-test defaults, dashboard-overridable via BallFollowTestOpMode. */
     public static final class Config {
-        /** UNMEASURED v1 value; derived estimate is ~3.1. Calibrate. */
-        public double areaDistanceScale = 18.0;
-        public double minConfidence = 0.35;
-
-        public double minTargetArea = 0.00;
-        public double minForwardDistanceInches = 1.0;
-        public double maxForwardDistanceInches = 48.0;
-        public double maxLateralOffsetInches = 10.0;
+        public boolean distanceCalibrated = false;
+        /** 0 = unmeasured. Set to distanceInches * sqrt(areaPercent / 100). */
+        public double areaDistanceScale = 0.0;
+        public double minConfidence = 0.70;
+        /** Fraction of frame: 0.0001 = 0.01 percent, not 1 percent. */
+        public double minTargetArea = 0.0001;
+        public double minForwardDistanceInches = 2.0;
+        public double maxForwardDistanceInches = 12.0;
+        public double maxLateralOffsetInches = 3.0;
         public double mergeDistanceInches = 2.5;
         public double curveThroughMaxTurnRadians = Math.toRadians(70);
         public double curveThroughMaxSpacingRatio = 1.8;
@@ -81,6 +78,11 @@ public final class IntakeBallPath {
         public double lensHeightInches = 0.0;
         /** Mount angle degrees, v1 sign convention. 0 = unmeasured. */
         public double mountAngleDegrees = 0.0;
+    }
+
+    public static final class Diagnostics {
+        public String status = "Waiting for detections";
+        public int candidateCount;
     }
 
     /** A planned path plus the ball poses it visits, in order. */
@@ -122,33 +124,55 @@ public final class IntakeBallPath {
      */
     public static Result generate(Pose robotPose, List<BallDetection> detections,
                                   Config config) {
-        if (robotPose == null || detections == null || detections.isEmpty()
-                || config.numBalls <= 0) {
+        return generate(robotPose, detections, config, new Diagnostics());
+    }
+
+    public static Result generate(Pose robotPose, List<BallDetection> detections,
+                                  Config config, Diagnostics diagnostics) {
+        diagnostics.candidateCount = 0;
+        diagnostics.status = "No detections";
+        if (!config.distanceCalibrated) {
+            diagnostics.status = "Calibration required: driving locked";
             return null;
         }
-        List<DetectionCandidate> candidates = buildCandidates(robotPose, detections, config);
+        if (robotPose == null || detections == null || detections.isEmpty()
+                || config.numBalls <= 0) {
+            if (robotPose == null) diagnostics.status = "Robot pose unavailable";
+            if (config.numBalls <= 0) diagnostics.status = "Ball count must be positive";
+            return null;
+        }
+        List<DetectionCandidate> candidates = buildCandidates(robotPose, detections, config, diagnostics);
         if (candidates.isEmpty()) {
-            return null;}
+            return null;
+        }
         List<DetectionCandidate> selected = selectBestSequence(candidates, Math.min(config.numBalls, candidates.size()), config);
-        if (selected.isEmpty()) return null;
+        if (selected.isEmpty()) {
+            diagnostics.status = "No forward-ordered ball sequence";
+            return null;
+        }
         Path path = buildSmoothPath(robotPose, selected, config);
-        if (path == null) return null;
+        if (path == null) {
+            diagnostics.status = "No nonzero path segments";
+            return null;
+        }
         List<Pose> ballPoses = new ArrayList<>();
         for (DetectionCandidate c : selected) ballPoses.add(c.fieldPose);
+        diagnostics.status = "Planned balls: " + ballPoses.size();
         return new Result(path, ballPoses);
     }
 
     static List<DetectionCandidate> buildCandidates(
             Pose robotPose, List<BallDetection> detections, Config config) {
+        return buildCandidates(robotPose, detections, config, new Diagnostics());
+    }
+
+    private static List<DetectionCandidate> buildCandidates(
+            Pose robotPose, List<BallDetection> detections, Config config, Diagnostics diagnostics) {
         List<DetectionCandidate> candidates = new ArrayList<>();
-        Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("Detections: 0 og", detections.size());
         for (BallDetection d : detections) {
-            Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("A detection", d==null);
-            DetectionCandidate candidate = toCandidate(robotPose, d, config);
+            DetectionCandidate candidate = toCandidate(robotPose, d, config, diagnostics);
             if (candidate != null) candidates.add(candidate);
-            else Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("null","");
         }
-        Hooks.getOpModeManager().getActiveOpMode().telemetry.addData("Detections: 1", candidates.size());
         candidates.sort(Comparator.comparingDouble(
                 (DetectionCandidate c) -> c.qualityScore).reversed());
 
@@ -159,41 +183,54 @@ public final class IntakeBallPath {
                 if (MathUtils.distance(candidate.forwardDistance, candidate.lateralOffset,
                         existing.forwardDistance, existing.lateralOffset)
                         < config.mergeDistanceInches) {
-                    //duplicate = true;
+                    duplicate = true;
                     break;
                 }
             }
             if (!duplicate) deduped.add(candidate);
         }
         deduped.sort(Comparator.comparingDouble(c -> c.forwardDistance));
-        Hooks.getOpModeManager()
-                .getActiveOpMode()
-                .telemetry.addData("Detect2", deduped.size());
+        diagnostics.candidateCount = deduped.size();
+        if (!deduped.isEmpty()) diagnostics.status = "Candidates accepted: " + deduped.size();
         return deduped;
     }
 
     private static DetectionCandidate toCandidate(
-            Pose robotPose, BallDetection detection, Config config) {
+            Pose robotPose, BallDetection detection, Config config, Diagnostics diagnostics) {
         if (detection == null
                 || !Double.isFinite(detection.confidencePercent)
                 || !Double.isFinite(detection.targetAreaPercent)
                 || !Double.isFinite(detection.targetXDegrees)
                 || !Double.isFinite(detection.targetYDegrees)) {
-            Hooks.getOpModeManager()
-                    .getActiveOpMode().telemetry.addData("nofinite or null","");
+            diagnostics.status = "Null or nonfinite detection";
             return null;
         }
         double confidence = detection.confidencePercent / 100.0;
         double area = detection.targetAreaPercent / 100.0;
-        if (confidence < config.minConfidence || area < config.minTargetArea) return null;
+        if (confidence < 0 || confidence > 1 || area <= 0 || area > 1) {
+            diagnostics.status = "Detection confidence/area outside valid percent range";
+            return null;
+        }
+        if (confidence < config.minConfidence) {
+            diagnostics.status = String.format(Locale.US, "Confidence %.3f below %.3f",
+                    confidence, config.minConfidence);
+            return null;
+        }
+        if (area < config.minTargetArea) {
+            diagnostics.status = String.format(Locale.US, "Area %.5f%% below %.5f%%",
+                    detection.targetAreaPercent, config.minTargetArea * 100.0);
+            return null;
+        }
 
         double forwardDistance = estimateForwardDistanceInches(
                 detection.targetYDegrees, area, config);
         if (!Double.isFinite(forwardDistance)
                 || forwardDistance < config.minForwardDistanceInches
                 || forwardDistance > config.maxForwardDistanceInches) {
-            Hooks.getOpModeManager()
-                    .getActiveOpMode().telemetry.addData("=double.isfinite forward distance or not in min or max","");
+            diagnostics.status = String.format(Locale.US,
+                    "Forward %.2f in outside [%.2f, %.2f]; check calibration",
+                    forwardDistance, config.minForwardDistanceInches,
+                    config.maxForwardDistanceInches);
             return null;
         }
 
@@ -202,8 +239,8 @@ public final class IntakeBallPath {
                 * Math.tan(Math.toRadians(detection.targetXDegrees));
         if (!Double.isFinite(lateralOffset)
                 || Math.abs(lateralOffset) > config.maxLateralOffsetInches) {
-            Hooks.getOpModeManager()
-                    .getActiveOpMode().telemetry.addData("=double.isfinite lateral distance or not in min or max","");
+            diagnostics.status = String.format(Locale.US, "Lateral %.2f in exceeds +/-%.2f",
+                    lateralOffset, config.maxLateralOffsetInches);
             return null;
         }
 
@@ -213,21 +250,26 @@ public final class IntakeBallPath {
                 scoreCandidate(confidence, area, lateralOffset, config));
     }
 
-    static double estimateForwardDistanceInches(
+    /** Ranging preview for calibration telemetry; NaN means no usable calibration. */
+    public static double estimateForwardDistanceInches(
             double targetYDegrees, double normalizedArea, Config config) {
         double heightDelta = Ball.POLLEN.getRadius() - config.lensHeightInches;
         double angleRadians = Math.toRadians(config.mountAngleDegrees + targetYDegrees);
         double tangent = Math.tan(angleRadians);
 
-        if (Math.abs(heightDelta) > MathUtils.EPSILON
+        if (config.lensHeightInches > 0
+                && Math.abs(heightDelta) > MathUtils.EPSILON
                 && Math.abs(tangent) > MathUtils.EPSILON) {
             double tyDistance = heightDelta / tangent;
             if (Double.isFinite(tyDistance) && tyDistance > 0) {
                 return tyDistance;
             }
         }
-        return config.areaDistanceScale
-                / Math.sqrt(Math.max(normalizedArea, MathUtils.EPSILON));
+        if (Double.isFinite(config.areaDistanceScale) && config.areaDistanceScale > 0
+                && Double.isFinite(normalizedArea) && normalizedArea > 0) {
+            return config.areaDistanceScale / Math.sqrt(normalizedArea);
+        }
+        return Double.NaN;
     }
 
     private static double scoreCandidate(

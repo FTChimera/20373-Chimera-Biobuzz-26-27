@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode.util.game;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.rmsftc.utils.ftc.utils.Hooks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,14 +35,14 @@ public final class BallFollowController {
 
     public enum State { SEARCHING, FOLLOWING, STOPPED }
 
-    public enum StopReason { NONE, ABORT, TIMEOUT, REACHED_POSE, PATH_ENDED }
+    public enum StopReason { NONE, ABORT, TIMEOUT, REACHED_POSE, PATH_ENDED, CALIBRATION_REQUIRED }
 
     /** Dashboard tunables, copied in by the OpMode each loop. */
     public static final class Config {
         public String targetLabel = "yellow_pollen";
         /** Distance to end pose (in) that counts as reached. */
-        public double reachedToleranceInches = 2.0;
-        public double timeoutSeconds = 20.0;
+        public double reachedToleranceInches = 1.0;
+        public double timeoutSeconds = 5.0;
         public final IntakeBallPath.Config path = new IntakeBallPath.Config();
     }
 
@@ -59,10 +58,11 @@ public final class BallFollowController {
         public final int plannedBalls;
         public final Pose endPose;
         public final int detectionCount;
+        public final String planningStatus;
 
         Output(State state, StopReason stopReason,
                boolean intakeOn, Path startPath, int plannedBalls,
-               Pose endPose, int detectionCount) {
+               Pose endPose, int detectionCount, String planningStatus) {
             this.state = state;
             this.stopReason = stopReason;
             this.intakeOn = intakeOn;
@@ -71,6 +71,7 @@ public final class BallFollowController {
             this.plannedBalls = plannedBalls;
             this.endPose = endPose;
             this.detectionCount = detectionCount;
+            this.planningStatus = planningStatus;
         }
     }
 
@@ -80,6 +81,7 @@ public final class BallFollowController {
     private Pose endPose = null;
     private int plannedBalls = 0;
     private boolean followerSeenBusy = false;
+    private final IntakeBallPath.Diagnostics diagnostics = new IntakeBallPath.Diagnostics();
 
     public BallFollowController(Config config) {
         this.config = config;
@@ -91,6 +93,8 @@ public final class BallFollowController {
         endPose = null;
         plannedBalls = 0;
         followerSeenBusy = false;
+        diagnostics.status = "Waiting for detections";
+        diagnostics.candidateCount = 0;
     }
 
     /**
@@ -107,6 +111,15 @@ public final class BallFollowController {
         int count = detections == null ? 0 : detections.size();
         if (state == State.STOPPED) return stoppedOutput(count);
         if (abortPressed) return stop(StopReason.ABORT, count);
+        if (!config.path.distanceCalibrated) {
+            diagnostics.status = "Driving locked: calibrate distance, confirm, then press A";
+            return stop(StopReason.CALIBRATION_REQUIRED, count);
+        }
+        if (!Double.isFinite(config.timeoutSeconds) || config.timeoutSeconds <= 0
+                || !Double.isFinite(config.reachedToleranceInches)
+                || config.reachedToleranceInches <= 0) {
+            throw new IllegalArgumentException("Timeout and reached tolerance must be finite and positive");
+        }
         if (elapsedSeconds >= config.timeoutSeconds) {
             return stop(StopReason.TIMEOUT, count);
         }
@@ -125,24 +138,24 @@ public final class BallFollowController {
                 return stop(StopReason.PATH_ENDED, count);
             }
             return new Output(state, StopReason.NONE,
-                    true, null, plannedBalls, endPose, count);
+                    true, null, plannedBalls, endPose, count, diagnostics.status);
         }
 
         // SEARCHING: plan the most-balls path as soon as gates pass.
         List<BallDetection> pollen = filterTarget(detections);
         IntakeBallPath.Result result =
-                IntakeBallPath.generate(robotPose, pollen, config.path);
+                IntakeBallPath.generate(robotPose, pollen, config.path, diagnostics);
         if (result != null) {
             state = State.FOLLOWING;
             endPose = result.endPose;
             plannedBalls = result.ballPoses.size();
             followerSeenBusy = false;
             return new Output(state, StopReason.NONE,
-                    true, result.path, plannedBalls, endPose, count);
+                    true, result.path, plannedBalls, endPose, count, diagnostics.status);
         }
 
         return new Output(state, StopReason.NONE,
-                false, null, 0, null, count);
+                false, null, 0, null, count, diagnostics.status);
     }
 
     private List<BallDetection> filterTarget(List<BallDetection> detections) {
@@ -163,8 +176,9 @@ public final class BallFollowController {
     private Output stoppedOutput(int count) {
         // Intake keeps running after reaching the pose so the last
         // ball finishes entering; OpMode cuts it after its hold time.
-        boolean intakeOn = stopReason == StopReason.REACHED_POSE;
+        boolean intakeOn = config.path.distanceCalibrated
+                && stopReason == StopReason.REACHED_POSE;
         return new Output(State.STOPPED, stopReason,
-                intakeOn, null, plannedBalls, endPose, count);
+                intakeOn, null, plannedBalls, endPose, count, diagnostics.status);
     }
 }

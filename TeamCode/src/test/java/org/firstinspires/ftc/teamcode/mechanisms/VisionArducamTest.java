@@ -295,19 +295,32 @@ public class VisionArducamTest {
     public void detectorResultAdapterMapsTheFourReportedNumbers() throws Exception {
         JSONObject json = new JSONObject();
         json.put("class", "yellow_pollen");
-        json.put("conf", 87.0);
+        json.put("conf", 0.87);
         json.put("ta", 22.5);
         json.put("tx", -4.0);
         json.put("ty", 9.0);
 
         BallDetection detection = Vision.fromDetectorResult(new TestDetectorResult(json));
-        // Confidence and area are already percentages (0-100) in the
-        // Limelight JSON: they pass through unchanged.
         assertEquals(87.0, detection.confidencePercent, EPS);
         assertEquals(22.5, detection.targetAreaPercent, EPS);
         assertEquals(-4.0, detection.targetXDegrees, EPS);
         assertEquals(9.0, detection.targetYDegrees, EPS);
         assertEquals("yellow_pollen", detection.label);
         assertEquals(Vision.POLLEN_CLASS, detection.label);
+    }
+
+    @Test
+    public void capturedDetectorConfidenceIsNotDividedByOneHundredTwice() throws Exception {
+        JSONObject json = new JSONObject();
+        json.put("class", "yellow_pollen");
+        json.put("conf", 0.85546875);
+        json.put("ta", 0.02669452130794525);
+        json.put("tx", 14.942802623431305);
+        json.put("ty", -15.471894453614524);
+
+        BallDetection detection = Vision.fromDetectorResult(new TestDetectorResult(json));
+        assertEquals(85.546875, detection.confidencePercent, EPS);
+        assertTrue(detection.confidencePercent / 100.0 >= 0.70);
+        assertEquals(0.02669452130794525, detection.targetAreaPercent, EPS);
     }
 }

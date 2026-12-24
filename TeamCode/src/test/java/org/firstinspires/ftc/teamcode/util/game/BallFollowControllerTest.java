@@ -21,7 +21,8 @@ import java.util.List;
 /**
  * Ball follow v2: IntakeBallPath most-balls planning, no manual
  * turn servo (follower handles heading), stop at pose, deployer up.
- * Areas are percents; with v1 scale 18, area 36% = 30 in, 25% = 36 in.
+ * Legacy planning fixtures opt into calibration and wider limits; default
+ * configuration must never start motion.
  */
 public class BallFollowControllerTest {
     private static final double EPS = 1e-9;
@@ -32,7 +33,20 @@ public class BallFollowControllerTest {
     }
 
     private static BallFollowController controller() {
-        return new BallFollowController(new Config());
+        return new BallFollowController(calibratedConfig());
+    }
+
+    private static Config calibratedConfig() {
+        Config config = new Config();
+        config.reachedToleranceInches = 2.0;
+        config.timeoutSeconds = 20.0;
+        config.path.distanceCalibrated = true;
+        config.path.areaDistanceScale = 18.0;
+        config.path.minTargetArea = 0.15;
+        config.path.maxForwardDistanceInches = 48.0;
+        config.path.maxLateralOffsetInches = 10.0;
+        config.path.numBalls = 4;
+        return config;
     }
 
     private static Output searching(BallFollowController c, List<BallDetection> d) {
@@ -142,5 +156,70 @@ public class BallFollowControllerTest {
                 Collections.singletonList(pollen(90, 36.0, 0.0)));
         assertEquals(State.FOLLOWING, again.state);
         assertNotNull(again.startPath);
+    }
+
+    @Test
+    public void calibrationLockNeedsConfirmationAndExplicitReset() {
+        Config config = calibratedConfig();
+        config.path.distanceCalibrated = false;
+        BallFollowController c = new BallFollowController(config);
+        List<BallDetection> detections = Collections.singletonList(pollen(90, 36, 0));
+        Output locked = searching(c, detections);
+        assertEquals(State.STOPPED, locked.state);
+        assertEquals(StopReason.CALIBRATION_REQUIRED, locked.stopReason);
+        assertNull(locked.startPath);
+        assertFalse(locked.intakeOn);
+        assertTrue(locked.planningStatus.contains("Driving locked"));
+
+        config.path.distanceCalibrated = true;
+        assertNull(searching(c, detections).startPath);
+        c.reset();
+        assertNotNull(searching(c, detections).startPath);
+    }
+
+    @Test
+    public void revokingCalibrationWhileFollowingStopsDriveRequestAndIntake() {
+        Config config = calibratedConfig();
+        BallFollowController c = new BallFollowController(config);
+        assertNotNull(searching(c, Collections.singletonList(pollen(90, 36, 0))).startPath);
+        config.path.distanceCalibrated = false;
+        Output locked = c.update(Collections.emptyList(), ORIGIN, 2, false, true, 10);
+        assertEquals(State.STOPPED, locked.state);
+        assertEquals(StopReason.CALIBRATION_REQUIRED, locked.stopReason);
+        assertNull(locked.startPath);
+        assertFalse(locked.intakeOn);
+    }
+
+    @Test
+    public void defaultsStayLockedWithVisibleBalls() {
+        Output locked = searching(new BallFollowController(new Config()),
+                Collections.singletonList(pollen(90, 25, 0)));
+        assertEquals(StopReason.CALIBRATION_REQUIRED, locked.stopReason);
+        assertNull(locked.startPath);
+        assertFalse(locked.intakeOn);
+    }
+
+    @Test
+    public void shortTimeoutStopsEvenIfFollowerIsStillBusy() {
+        Config config = new Config();
+        config.path.distanceCalibrated = true;
+        config.path.areaDistanceScale = 4;
+        BallFollowController c = new BallFollowController(config);
+        assertNotNull(searching(c, Collections.singletonList(pollen(90, 25, 0))).startPath);
+        Output timedOut = c.update(Collections.emptyList(), ORIGIN, 5, false, true, 8);
+        assertEquals(State.STOPPED, timedOut.state);
+        assertEquals(StopReason.TIMEOUT, timedOut.stopReason);
+        assertFalse(timedOut.intakeOn);
+    }
+
+    @Test
+    public void revokingCalibrationAlsoCutsReachedPoseIntakeRunOn() {
+        Config config = calibratedConfig();
+        BallFollowController c = new BallFollowController(config);
+        searching(c, Collections.singletonList(pollen(90, 36, 0)));
+        Output reached = c.update(Collections.emptyList(), ORIGIN, 2, false, false, 1);
+        assertTrue(reached.intakeOn);
+        config.path.distanceCalibrated = false;
+        assertFalse(c.update(Collections.emptyList(), ORIGIN, 2.1, false, false, 1).intakeOn);
     }
 }

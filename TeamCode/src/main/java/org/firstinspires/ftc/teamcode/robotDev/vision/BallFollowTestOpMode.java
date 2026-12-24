@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.util.game.BallDetection;
 import org.firstinspires.ftc.teamcode.util.game.BallFollowController;
+import org.firstinspires.ftc.teamcode.util.game.IntakeBallPath;
 
 import java.util.List;
 import java.util.Locale;
@@ -31,14 +32,13 @@ import java.util.Locale;
  * <p>B aborts, A resets for another run. Shooter never spins,
  * transfer never feeds.
  *
- * <p>Calibration warning: IntakeBallPath constants are v1 unmeasured
- * values, exposed below as dashboard tunables. AREA_DISTANCE_SCALE
- * 18 was flagged ~6x too large (derived ~3.1) and MIN_TARGET_AREA
- * 15% likely rejects real balls beyond ~8 in. Watch Detections /
- * Planned balls / End pose in telemetry and calibrate: ball at known
- * distances, record area, scale = distance * sqrt(areaPercent/100);
- * set MIN_TARGET_AREA_PERCENT below the farthest working area;
- * measure LENS_HEIGHT_INCHES / MOUNT_ANGLE_DEGREES (0/0 = area-only).
+ * <p>Driving is locked by default. Measure the camera mount or set
+ * AREA_DISTANCE_SCALE = distanceInches * sqrt(areaPercent/100), verify
+ * ranging previews at multiple known distances, then confirm DISTANCE_CALIBRATED
+ * and press A. Zero lens height disables ty ranging; zero area scale
+ * disables area ranging. Defaults allow one ball, 2–12 in forward,
+ * at most 3 in lateral, and a 5-second timeout. These are test limits,
+ * not a measured calibration or a follower speed limit.
  *
  * <p>Pipeline flag (2026-12-23, not fixed): init/start re-enable the
  * Limelight web UI user-pipeline-switch (ignoreNT) toggle and active
@@ -53,21 +53,25 @@ import java.util.Locale;
 @Utility(name = "Ball Follow Test",
         description = "IntakeBallPath through most yellow_pollen, follower drives, deployer up. B aborts, A resets.")
 public class BallFollowTestOpMode extends LinearOpMode {
-    /** Balls to collect in one path. */
-    public static int NUM_BALLS = 4;
-    /** UNMEASURED v1 value, derived estimate ~3.1. Calibrate. */
-    public static double AREA_DISTANCE_SCALE = 18.0;
-    /** UNMEASURED v1 gate, percent of frame. Likely far too high. */
-    public static double MIN_TARGET_AREA_PERCENT = 15.0;
-    public static double MIN_CONFIDENCE = 0.35;
+    /** Confirm only after measured ranging calibration. A resets the safety latch. */
+    public static boolean DISTANCE_CALIBRATED = false;
+    public static int NUM_BALLS = 1;
+    /** 0 = unmeasured; do not substitute a guessed smaller scale. */
+    public static double AREA_DISTANCE_SCALE = 0.0;
+    /** Percent of frame; the captured real detection was about 0.0267%. */
+    public static double MIN_TARGET_AREA_PERCENT = 0.01;
+    public static double MIN_CONFIDENCE = 0.70;
+    public static double MIN_FORWARD_DISTANCE_INCHES = 2.0;
+    public static double MAX_FORWARD_DISTANCE_INCHES = 12.0;
+    public static double MAX_LATERAL_OFFSET_INCHES = 3.0;
     /** 0 = unmeasured, area fallback only. */
     public static double LENS_HEIGHT_INCHES = 0.0;
     public static double MOUNT_ANGLE_DEGREES = 0.0;
     /** Distance to end pose (in) that counts as reached. */
-    public static double REACHED_TOLERANCE_INCHES = 2.0;
-    public static double TIMEOUT_SECONDS = 20.0;
+    public static double REACHED_TOLERANCE_INCHES = 1.0;
+    public static double TIMEOUT_SECONDS = 5.0;
     /** Intake run-on after reaching the pose, seconds. */
-    public static double INTAKE_HOLD_AFTER_STOP_SECONDS = 1.0;
+    public static double INTAKE_HOLD_AFTER_STOP_SECONDS = 0.25;
 
     private Robot robot;
 
@@ -86,6 +90,7 @@ public class BallFollowTestOpMode extends LinearOpMode {
         telemetry.addLine("Ball Follow Test: IntakeBallPath through most yellow_pollen.");
         telemetry.addLine("Deployer UP. B: abort. A: reset.");
         telemetry.addLine("Pipeline must read active/desired 1/1 before it can see balls.");
+        telemetry.addLine("Driving locked until measured distance calibration is confirmed.");
         telemetry.update();
 
         waitForStart();
@@ -121,11 +126,10 @@ public class BallFollowTestOpMode extends LinearOpMode {
                 if (out.startPath != null) {
                     robot.follower.follow(out.startPath);
                 }
-                if (out.state == BallFollowController.State.STOPPED
-                        && out.stopReason == BallFollowController.StopReason.ABORT) {
+                if (out.state == BallFollowController.State.STOPPED) {
                     robot.breakFollowing();
                 }
-                if (out.state == BallFollowController.State.SEARCHING) {
+                if (out.state != BallFollowController.State.FOLLOWING) {
                     robot.setTeleOpDrive(new DriveVector(0.0, 0.0, 0.0), false, false);
                 }
 
@@ -155,6 +159,16 @@ public class BallFollowTestOpMode extends LinearOpMode {
                         + " attempts=" + robot.vision.getPipelineSwitchAttempts()
                         + " (user-switch toggle re-enables by design, flagged)");
                 telemetry.addData("Detections", out.detectionCount);
+                if (!detections.isEmpty()) {
+                    BallDetection first = detections.get(0);
+                    telemetry.addData("First detection", first);
+                    telemetry.addData("Range preview (in; NaN = uncalibrated)", "%.2f",
+                            IntakeBallPath.estimateForwardDistanceInches(
+                                    first.targetYDegrees, first.targetAreaPercent / 100.0,
+                                    config.path));
+                }
+                telemetry.addData("Distance calibration", DISTANCE_CALIBRATED ? "confirmed" : "LOCKED");
+                telemetry.addData("Planning", out.planningStatus);
                 telemetry.addData("Planned balls", out.plannedBalls);
                 telemetry.addData("End pose", out.endPose == null ? "none"
                         : String.format(Locale.US, "(%.1f, %.1f)",
@@ -174,12 +188,19 @@ public class BallFollowTestOpMode extends LinearOpMode {
     }
 
     private void copyTunables(BallFollowController.Config config) {
+        if (!Double.isFinite(INTAKE_HOLD_AFTER_STOP_SECONDS) || INTAKE_HOLD_AFTER_STOP_SECONDS < 0) {
+            throw new IllegalArgumentException("Intake run-on must be finite and nonnegative");
+        }
         config.reachedToleranceInches = REACHED_TOLERANCE_INCHES;
         config.timeoutSeconds = TIMEOUT_SECONDS;
         config.path.numBalls = NUM_BALLS;
+        config.path.distanceCalibrated = DISTANCE_CALIBRATED;
         config.path.areaDistanceScale = AREA_DISTANCE_SCALE;
         config.path.minTargetArea = MIN_TARGET_AREA_PERCENT / 100.0;
         config.path.minConfidence = MIN_CONFIDENCE;
+        config.path.minForwardDistanceInches = MIN_FORWARD_DISTANCE_INCHES;
+        config.path.maxForwardDistanceInches = MAX_FORWARD_DISTANCE_INCHES;
+        config.path.maxLateralOffsetInches = MAX_LATERAL_OFFSET_INCHES;
         config.path.lensHeightInches = LENS_HEIGHT_INCHES;
         config.path.mountAngleDegrees = MOUNT_ANGLE_DEGREES;
     }
