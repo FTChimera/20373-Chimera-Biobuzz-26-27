@@ -61,7 +61,8 @@ public final class IntakeBallPath {
         /** UNMEASURED v1 value; derived estimate is ~3.1. Calibrate. */
         public double areaDistanceScale = 18.0;
         public double minConfidence = 0.35;
-        public double minTargetArea = 0.01;
+
+        public double minTargetArea = 0.00;
         public double minForwardDistanceInches = 1.0;
         public double maxForwardDistanceInches = 48.0;
         public double maxLateralOffsetInches = 10.0;
@@ -179,7 +180,7 @@ public final class IntakeBallPath {
                 || !Double.isFinite(detection.targetXDegrees)
                 || !Double.isFinite(detection.targetYDegrees)) {
             Hooks.getOpModeManager()
-                    .getActiveOpMode().telemetry.addData(",nofinite or null","");
+                    .getActiveOpMode().telemetry.addData("nofinite or null","");
             return null;
         }
         double confidence = detection.confidencePercent / 100.0;
@@ -192,7 +193,7 @@ public final class IntakeBallPath {
                 || forwardDistance < config.minForwardDistanceInches
                 || forwardDistance > config.maxForwardDistanceInches) {
             Hooks.getOpModeManager()
-                    .getActiveOpMode().telemetry.addData(",=double.isfinite forward distance or not in min or max","");
+                    .getActiveOpMode().telemetry.addData("=double.isfinite forward distance or not in min or max","");
             return null;
         }
 
@@ -202,7 +203,7 @@ public final class IntakeBallPath {
         if (!Double.isFinite(lateralOffset)
                 || Math.abs(lateralOffset) > config.maxLateralOffsetInches) {
             Hooks.getOpModeManager()
-                    .getActiveOpMode().telemetry.addData(",=double.isfinite lateral distance or not in min or max","");
+                    .getActiveOpMode().telemetry.addData("=double.isfinite lateral distance or not in min or max","");
             return null;
         }
 
