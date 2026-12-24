@@ -62,7 +62,7 @@ public final class IntakeBallPath {
         public double areaDistanceScale = 18.0;
         public double minConfidence = 0.35;
         /** Fraction of frame. UNMEASURED v1 gate; likely far too high. */
-        public double minTargetArea = 0.15;
+        public double minTargetArea = 0.01;
         public double minForwardDistanceInches = 1.0;
         public double maxForwardDistanceInches = 48.0;
         public double maxLateralOffsetInches = 10.0;
