@@ -117,6 +117,7 @@ class ThreeSubsystemTester extends TuningOpMode<Boolean> {
             }
             if (useShooter) {
                 shooter.setVelocity(rpm, rpm);
+                shooter.update();
             }
 
             telemetry.addData("Development Input", devType);

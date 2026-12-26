@@ -47,11 +47,13 @@ public class IdealShotCalc implements ShotCalculator {
         }
         double mainTicks = ProjectileShotCalc.ticksPerSecond(launchSpeed, Constants.Shooter.ShotCalc.WHEEL_RADIUS_IN);
         if (ctx.sotm && ctx.velocity != null) {
-            SotmSolver.Solution solution = SotmSolver.solve(
-                    distance, ctx.angleToTarget(),
-                    ctx.velocity.vx, ctx.velocity.vy, ctx.velocity.omega,
-                    ctx.robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
-                    ctx.dt, SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+            SotmSolver.Solution solution = ctx.sotmSolution != null
+                    ? ctx.sotmSolution
+                    : SotmSolver.solve(
+                            distance, ctx.angleToTarget(),
+                            ctx.velocity.vx, ctx.velocity.vy, ctx.velocity.omega,
+                            ctx.robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
+                            ctx.dt, SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
             mainTicks *= solution.launchSpeedRatio;
         }
         double counterTicks = mainTicks * Constants.Shooter.ShotCalc.COUNTER_ROLLER_RATIO;

@@ -18,6 +18,14 @@ public class ShotContext {
     public Field.HiveState hiveState;
     public AllianceColor allianceColor;
     public boolean sotm;
+    /**
+     * Optional SOTM solve already computed this loop (AutoAimerCalculator
+     * solves for heading; the shot calculator needs the same solution's
+     * launch-speed ratio). When set, calculators reuse it instead of
+     * solving a second time per loop. Null = solve in the calculator.
+     * Caller must only pass a solution from the same tick/inputs.
+     */
+    public SotmSolver.Solution sotmSolution;
 
     public double distanceToTarget() {
         validate();
@@ -82,6 +90,7 @@ public class ShotContext {
         copy.allianceColor = allianceColor;
         copy.sotm = sotm;
         copy.dt = dt;
+        copy.sotmSolution = sotmSolution;
         return copy;
     }
 }

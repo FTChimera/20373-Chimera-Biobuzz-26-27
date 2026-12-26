@@ -66,12 +66,26 @@ public class Vision {
      * active pipeline is not the detector pipeline. pipelineSwitch() is a
      * blocking HTTP POST, so it must never run every loop; 750 ms is fast
      * enough to recover from a Limelight that was still booting at start()
-     * and slow enough to stay off the loop's critical path. Retries continue
-     * for the whole OpMode (no attempt cap): if pipeline 1 does not exist
-     * on the Limelight, the attempt counter in the debug string keeps
-     * climbing, which is the visible "stuck" signal.
+     * and slow enough to stay off the loop's critical path.
      */
     public static double PIPELINE_SWITCH_RETRY_MS = 750;
+
+    /**
+     * Cap on pipeline-switch POSTs per mismatch episode (start attempt
+     * included). The POST is blocking and runs on the loop thread before
+     * the follower writes drive powers, so a Limelight stuck on the wrong
+     * pipeline (observed 2026-12-23: active 0, manual web switch needed)
+     * otherwise stalls TeleOp every {@link #PIPELINE_SWITCH_RETRY_MS} for
+     * the whole match — the robot keeps driving the previous stick vector
+     * through each stall. After the cap, no more POSTs this episode:
+     * telemetry shows "stuck ... capped", and a manual web-UI switch
+     * still works (and the user-switch toggle stops re-enabling itself,
+     * since nothing is POSTing). The counter resets when the active
+     * pipeline matches, so a later drop gets a fresh budget. 10 attempts
+     * at 750 ms covers ~7.5 s of Limelight boot. &lt;= 0 means unlimited
+     * (old behavior; dashboard escape hatch for vision test OpModes).
+     */
+    public static int PIPELINE_SWITCH_MAX_ATTEMPTS = 10;
 
     public static double MAX_RESULT_STALENESS_MS = 300;
 
@@ -233,6 +247,8 @@ public class Vision {
     // not yet connected) is retried from update() until the reported
     // active pipeline matches the desired one.
     private int pipelineSwitchAttempts;
+    /** POSTs since the active pipeline last matched; the cap counts these. */
+    private int pipelineSwitchAttemptsSinceMatch;
     private Boolean lastPipelineSwitchPostOk;
     private long lastPipelineSwitchAttemptNanos = Long.MIN_VALUE;
     private List<AprilTagDetection> latestDetections = Collections.emptyList();
@@ -475,6 +491,7 @@ public class Vision {
     /** One pipeline-switch POST, recorded for telemetry. Never throws. */
     private void attemptPipelineSwitch(long nowNanos) {
         pipelineSwitchAttempts++;
+        pipelineSwitchAttemptsSinceMatch++;
         lastPipelineSwitchAttemptNanos = nowNanos;
         try {
             lastPipelineSwitchPostOk =
@@ -492,7 +509,17 @@ public class Vision {
      * explicit clock for tests.
      */
     void ensureDetectorPipeline(long nowNanos) {
-        if (limelight3A == null || getActivePipelineIndex() == getDesiredPipelineIndex()) {
+        if (limelight3A == null) {
+            return;
+        }
+        if (getActivePipelineIndex() == getDesiredPipelineIndex()) {
+            pipelineSwitchAttemptsSinceMatch = 0;
+            return;
+        }
+        if (PIPELINE_SWITCH_MAX_ATTEMPTS > 0
+                && pipelineSwitchAttemptsSinceMatch >= PIPELINE_SWITCH_MAX_ATTEMPTS) {
+            // Capped: a blocking POST every retry interval for the whole
+            // match is loop lag (see PIPELINE_SWITCH_MAX_ATTEMPTS).
             return;
         }
         long retryNanos = (long) (PIPELINE_SWITCH_RETRY_MS * 1_000_000);
@@ -908,7 +935,10 @@ public class Vision {
         if (getActivePipelineIndex() == getDesiredPipelineIndex()) {
             return "ok";
         }
+        boolean capped = PIPELINE_SWITCH_MAX_ATTEMPTS > 0
+                && pipelineSwitchAttemptsSinceMatch >= PIPELINE_SWITCH_MAX_ATTEMPTS;
         return "stuck attempts=" + pipelineSwitchAttempts
+                + (capped ? " capped (no more POSTs; switch manually in web UI)" : "")
                 + " lastPost=" + (lastPipelineSwitchPostOk == null
                         ? "none" : lastPipelineSwitchPostOk ? "ok" : "failed")
                 + " connected=" + (limelight3A != null && limelight3A.isConnected());

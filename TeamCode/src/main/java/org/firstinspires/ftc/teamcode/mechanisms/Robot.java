@@ -35,6 +35,7 @@ import org.firstinspires.ftc.teamcode.util.game.LeaveZone;
 import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.shotcalc.AutoAimerCalculator;
 import org.firstinspires.ftc.teamcode.util.shotcalc.SotmTuning;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmSolver;
 import org.firstinspires.ftc.teamcode.util.shotcalc.SotmVelocityFilter;
 
 import java.util.List;
@@ -83,6 +84,12 @@ public class Robot {
     private double cachedParkTimeEstimateSec =
             Constants.Robot.AutoPark.FALLBACK_START_TIME_REMAINING_SEC;
     private double lastParkEstimateComputeSec = Double.NEGATIVE_INFINITY;
+
+    /** SOTM solution solved by the auto-aim stage THIS tick, handed to
+     * the smart shooter so the coupled solve runs once per loop. Null
+     * when SOTM is off or the auto-aim stage degraded this tick (the
+     * shot calculator then solves itself, as before). */
+    private SotmSolver.Solution sotmSolutionThisTick;
 
     public boolean smartIntakeControl = false;
     public boolean smartShooterControl = false;
@@ -242,6 +249,7 @@ public class Robot {
         runDegradedStage("Vision update", vision::update);
         // A bad pose/alliance must not block manual driving; the shot
         // solve below is what turns the shooter and feed off for it.
+        sotmSolutionThisTick = null;
         runDegradedStage("Auto-aim update", () -> {
             updateHiveStateFromClosestHivePose();
             autoAimerCalculator.setHiveState(field.getHiveState());
@@ -249,6 +257,7 @@ public class Robot {
             sotmVelocityFilter.update(getVelocity(), getHeading());
             autoAimerCalculator.updatePedro(getPose(), getVelocity(), getSotmVelocity(), dt,
                     SotmTuning.RELEASE_DELAY_SEC.get(), Shooter.useSotm.get());
+            sotmSolutionThisTick = autoAimerCalculator.getLastSolution();
         });
 
         // Y released (setAutoAlign not called this loop): drop the
@@ -1104,7 +1113,10 @@ public class Robot {
                 getSotmVelocity(),
                 field.getHiveState(),
                 // Release-delay horizon for pose-at-release, not loop dt.
-                SotmTuning.RELEASE_DELAY_SEC.get()
+                SotmTuning.RELEASE_DELAY_SEC.get(),
+                // Heading solve from this tick's auto-aim stage: reuse
+                // its ratio instead of solving a second time per loop.
+                sotmSolutionThisTick
         );
     }
 

@@ -47,11 +47,15 @@ public class TableShotCalc implements ShotCalculator {
             // that cannot be made degrades to 0 ticks ("do not shoot")
             // instead of throwing — the shooter loop calls this with
             // no guard. Heading third: AutoAimerCalculator.updatePedro.
-            SotmSolver.Solution solution = SotmSolver.solve(
-                    distanceToTarget, ctx.angleToTarget(),
-                    ctx.velocity.vx, ctx.velocity.vy, ctx.velocity.omega,
-                    ctx.robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
-                    ctx.dt, SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+            // Reuse the auto-aimer's same-tick solve when provided:
+            // heading and wheel speed then come from one solve, not two.
+            SotmSolver.Solution solution = ctx.sotmSolution != null
+                    ? ctx.sotmSolution
+                    : SotmSolver.solve(
+                            distanceToTarget, ctx.angleToTarget(),
+                            ctx.velocity.vx, ctx.velocity.vy, ctx.velocity.omega,
+                            ctx.robotPose.heading(), SotmTuning.INHERITANCE_GAIN.get(),
+                            ctx.dt, SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
             debug += ("\nsotm ratio: ") + (solution.launchSpeedRatio)
                     + (" tof: ") + (solution.flightTimeSec);
             mainVelocity *= solution.launchSpeedRatio;

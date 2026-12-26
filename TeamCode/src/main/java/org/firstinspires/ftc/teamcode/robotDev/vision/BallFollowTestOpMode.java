@@ -40,14 +40,15 @@ import java.util.Locale;
  * at most 3 in lateral, and a 5-second timeout. These are test limits,
  * not a measured calibration or a follower speed limit.
  *
- * <p>Pipeline flag (2026-12-23, not fixed): init/start re-enable the
- * Limelight web UI user-pipeline-switch (ignoreNT) toggle and active
- * pipeline can sit at 0 until switched manually in the web UI;
- * disabling the toggle re-enables itself while code runs. That is
- * Vision's retry POSTing /pipeline-switch?index=1 every 750 ms while
- * active != desired — the endpoint itself sets user-switching mode.
- * Telemetry shows attempts/lastPost so the state is visible; see
- * Vision.ensureDetectorPipeline.
+ * <p>Pipeline note (2026-12-23, capped 2026-12-26): init/start re-enable
+ * the Limelight web UI user-pipeline-switch (ignoreNT) toggle and active
+ * pipeline can sit at 0 until switched manually in the web UI. Vision's
+ * retry POSTs /pipeline-switch?index=1 every 750 ms while active !=
+ * desired — the endpoint itself sets user-switching mode — but only up
+ * to Vision.PIPELINE_SWITCH_MAX_ATTEMPTS, then it stops POSTing (the
+ * uncapped retry was TeleOp loop lag), so after the cap a manual web
+ * switch sticks and the toggle no longer re-enables itself. Telemetry
+ * shows attempts/lastPost/capped; see Vision.ensureDetectorPipeline.
  */
 @Config
 @Utility(name = "Ball Follow Test",
@@ -157,7 +158,7 @@ public class BallFollowTestOpMode extends LinearOpMode {
                                 + robot.vision.getDesiredPipelineIndex());
                 telemetry.addData("Pipeline switch", robot.vision.getPipelineSwitchState()
                         + " attempts=" + robot.vision.getPipelineSwitchAttempts()
-                        + " (user-switch toggle re-enables by design, flagged)");
+                        + " (POSTs cap out; then manual web switch sticks)");
                 telemetry.addData("Detections", out.detectionCount);
                 if (!detections.isEmpty()) {
                     BallDetection first = detections.get(0);

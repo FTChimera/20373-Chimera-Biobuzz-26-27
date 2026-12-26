@@ -26,6 +26,7 @@ import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculator;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotContext;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotSolution;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmSolver;
 import com.rmsftc.utils.config.vars.Var;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 
@@ -131,21 +132,31 @@ public class Shooter {
                 new DoubleBangBangConstants(1, 0, 0, 0), 600, clock);
     }
 
-    /** Sets velocity of both motors in ticks per second */
+    /**
+     * Sets velocity targets of both motors in ticks per second. Does NOT
+     * run the controllers: {@link #update()} (called once per loop by
+     * Robot.update, or explicitly by dev OpModes) applies them. The old
+     * version updated here AND in update(), so smart-shooter loops ran
+     * each flywheel controller twice — double velocity reads, double
+     * voltage-sensor sweeps, on the loop thread.
+     */
     public void setVelocity(int mainTicksPerSecond, int counterRollerTicksPerSecond) {
         if (mainTicksPerSecond < 0 || counterRollerTicksPerSecond < 0) {
             throw new IllegalArgumentException("Shooter velocity must be nonnegative ticks per second.");
         }
         mainMotor.setVelocity(mainTicksPerSecond);
-        mainMotor.update();
         counterRoller.setVelocity(counterRollerTicksPerSecond);
-        counterRoller.update();
         target_main_velocity = mainTicksPerSecond;
         target_counter_velocity = counterRollerTicksPerSecond;
         panicking = false;
         reversing = false;
     }
 
+    /**
+     * Full power both motors, applied immediately (not a per-loop path:
+     * smart updates are skipped while panicking, so this is not the
+     * double update setVelocity had).
+     */
     public void panic() {
         mainMotor.setPower(1);
         mainMotor.update();
@@ -173,6 +184,18 @@ public class Shooter {
     public void solveAndSetVelocity
             (Pose robotPosition, Velocity velocity, Field.HiveState hiveState, double deltaTime)
     {
+        solveAndSetVelocity(robotPosition, velocity, hiveState, deltaTime, null);
+    }
+
+    /**
+     * As above, reusing a SOTM solution already solved this loop (the
+     * auto-aimer's heading solve) so the coupled solve runs once per
+     * loop, not twice. Null solves in the shot calculator as before.
+     */
+    public void solveAndSetVelocity
+            (Pose robotPosition, Velocity velocity, Field.HiveState hiveState, double deltaTime,
+             SotmSolver.Solution sotmSolution)
+    {
         boolean velocitySet = false;
         try {
             panicking = false;
@@ -184,6 +207,7 @@ public class Shooter {
             context.hiveState = hiveState;
             context.allianceColor = color;
             context.sotm = useSotm.get();
+            context.sotmSolution = context.sotm ? sotmSolution : null;
             distToGoal = context.distanceToTarget();
             ShotSolution solution = shotCalculator.calculateShot(context);
             // Same percentage preserves the table's counter-roller relationship.

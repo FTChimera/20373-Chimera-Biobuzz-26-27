@@ -370,4 +370,29 @@ public class FlywheelSimulationTest {
             assertEquals(0.2832, controller.getOutput(), 1e-12);
         }
     }
+
+    @Test public void setVelocityDoesNotUpdateAndOneUpdateReadsVelocityOnce() {
+        ShooterRig rig = new ShooterRig();
+        int mainReads = rig.main.getCallCount("getVelocity");
+        int counterReads = rig.counter.getCallCount("getVelocity");
+        int mainWrites = rig.main.getPowerWriteCount();
+        // Setting targets must not run the controllers (the old double
+        // update): no velocity reads, no power writes until update().
+        rig.shooter.setVelocity(1200, 900);
+        assertEquals(mainReads, rig.main.getCallCount("getVelocity"));
+        assertEquals(counterReads, rig.counter.getCallCount("getVelocity"));
+        assertEquals(mainWrites, rig.main.getPowerWriteCount());
+
+        simulation.clock.add(20_000_000);
+        rig.shooter.update();
+        assertEquals("one velocity read per motor per update",
+                mainReads + 1, rig.main.getCallCount("getVelocity"));
+        assertEquals(counterReads + 1, rig.counter.getCallCount("getVelocity"));
+
+        // Panic/reverse stay immediate (safety paths, not per-loop).
+        rig.shooter.panic();
+        assertEquals(1, rig.main.getPower(), 0);
+        rig.shooter.reverseOuttake();
+        assertEquals(-1, rig.main.getPower(), 0);
+    }
 }

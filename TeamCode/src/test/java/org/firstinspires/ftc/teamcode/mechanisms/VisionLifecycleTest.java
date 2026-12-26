@@ -395,4 +395,48 @@ public class VisionLifecycleTest {
             }
         }
     }
+
+    @Test public void pipelineRetryCapsOutInsteadOfPostingAllMatch() {
+        int savedCap = Vision.PIPELINE_SWITCH_MAX_ATTEMPTS;
+        Vision.PIPELINE_SWITCH_MAX_ATTEMPTS = 3;
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                when(vision.limelight3A.pipelineSwitch(anyInt())).thenReturn(true);
+                vision.start(); // attempt 1, active still unknown (-1)
+                long step = (long) (Vision.PIPELINE_SWITCH_RETRY_MS * 1_000_000) + 1;
+                long t0 = Clock.SYSTEM.nowNanos();
+                vision.ensureDetectorPipeline(t0 + step);
+                vision.ensureDetectorPipeline(t0 + 2 * step);
+                assertEquals(3, vision.getPipelineSwitchAttempts());
+                // Capped: further retries never POST again this episode,
+                // so TeleOp does not stall on a blocking POST all match.
+                vision.ensureDetectorPipeline(t0 + 100 * step);
+                vision.ensureDetectorPipeline(t0 + 200 * step);
+                assertEquals(3, vision.getPipelineSwitchAttempts());
+                assertTrue(vision.getPipelineSwitchState().contains("capped"));
+
+                // Manual web switch lands: match resets the budget, so a
+                // later drop to the wrong pipeline retries again.
+                com.qualcomm.hardware.limelightvision.LLResult good =
+                        mock(com.qualcomm.hardware.limelightvision.LLResult.class);
+                when(good.getPipelineIndex())
+                        .thenReturn(Vision.DETECTOR_PIPELINE_INDEX);
+                when(vision.limelight3A.getLatestResult()).thenReturn(good);
+                vision.update();
+                assertEquals("ok", vision.getPipelineSwitchState());
+                com.qualcomm.hardware.limelightvision.LLResult bad =
+                        mock(com.qualcomm.hardware.limelightvision.LLResult.class);
+                when(bad.getPipelineIndex()).thenReturn(0);
+                when(vision.limelight3A.getLatestResult()).thenReturn(bad);
+                vision.update(); // polls bad result; retry interval not yet met
+                vision.ensureDetectorPipeline(t0 + 300 * step);
+                assertEquals(4, vision.getPipelineSwitchAttempts());
+            } finally {
+                vision.stop();
+            }
+        } finally {
+            Vision.PIPELINE_SWITCH_MAX_ATTEMPTS = savedCap;
+        }
+    }
 }

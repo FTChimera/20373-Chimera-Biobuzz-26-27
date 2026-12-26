@@ -32,6 +32,9 @@ public class RobotTestRigTest {
             assertEquals(1, rig.hardwareMap.voltageSensor.size());
             assertEquals(12, robot.getBatteryVoltage(), 0);
             robot.shooter.setVelocity(1000, 800);
+            // setVelocity only sets targets now (single-update); the
+            // controller applies voltage compensation in update().
+            robot.shooter.update();
             assertVoltageScale(robot, 1.0 / 12);
 
             voltage[0] = 9.6;

@@ -220,6 +220,33 @@ public class ShotCalculatorTest {
         assertTrue(clamped.flywheelTicksPerSecond > 0.0);
     }
 
+    @Test
+    public void precomputedSotmSolutionIsReusedNotResolved() {
+        // Moving toward the goal: a fresh solve scales ticks down.
+        ShotContext context = pollenContext(new Pose(10, 60, 0));
+        context.sotm = true;
+        context.velocity = new Velocity(30, 0, 0);
+        context.dt = 0.15;
+        ShotSolution resolved = ShotCalculator.table().calculateShot(context);
+
+        // Same context, but carrying the auto-aimer's same-tick solve
+        // for a stationary robot (ratio 1): if the calculator re-solved
+        // it would reproduce `resolved`; reusing gives unscaled table
+        // ticks at the release distance instead.
+        Pose release = context.poseAtRelease();
+        double distance = release.distance(context.targetPose());
+        context.sotmSolution = SotmSolver.solve(distance, 0.0, 0, 0, 0, 0,
+                SotmTuning.INHERITANCE_GAIN.get(), context.dt,
+                SotmTuning.MAX_LAUNCH_SPEED_RATIO.get());
+        assertEquals(1.0, context.sotmSolution.launchSpeedRatio, 1e-9);
+        ShotSolution reused = ShotCalculator.table().calculateShot(context);
+        assertEquals(tableSpeed(Constants.Shooter.Table.shooterMap, distance),
+                reused.flywheelTicksPerSecond, 1e-9);
+        assertTrue("fresh solve would have scaled ticks",
+                Math.abs(resolved.flywheelTicksPerSecond
+                        - reused.flywheelTicksPerSecond) > 1.0);
+    }
+
     private ShotContext pollenContext(Pose robotPose) {
         ShotContext context = new ShotContext();
         context.robotPose = robotPose;

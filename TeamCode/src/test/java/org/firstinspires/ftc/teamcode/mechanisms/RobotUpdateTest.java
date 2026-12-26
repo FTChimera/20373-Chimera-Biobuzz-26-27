@@ -278,7 +278,7 @@ public class RobotUpdateTest {
             robot.update();
             rig.assertOneTick(intake, shooter, robot.debug);
             verify(robot.shooter, times(shooter ? 1 : 0))
-                    .solveAndSetVelocity(any(), any(), any(), anyDouble());
+                    .solveAndSetVelocity(any(), any(), any(), anyDouble(), any());
             if (!robot.debug) {
                 robot.telemetry.update();
                 assertTrue(rig.telemetry.latest().entries.isEmpty());
