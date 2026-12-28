@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.rmsftc.cmd1.cmd.Command;
 
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
@@ -25,6 +26,9 @@ import org.firstinspires.ftc.teamcode.planners.tree.GardenSoloLegSelector;
  * auto's own. The shoot phases, the tip model and the plain tag rule
  * are the tree's, reused unchanged.
  */
+
+@Deprecated
+@Disabled
 @Autonomous(name = "Garden Solo Autonomous", group = Constants.COMPETITION_GROUP, preselectTeleOp = MainTeleOp.NAME)
 public class GardenSoloAuto extends PathPlannerOpMode {
     private GardenSoloLegSelector selector;
