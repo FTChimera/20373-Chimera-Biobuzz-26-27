@@ -6,9 +6,7 @@ import com.rmsftc.cmd1.cmd.Command;
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
-import org.firstinspires.ftc.teamcode.planners.modules.FromShootGardenPose;
-import org.firstinspires.ftc.teamcode.planners.modules.FromShootLoadingPose;
-import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPose;
+import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
 
 /**
  * Garden solo auto, partner variant: garden start, shoot preloads,
@@ -19,9 +17,18 @@ import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPose;
  * shoots at garden -- west flower intake and garden shoot, then park.
  * This fixed sequence is the partner variant of GardenSoloAuto; the
  * dynamic cycle auto picks the same partner leg for its
- * loading-to-garden step. The north flower shoot at loading is the
- * second cycle that tips the hive; the garden preload shoot is the
- * first (untipped) cycle.
+ * loading-to-garden step.
+ *
+ * <p>Every leg is a {@link SideSwitchShoot} leg with a fixed intended
+ * side, so each shoot ending runs the tree decision instead of the
+ * plain lineup wait: if no alliance tag is seen at the intended side
+ * (the hive did not tip -- e.g. preloads left it at 1 pollen + 3
+ * nectar, so the scoring face still faces garden), the leg switches
+ * to the other side and feeds there within the switch budget, or
+ * blind-feeds when the budget does not fit. TreeState tracks the
+ * side actually shot from, so the following leg's delegate adapts to
+ * wherever the previous leg ended. Preloads use the tree version so
+ * the state is written before the first runtime leg reads it.
  */
 @Autonomous(name = "Garden Solo Autonomous (Partner)", group = Constants.COMPETITION_GROUP, preselectTeleOp = MainTeleOp.NAME)
 public class GardenSoloAutoPartner extends PathPlannerOpMode {
@@ -32,10 +39,10 @@ public class GardenSoloAutoPartner extends PathPlannerOpMode {
     @Override
     protected Command buildPlan() {
         return sequence(
-                new FromStartGardenPose.ShootPreloads(robot),
-                new FromShootGardenPose.ToIntakeGardenToLoading(robot),
-                new FromShootLoadingPose.ToIntakeFromNorthFlower(robot),
-                new FromShootLoadingPose.ToIntakePartnerPreloadsToGarden(robot),
-                new FromShootGardenPose.ToIntakeFromWestFlower(robot));
+                new SideSwitchShoot.ShootPreloads(robot, state),
+                new SideSwitchShoot.Garden(robot, state, Position.LOADING_SHOOT),
+                new SideSwitchShoot.NorthFlower(robot, state, Position.LOADING_SHOOT),
+                new SideSwitchShoot.PartnerPreloads(robot, state, Position.GARDEN_SHOOT),
+                new SideSwitchShoot.WestFlower(robot, state, Position.GARDEN_SHOOT));
     }
 }
