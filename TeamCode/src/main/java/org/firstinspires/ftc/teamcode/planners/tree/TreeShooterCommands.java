@@ -244,6 +244,7 @@ public final class TreeShooterCommands {
         // the decision lines used to be added only on the deciding
         // tick, so a FEED-phase snapshot showed no decision, pose
         // error, or budget at all (2026-12-20 ftcsim report).
+        private long phaseStarted;
         private VisionDecision lastDecision;
         private double lastPositionError = Double.NaN;
         private double lastSwitchBudgetSec = Double.NaN;
@@ -298,6 +299,7 @@ public final class TreeShooterCommands {
             }
             robot.follower.hold(hold);
             settle = new SettleWindow(robot.clock.nowNanos(), Constants.Tree.Shoot.SHOOT_SETTLE_MS);
+            phaseStarted = robot.clock.nowNanos();
             phase = Phase.SETTLE;
         }
 
@@ -320,12 +322,23 @@ public final class TreeShooterCommands {
                             settledAt(robot, TreeState.poseFor(shotSide), Constants.Tree.Shoot.POSITION_TOLERANCE_IN), now);
                     if (!poseSettled && !settle.timedOut(now)) return;
                     if (!poseSettled) warn("Pose/heading/velocity settle timeout; planned batch will still be attempted");
+                    robot.recordLegTiming(String.format(
+                            "Tree shoot %s settle: %.0f ms settled=%s",
+                            intendedSide, elapsedMs(now, phaseStarted), poseSettled));
+                    phaseStarted = now;
                     // The wait window starts here, after the approach/turn,
                     // so the camera gets the bounded lineup wait from this side.
                     visionStart = now;
                     phase = Phase.VISION;
                     break;
                 case VISION:
+                    // Overlap auto-align with the vision wait
+                    // (2026-12-28): heading moves to the aim heading
+                    // while tags are read, instead of serially in
+                    // ShotCommand after the decision. Aim faces the
+                    // hive, so tags stay in view; ShotCommand still
+                    // re-gates align dwell + up-to-speed before feed.
+                    if (robot.shooter.hasNonzeroVelocityTarget()) robot.setAutoAlign();
                     // Plain rule on the latest result: any alliance tag
                     // shoots from this side. The result may be a stale
                     // pre-arrival frame; that is the accepted risk of the
@@ -339,6 +352,10 @@ public final class TreeShooterCommands {
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
                             switched, positionError, allowSideSwitch, recovered);
                     if (decision == VisionDecision.WAIT) return;
+                    robot.recordLegTiming(String.format(
+                            "Tree shoot %s vision: %.0f ms decision=%s tag=%s",
+                            intendedSide, elapsedMs(now, phaseStarted), decision, tagSeen));
+                    phaseStarted = now;
                     // Decision inputs on telemetry, kept in fields so
                     // they survive into later phases: a blind feed here
                     // has three different causes (tag rule, pose,
@@ -413,6 +430,9 @@ public final class TreeShooterCommands {
                     break;
                 case FEED:
                     if (feed.execute()) return;
+                    robot.recordLegTiming(String.format(
+                            "Tree shoot %s feed: %.0f ms outcome=%s",
+                            intendedSide, elapsedMs(now, phaseStarted), feed.outcome()));
                     // Decision error was captured at the VISION decision
                     // (lastPositionError, for this shot side: a switch or
                     // recovery re-decides and overwrites it). Arrival

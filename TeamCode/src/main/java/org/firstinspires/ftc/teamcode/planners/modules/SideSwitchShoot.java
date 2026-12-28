@@ -144,7 +144,10 @@ public final class SideSwitchShoot {
     /** Shared garden-intake leg: intake on the way out, return, then the tree shoot.
      * Outbound follow timeout comes from the delegate plain leg, so the
      * crossed loading-to-garden outbound keeps its longer bound here
-     * too; the return stays at SHOOT_APPROACH_TIMEOUT_MS (10 s). */
+     * too; the return is capped at GARDEN_RETURN_TIMEOUT_MS (6 s,
+     * matching the delegate bound) and may early-end at the
+     * completion threshold when close to the shoot pose
+     * (2026-12-28 speed cuts). */
     private static Command gardenIntake(Robot robot, TreeState state, Supplier<Path> toGarden,
                                         Supplier<Path> back, double outboundFollowTimeoutMs,
                                         Position intendedSide) {
@@ -152,32 +155,30 @@ public final class SideSwitchShoot {
                 Commands.runOnce(robot.intake::setFullPower),
                 DrivetrainCommands.followForIntake(robot, "SideSwitch garden intake", toGarden, outboundFollowTimeoutMs, Constants.Timings.gardenIntakeTimeMs, robot.clock),
                 ShooterCommands.warmUpArducam(robot),
-                DrivetrainCommands.followWithTimeout(robot, "SideSwitch garden return", back, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock),
+                DrivetrainCommands.followWithTimeoutEarlyEnd(robot, "SideSwitch garden return", back, Constants.Tree.Shoot.GARDEN_RETURN_TIMEOUT_MS, robot.clock),
                 TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.GARDEN))
                 .finallyDo(() -> ShooterCommands.releaseArducam(robot));
     }
 
     /**
-     * Shared flower leg: turn to the flower, intake out and back, align
-     * to the shoot heading, then the tree shoot. The final align turn
-     * mirrors the plain legs: the short returns end facing the flower,
-     * so turn to the shoot heading before shooting instead of shooting
-     * while still rotating; on the long crossed returns the path
-     * already arrives at the shoot heading and the turn only settles.
-     * Follow timeouts come from the delegate plain leg, so crossed
-     * segments keep their longer bound here too.
+     * Shared flower leg: intake out and back, then the tree shoot.
+     * No turn-in-place steps (2026-12-28 speed cuts): the delegate
+     * paths blend heading while driving -- outbound arrives facing
+     * the flower for collection, returns arrive at the shoot
+     * heading -- so the two 180-degree turns are gone. The tree
+     * shoot's settle phase still gates pose/heading/velocity before
+     * vision/feed. Follow timeouts come from the delegate plain
+     * leg, so crossed segments keep their longer bound here too.
      */
     private static Command flowerIntake(Robot robot, TreeState state, Supplier<Path> toFlower,
-                                        Supplier<Path> back, double flowerHeading, double shootHeading,
+                                        Supplier<Path> back,
                                         double outboundFollowTimeoutMs, double returnFollowTimeoutMs,
                                         Position intendedSide, TreeState.IntakeArea intakeArea) {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
-                DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, flowerHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                Commands.parallel(DrivetrainCommands.followForIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                Commands.parallel(DrivetrainCommands.followForIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                 ShooterCommands.warmUpArducam(robot),
                 Commands.parallel(DrivetrainCommands.followWithTimeout(robot, "SideSwitch flower return", back, returnFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
                 .finallyDo(() -> {
                     robot.intake.setDeployed(false);
@@ -388,7 +389,6 @@ public final class SideSwitchShoot {
         protected Command buildCommand() {
             requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
-                    Constants.IntakePoses.westFlower.heading(), shootPose(intendedSide).heading(),
                     delegate.outboundFollowTimeoutMs(), delegate.returnFollowTimeoutMs(),
                     intendedSide, TreeState.IntakeArea.WEST_FLOWER);
         }
@@ -434,7 +434,6 @@ public final class SideSwitchShoot {
         protected Command buildCommand() {
             requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
-                    Constants.IntakePoses.northFlower.heading(), shootPose(intendedSide).heading(),
                     delegate.outboundFollowTimeoutMs(), delegate.returnFollowTimeoutMs(),
                     intendedSide, TreeState.IntakeArea.NORTH_FLOWER);
         }

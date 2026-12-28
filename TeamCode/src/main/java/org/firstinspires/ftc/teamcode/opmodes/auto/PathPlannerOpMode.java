@@ -172,6 +172,10 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         // completion-triggered action, so "flower didnt deploy"
         // (2026-12-28) is only diagnosable if the commanded state is
         // visible while the leg runs.
+        java.util.List<String> legTimings = robot.legTimings();
+        for (int i = 0; i < legTimings.size(); i++) {
+            robot.telemetry.addData("Leg timing " + i, legTimings.get(i));
+        }
         robot.telemetry.addData("Deployer commanded",
                 robot.intake.isDeployed() ? "DEPLOYED" : "STOWED");
         if (state.controlPathAborted()) {

@@ -27,6 +27,71 @@ fun fastInterpolationDegraded(endHeading: Double, change: Double, reverse: Boole
         .until(1.0, Interpolator.constant(endHeading))
 }
 
+/** Shortest-arc heading blend: [startHeading] at fraction 0,
+ * [endHeading] at fraction 1, clamped outside. Pure; tested. */
+fun blendedHeadingAt(startHeading: Double, endHeading: Double, fraction: Double): Double {
+    val f = fraction.coerceIn(0.0, 1.0)
+    val delta = atan2(sin(endHeading - startHeading), cos(endHeading - startHeading))
+    return startHeading + delta * f
+}
+
+/**
+ * Tangent heading until [blendStart] (path completion), then a smooth
+ * shortest-arc blend to [endHeading] by [blendEnd], constant after.
+ * Replaces the tangent-then-snap of fastInterpolationDegraded on the
+ * Partner return legs (2026-12-28 speed cuts): the snap at t=0.8 left
+ * the robot facing the corner if the follow timed out or heading
+ * lagged, and the settle/turn after arrival paid for the swing.
+ * Blending from t=0.5 arrives facing the shoot heading.
+ */
+@JvmOverloads
+fun blendedTangentHeading(
+    endHeading: Double,
+    reverse: Boolean,
+    blendStart: Double = Constants.Values.headingBlendStartTValue,
+    blendEnd: Double = Constants.Values.headingBlendEndTValue
+): Interpolator {
+    return object : Interpolator {
+        override fun isGeometric(): Boolean = true
+        override fun interpolate(curve: Curve, t: Double): Double {
+            val completion = curve.pathCompletion(t)
+            fun tangentAt(tt: Double): Double {
+                val d = curve.derivative(tt)
+                val heading = if (d.magnitude() < 1e-9) endHeading else d.theta()
+                return if (reverse) heading + Math.PI else heading
+            }
+            if (completion <= blendStart) return tangentAt(t)
+            if (completion >= blendEnd) return endHeading
+            val boundary = tangentAt(curve.parameter(blendStart))
+            val local = (completion - blendStart) / (blendEnd - blendStart)
+            return blendedHeadingAt(boundary, endHeading, local)
+        }
+    }
+}
+
+/**
+ * Linear heading blend from [startHeading] to [endHeading], complete
+ * by [blendEnd] path completion and constant after. Flower legs use
+ * it to turn while driving instead of turn-in-place steps
+ * (2026-12-28): outbound blends shoot heading -> flower heading
+ * (arrives facing the flower for collection), short returns blend
+ * flower heading -> shoot heading (arrives facing the hive).
+ */
+@JvmOverloads
+fun linearHeadingBlend(
+    startHeading: Double,
+    endHeading: Double,
+    blendEnd: Double = Constants.Values.flowerHeadingBlendEndTValue
+): Interpolator {
+    return object : Interpolator {
+        override fun isGeometric(): Boolean = true
+        override fun interpolate(curve: Curve, t: Double): Double {
+            val completion = curve.pathCompletion(t)
+            return blendedHeadingAt(startHeading, endHeading, completion / blendEnd)
+        }
+    }
+}
+
 fun fastInterpolation(pos1: Pose, pos2: Pose): Interpolator {
     return fastInterpolation(pos1, pos2, Constants.Values.fastInterpolationStartTValue, Constants.Values.fastInterpolationEndTValue)
 }
@@ -140,7 +205,10 @@ object Constants {
 
     object Timings {
         const val gardenIntakeTimeMs = 700
-        const val flowerIntakeTime = 2
+        // Flower collection dwell at the flower. Cut 2000 -> 1200 ms
+        // (2026-12-28, Shlok's pick): collection at 1.2 s is the
+        // on-robot check; raise back if balls are left behind.
+        const val flowerIntakeTimeMs = 1200L
         // Flower legs get timeouts so a robot wedged at the flower (deployer
         // disabled) cannot hang the whole auto on one follow/turn.
         const val flowerFollowTimeoutMs = 3500
@@ -188,6 +256,21 @@ object Constants {
         const val fastInterpolationEndTValue = 0.9
 
         const val gardenIntakeConstantTValue = 0.8
+        // Heading blend window on Partner return legs: tangent until
+        // 0.5 completion, blended to the shoot heading by 0.95
+        // (2026-12-28; was a snap at gardenIntakeConstantTValue 0.8).
+        const val headingBlendStartTValue = 0.5
+        const val headingBlendEndTValue = 0.95
+        // Flower heading blend completes by this completion, so the
+        // robot faces the flower before collection / the hive before
+        // the shoot ending, with the last stretch constant-heading.
+        const val flowerHeadingBlendEndTValue = 0.7
+        // Completion-threshold follow end (garden return): stop the
+        // follow at this completion IF also within
+        // followEarlyEndDistanceIn of the end pose; settle absorbs
+        // the tail crawl. Both gates, never completion alone.
+        const val followEarlyEndCompletion = 0.95
+        const val followEarlyEndDistanceIn = 6.0
         const val gardenIntakeMaxPowerSetChangeTValue = 0.7
         // drive powers
         const val gardenIntakeMaxPowerSetChangeNewPower = 0.5
@@ -757,13 +840,23 @@ object Constants {
             // the switch decision so late that the park interrupt
             // cancels it -- the robot never switches. The settle phase
             // before VISION adds up to SHOOT_SETTLE_MS on top.
-            const val VISION_WAIT_MS = 2000.0
+            // Cut 2000 -> 1500 (2026-12-28 speed cuts): camera warmed
+            // on approach, tags normally <1 s; the no-tag switch
+            // decision is the only path that pays the full wait.
+            const val VISION_WAIT_MS = 1500.0
             const val SETTLE_DWELL_MS = 150.0
             const val POSITION_TOLERANCE_IN = 2.0
             const val HEADING_TOLERANCE_DEG = 3.0
             const val LINEAR_SPEED_TOLERANCE_IN_PER_SEC = 2.0
             const val ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC = 5.0
             const val SHOOT_APPROACH_TIMEOUT_MS = 10000.0
+            // Garden-intake return timeout in the tree leg. Cut
+            // 10000 (SHOOT_APPROACH) -> 6000 (2026-12-28), matching
+            // the plain delegate's longCrossedFollowTimeoutMs bound
+            // for the 135.3 in return: a slow return no longer burns
+            // 10 s before settle/vision. Preload approach and
+            // recovery keep SHOOT_APPROACH_TIMEOUT_MS.
+            const val GARDEN_RETURN_TIMEOUT_MS = 6000.0
             // Conservative approach speed for budgeting the one
             // recovery drive back to the shoot pose when an approach
             // leg times out short of it (past the 7 in switch

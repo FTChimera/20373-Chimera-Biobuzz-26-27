@@ -28,6 +28,11 @@ public class DrivetrainCommands {
         private final Clock clock;
         private final String label;
         private final Consumer<String> onTimeout;
+        private final Consumer<String> onTiming;
+        private final double earlyEndCompletion;
+        private final double earlyEndDistanceIn;
+        private boolean earlyEnded;
+        private boolean timingRecorded;
         private boolean timeoutLatched;
         private Pose target;
         private long runId;
@@ -41,13 +46,22 @@ public class DrivetrainCommands {
                       double dwellMs, boolean stopOnCompletion, boolean strict,
                       double[] tolerances, Clock clock) {
             this(follower, pathSupplier, timeoutMs, dwellMs, stopOnCompletion, strict,
-                    tolerances, clock, null, null);
+                    tolerances, clock, null, null, null, 1.0, 0);
         }
 
         FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
                       double dwellMs, boolean stopOnCompletion, boolean strict,
                       double[] tolerances, Clock clock, String label,
                       Consumer<String> onTimeout) {
+            this(follower, pathSupplier, timeoutMs, dwellMs, stopOnCompletion, strict,
+                    tolerances, clock, label, onTimeout, null, 1.0, 0);
+        }
+
+        FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
+                      double dwellMs, boolean stopOnCompletion, boolean strict,
+                      double[] tolerances, Clock clock, String label,
+                      Consumer<String> onTimeout, Consumer<String> onTiming,
+                      double earlyEndCompletion, double earlyEndDistanceIn) {
             this.follower = Objects.requireNonNull(follower);
             this.pathSupplier = Objects.requireNonNull(pathSupplier);
             this.timeoutMs = timeoutMs;
@@ -58,6 +72,9 @@ public class DrivetrainCommands {
             this.clock = Objects.requireNonNull(clock);
             this.label = label;
             this.onTimeout = onTimeout;
+            this.onTiming = onTiming;
+            this.earlyEndCompletion = earlyEndCompletion;
+            this.earlyEndDistanceIn = earlyEndDistanceIn;
             addRequirements(follower);
         }
 
@@ -66,6 +83,8 @@ public class DrivetrainCommands {
             dwelling = false;
             degraded = false;
             timeoutLatched = false;
+            earlyEnded = false;
+            timingRecorded = false;
             started = clock.nowNanos();
             boolean initialized = false;
             try {
@@ -95,7 +114,20 @@ public class DrivetrainCommands {
             if (strict && follower.idle() && pathCompleted) follower.hold(target);
             long now = clock.nowNanos();
             if (!dwelling) {
-                boolean ready = follower.hasPathProgress() && follower.atParametricEnd()
+                // Completion-threshold end (2026-12-28): at/after the
+                // early-end completion AND within the early-end
+                // distance of the target, the tail crawl is skipped
+                // and settle absorbs the rest. Both gates required;
+                // strict settled follows never early-end.
+                boolean earlyEnd = !strict && earlyEndCompletion < 1.0
+                        && follower.hasPathProgress()
+                        && target != null
+                        && earlyEndReady(follower.completion(),
+                                follower.localizer.pose().distance(target),
+                                earlyEndCompletion, earlyEndDistanceIn);
+                if (earlyEnd) earlyEnded = true;
+                boolean ready = (earlyEnd
+                        || (follower.hasPathProgress() && follower.atParametricEnd()))
                         && (!strict || follower.isPoseSettled(target,
                         tolerances[0], tolerances[1], tolerances[2], tolerances[3]));
                 if (!ready && elapsedMs(now, started) < timeoutMs) return;
@@ -137,6 +169,17 @@ public class DrivetrainCommands {
         }
 
         @Override public void end(EndCondition condition) {
+            if (!timingRecorded && onTiming != null) {
+                timingRecorded = true;
+                onTiming.accept(String.format(
+                        "%s: %.0f ms, completion %.2f%s%s%s",
+                        label == null ? "follow" : label,
+                        elapsedMs(clock.nowNanos(), started),
+                        follower.completion(),
+                        dwellMs > 0 ? String.format(" (dwell %.0f ms)", dwellMs) : "",
+                        earlyEnded ? " early-end" : "",
+                        timeoutLatched ? " TIMEOUT" : ""));
+            }
             follower.finishPathCommand(runId);
             if (degraded || condition == EndCondition.INTERRUPTED || stopOnCompletion
                     || !follower.atParametricEnd()) {
@@ -145,6 +188,14 @@ public class DrivetrainCommands {
                 follower.hold(target);
             }
         }
+    }
+
+    /** Pure early-end gate: both completion and distance must pass. */
+    public static boolean earlyEndReady(double completion, double distanceIn,
+                                 double earlyEndCompletion, double earlyEndDistanceIn) {
+        return Double.isFinite(completion) && Double.isFinite(distanceIn)
+                && completion >= earlyEndCompletion
+                && distanceIn <= earlyEndDistanceIn;
     }
 
     static class TurnCommand extends Command {
@@ -226,7 +277,24 @@ public class DrivetrainCommands {
                                             Supplier<Path> pathSupplier, double timeoutMs, Clock clock) {
         requireDuration(timeoutMs);
         return new FollowCommand(robot.follower, pathSupplier, timeoutMs, 0, false, false,
-                null, clock, label, robot::latchFollowTimeout);
+                null, clock, label, robot::latchFollowTimeout, robot::recordLegTiming,
+                1.0, 0);
+    }
+
+    /**
+     * As {@link #followWithTimeout(Robot, String, Supplier, double, Clock)}
+     * but the follow may end at the early-end completion threshold
+     * when also close to the end pose (Constants.Values
+     * followEarlyEnd*), skipping the brake-at-end tail crawl.
+     */
+    public static Command followWithTimeoutEarlyEnd(Robot robot, String label,
+                                                    Supplier<Path> pathSupplier,
+                                                    double timeoutMs, Clock clock) {
+        requireDuration(timeoutMs);
+        return new FollowCommand(robot.follower, pathSupplier, timeoutMs, 0, false, false,
+                null, clock, label, robot::latchFollowTimeout, robot::recordLegTiming,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values.followEarlyEndCompletion,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values.followEarlyEndDistanceIn);
     }
 
     /**
@@ -253,7 +321,8 @@ public class DrivetrainCommands {
         requireDuration(timeoutMs);
         requireDuration(dwellMs);
         return new FollowCommand(robot.follower, pathSupplier, timeoutMs, dwellMs, true,
-                false, null, clock, label, robot::latchFollowTimeout);
+                false, null, clock, label, robot::latchFollowTimeout,
+                robot::recordLegTiming, 1.0, 0);
     }
 
     /** Fails explicitly and stops on timeout; never authorizes a side switch on timeout alone. */

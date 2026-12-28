@@ -4,7 +4,6 @@ import androidx.annotation.NonNull;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
-import com.pedropathing.paths.interpolator.Interpolator;
 import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.cmd1.cmd.Commands;
 
@@ -23,14 +22,14 @@ public class FromShootGardenPose {
     /**
      * Shared north-flower approach from the garden shoot pose, through
      * the corridor between the hive bases. Both garden-start north
-     * flower legs use it; only their returns differ. Constant north
-     * heading -- the flower sequence already turns to 90 (north) before
-     * this leg, so no tangent sweep here.
+     * flower legs use it; only their returns differ. Heading blends
+     * from the start heading to north (90) while driving, arriving
+     * facing the flower -- no turn-in-place step (2026-12-28).
      */
     static Path northFlowerFromGardenApproach(Pose startPose) {
         return Paths
                 .curve(startPose, Constants.PathPoses.northFlowerFromGarden, Constants.IntakePoses.northFlower)
-                .heading(Interpolator.constant(Constants.IntakePoses.northFlower.heading()));
+                .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.IntakePoses.northFlower.heading()));
     }
 
     /**
@@ -42,7 +41,10 @@ public class FromShootGardenPose {
     static Path gardenToLoadingReturn() {
         return Paths
                 .curve(Constants.IntakePoses.gardenEnd, Constants.PathPoses.gardenToLoading, Constants.ShootPoses.loading)
-                .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.loading.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+                // Reverse tangent blended to the loading heading from
+                // t=0.5 (2026-12-28; was a snap at t=0.8): arrives
+                // facing the hive, no corner-facing timeout stop.
+                .heading(CommonKt.blendedTangentHeading(Constants.ShootPoses.loading.heading(), true));
     }
 
     /**
@@ -119,15 +121,12 @@ public class FromShootGardenPose {
         protected Command buildCommand() {
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
-                    // Turn in place to 180 (west) first, then drive with a
-                    // constant west heading -- no tangent sweep, no snap.
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.westFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                    // Drive back still facing west, then turn in place
-                    // to the shoot heading.
+                    // Heading blends while driving (2026-12-28): out
+                    // to west (180) facing the flower, back to the
+                    // shoot heading facing the hive. No turn steps.
+                    Commands.parallel(DrivetrainCommands.followForIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             ).finallyDo(() -> {
@@ -141,10 +140,10 @@ public class FromShootGardenPose {
             // Rect clearance to the west hive base: 9.4 in out, 12.1 in back.
             toFlower = Paths
                     .curve(startPose, Constants.PathPoses.westFlowerFromGarden, Constants.IntakePoses.westFlower)
-                    .heading(Interpolator.constant(Constants.IntakePoses.westFlower.heading()));
+                    .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.IntakePoses.westFlower.heading()));
             back = Paths
                     .curve(Constants.IntakePoses.westFlower, Constants.PathPoses.westFlowerReturn, Constants.ShootPoses.garden)
-                    .heading(Interpolator.constant(Constants.IntakePoses.westFlower.heading()));
+                    .heading(CommonKt.linearHeadingBlend(Constants.IntakePoses.westFlower.heading(), shootHeading()));
         }
 
         @NonNull
@@ -210,7 +209,7 @@ public class FromShootGardenPose {
             // from the hive.
             back = Paths
                     .curve(Constants.IntakePoses.westFlower, Constants.PathPoses.westFlowerToLoading, Constants.ShootPoses.loading)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.loading.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+                    .heading(CommonKt.blendedTangentHeading(Constants.ShootPoses.loading.heading(), true));
         }
 
         @NonNull
@@ -434,10 +433,10 @@ public class FromShootGardenPose {
         protected void buildPaths() {
             toGarden = Paths
                     .curve(startPose, Constants.IntakePoses.gardenControl1, Constants.IntakePoses.gardenEnd)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.IntakePoses.gardenEnd.heading(), Constants.Values.gardenIntakeConstantTValue, false));
+                    .heading(CommonKt.blendedTangentHeading(Constants.IntakePoses.gardenEnd.heading(), false));
             back = Paths
                     .curve(Constants.IntakePoses.gardenEnd, Constants.IntakePoses.gardenControl1, Constants.ShootPoses.garden)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.garden.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+                    .heading(CommonKt.blendedTangentHeading(Constants.ShootPoses.garden.heading(), true));
         }
 
         @NonNull

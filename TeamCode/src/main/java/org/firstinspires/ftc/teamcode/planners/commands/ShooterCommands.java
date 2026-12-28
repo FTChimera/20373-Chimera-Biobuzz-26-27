@@ -345,7 +345,11 @@ public class ShooterCommands {
                 }
                 if (extraTimer != null) {
                     // Extra settle: tags are not read here (demand was
-                    // released at the transition below).
+                    // released at the transition below). Overlap
+                    // auto-align with this wait (2026-12-28) so
+                    // ShotCommand's align gate is already satisfied;
+                    // it still re-gates dwell + up-to-speed.
+                    if (robot.shooter.hasNonzeroVelocityTarget()) robot.setAutoAlign();
                     if (extraTimer.past(hiveLineupExtraMs(linedUp))) {
                         done = true;
                     }

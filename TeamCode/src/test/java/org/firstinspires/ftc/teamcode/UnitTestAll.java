@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.SimFakesTest;
 import org.firstinspires.ftc.teamcode.mechanisms.VisionArducamTest;
 import org.firstinspires.ftc.teamcode.mechanisms.VisionLifecycleTest;
 import org.firstinspires.ftc.teamcode.planners.DynamicCycleCommandTest;
+import org.firstinspires.ftc.teamcode.planners.PartnerSpeedCutsTest;
 import org.firstinspires.ftc.teamcode.planners.commands.ParkingCommandTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.ParkAutoSimulationTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.ParkLeaveEndgameTest;
@@ -80,6 +81,7 @@ import org.junit.runners.Suite;
         VisionLifecycleTest.class,
         ParkingCommandTest.class,
         DynamicCycleCommandTest.class,
+        PartnerSpeedCutsTest.class,
         EKFPinpointTuningMathTest.class,
         UtilityPosesTest.class,
         NullPlannerTest.class,

@@ -4,7 +4,6 @@ import androidx.annotation.NonNull;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
-import com.pedropathing.paths.interpolator.Interpolator;
 import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.cmd1.cmd.WaitCommand;
@@ -24,14 +23,14 @@ public class FromShootLoadingPose {
     /**
      * Shared west-flower approach from the loading shoot pose, the long
      * diagonal down the west side. Both loading-start west flower legs
-     * use it; only their returns differ. Constant west heading -- the
-     * flower sequence already turns to 180 (west) before this leg, so
-     * no tangent sweep here.
+     * use it; only their returns differ. Heading blends from the
+     * start heading to west (180) while driving, arriving facing
+     * the flower -- no turn-in-place step (2026-12-28).
      */
     static Path westFlowerFromLoadingApproach(Pose startPose) {
         return Paths
                 .curve(startPose, Constants.PathPoses.westFlowerFromLoading, Constants.IntakePoses.westFlower)
-                .heading(Interpolator.constant(Constants.IntakePoses.westFlower.heading()));
+                .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.IntakePoses.westFlower.heading()));
     }
 
     public static class ToIntakeFromNorthFlower extends PathPlanner {
@@ -90,16 +89,12 @@ public class FromShootLoadingPose {
         protected Command buildCommand() {
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
-                    // Turn in place from -90 (south) to 90 (north) first,
-                    // then drive with a constant north heading -- no
-                    // tangent sweep, no heading snap.
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.northFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                    // Drive back still facing north, then turn in place
-                    // to the shoot heading.
+                    // Heading blends while driving (2026-12-28): out
+                    // to north (90) facing the flower, back to the
+                    // shoot heading facing the hive. No turn steps.
+                    Commands.parallel(DrivetrainCommands.followForIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             ).finallyDo(() -> {
@@ -111,16 +106,18 @@ public class FromShootLoadingPose {
         @Override
         protected void buildPaths() {
             // Short hop north; rect clearance to the west hive base: 15.3 in.
-            // Both legs hold a CONSTANT north heading (90 deg): the turns
-            // to 90 and back to -90 are separate turn-in-place steps in
-            // run(), so the heading never sweeps with the path tangent and
-            // never snaps at t=0.8 the way fastInterpolationDegraded did.
+            // Heading blends while driving (2026-12-28): -90 -> 90 out
+            // (arrives facing the flower), 90 -> shoot heading back.
+            // Blend completes by t=0.7, so collection and arrival are
+            // constant-heading. Clearance was computed for constant
+            // north heading; the blend rotates the square body through
+            // intermediate headings on a leg with 15.3 in clearance.
             toFlower = Paths
                     .curve(startPose, Constants.PathPoses.northFlowerFromLoading, Constants.IntakePoses.northFlower)
-                    .heading(Interpolator.constant(Constants.IntakePoses.northFlower.heading()));
+                    .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.IntakePoses.northFlower.heading()));
             back = Paths
                     .curve(Constants.IntakePoses.northFlower, Constants.PathPoses.northFlowerFromLoading, Constants.ShootPoses.loading)
-                    .heading(Interpolator.constant(Constants.IntakePoses.northFlower.heading()));
+                    .heading(CommonKt.linearHeadingBlend(Constants.IntakePoses.northFlower.heading(), shootHeading()));
         }
 
         @NonNull
@@ -189,7 +186,7 @@ public class FromShootLoadingPose {
             // short flower returns.
             back = Paths
                     .curve(Constants.IntakePoses.northFlower, Constants.PathPoses.northFlowerToGarden, Constants.ShootPoses.garden)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.ShootPoses.garden.heading(), Constants.Values.gardenIntakeConstantTValue, true));
+                    .heading(CommonKt.blendedTangentHeading(Constants.ShootPoses.garden.heading(), true));
         }
 
         @NonNull
@@ -302,7 +299,7 @@ public class FromShootLoadingPose {
             // the other return legs.
             back = Paths
                     .curve(Constants.PathPoses.partnerSweepEnd, Constants.PathPoses.loadingToGarden, Constants.ShootPoses.garden)
-                    .heading(CommonKt.fastInterpolationDegraded(shootHeading(), Constants.Values.gardenIntakeConstantTValue, true));
+                    .heading(CommonKt.blendedTangentHeading(shootHeading(), true));
         }
 
         @NonNull
@@ -358,7 +355,7 @@ public class FromShootLoadingPose {
             // so the nose trails west as the drive starts due east.
             back = Paths
                     .curve(Constants.PathPoses.partnerSweepEnd, Constants.PathPoses.partnerToLoading, Constants.ShootPoses.loading)
-                    .heading(CommonKt.fastInterpolationDegraded(shootHeading(), Constants.Values.gardenIntakeConstantTValue, true));
+                    .heading(CommonKt.blendedTangentHeading(shootHeading(), true));
         }
 
         @NonNull
@@ -408,7 +405,7 @@ public class FromShootLoadingPose {
             // t=0.8, then the garden-end heading.
             toGarden = Paths
                     .curve(startPose, Constants.PathPoses.gardenFromLoading, Constants.IntakePoses.gardenEnd)
-                    .heading(CommonKt.fastInterpolationDegraded(Constants.IntakePoses.gardenEnd.heading(), Constants.Values.gardenIntakeConstantTValue, false));
+                    .heading(CommonKt.blendedTangentHeading(Constants.IntakePoses.gardenEnd.heading(), false));
         }
 
         @NonNull

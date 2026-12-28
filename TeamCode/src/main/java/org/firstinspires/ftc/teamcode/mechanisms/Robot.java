@@ -135,6 +135,22 @@ public class Robot {
         return skippedLineup;
     }
 
+    // Per-leg phase timings this OpMode (Step 0 measurement,
+    // 2026-12-28): every robot-labelled follow and tree shoot phase
+    // appends one line on completion, latched for telemetry so one
+    // Partner run replaces the estimated leg times in the time-cut
+    // plan with measured ones. Capped so a long teleop/test cannot
+    // grow it without bound; autos produce ~15 lines.
+    private final java.util.List<String> legTimings = new java.util.ArrayList<>();
+
+    public void recordLegTiming(String timing) {
+        if (timing != null && legTimings.size() < 40) legTimings.add(timing);
+    }
+
+    public java.util.List<String> legTimings() {
+        return java.util.Collections.unmodifiableList(legTimings);
+    }
+
     public boolean smartIntakeControl = false;
     public boolean smartShooterControl = false;
     public boolean debug = false;

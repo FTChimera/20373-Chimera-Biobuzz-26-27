@@ -98,13 +98,14 @@ public class TreeShooterCommandsTest {
         // Garden Solo sim, 2026-12-20: at the garden shoot pose with
         // ~9 s remaining and no tag, the robot turned toward the side
         // switch and the park interrupt cancelled it -- corridor
-        // 4.7 s + post-switch vision wait 2 s + feed 0.9 s + park
-        // from the loading side ~3.55 s needs ~11.2 s. The switch
-        // must not start then; the VISION phase feeds blind instead.
-        assertEquals(7.6, TreeShooterCommands.switchBudgetSeconds(), 1e-9);
+        // 4.7 s + post-switch vision wait 1.5 s (cut from 2 s
+        // 2026-12-28) + feed 0.9 s + park from the loading side
+        // ~3.55 s needs ~10.65 s. The switch must not start then;
+        // the VISION phase feeds blind instead.
+        assertEquals(7.1, TreeShooterCommands.switchBudgetSeconds(), 1e-9);
         assertFalse(TreeShooterCommands.switchFitsInTime(9.0, 3.55));
-        assertFalse(TreeShooterCommands.switchFitsInTime(11.14, 3.55));
-        assertTrue(TreeShooterCommands.switchFitsInTime(11.16, 3.55));
+        assertFalse(TreeShooterCommands.switchFitsInTime(10.64, 3.55));
+        assertTrue(TreeShooterCommands.switchFitsInTime(10.66, 3.55));
         assertTrue(TreeShooterCommands.switchFitsInTime(20.0, 4.83));
     }
 
@@ -163,12 +164,13 @@ public class TreeShooterCommandsTest {
 
     @Test
     public void recoveryOnlyStartsWhenRecoverySwitchFeedAndParkFit() {
-        // 24 in short: recovery 24/25 + settle/vision 3.5 = 4.46 s,
-        // switch+feed 7.6 s, park from garden ~4.83 s -> ~16.9 s.
-        assertEquals(4.46, TreeShooterCommands.recoveryBudgetSeconds(24), 1e-9);
+        // 24 in short: recovery 24/25 + settle/vision 3.0 = 3.96 s
+        // (vision wait cut to 1.5 s 2026-12-28), switch+feed 7.1 s,
+        // park from garden ~4.83 s -> ~15.89 s.
+        assertEquals(3.96, TreeShooterCommands.recoveryBudgetSeconds(24), 1e-9);
         assertFalse(TreeShooterCommands.recoveryFitsInTime(9.0, 24, 4.83));
-        assertFalse(TreeShooterCommands.recoveryFitsInTime(16.88, 24, 4.83));
-        assertTrue(TreeShooterCommands.recoveryFitsInTime(16.90, 24, 4.83));
+        assertFalse(TreeShooterCommands.recoveryFitsInTime(15.88, 24, 4.83));
+        assertTrue(TreeShooterCommands.recoveryFitsInTime(15.90, 24, 4.83));
         // TEST harness clock: always fits.
         assertTrue(TreeShooterCommands.recoveryFitsInTime(2.1474836425260496E9, 24, 4.83));
     }
