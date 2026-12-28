@@ -14,15 +14,38 @@ import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
+import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import org.firstinspires.ftc.teamcode.util.game.Field;
 import com.rmsftc.utils.math.Pose;
 
 public class FromStartGardenPose {
     public static class ShootPreloads extends PathPlanner {
         Path pathToShoot;
+        // Null in the plain form: no tree state to keep truthful.
+        // The (robot, state) form sequences a position write-back
+        // after the shot for autos that chain runtime legs after
+        // this plain leg (GardenTwoTipAuto); see
+        // TreeState.recordPlainPreloadShot for what stays stale.
+        private final TreeState state;
 
         public ShootPreloads(Robot robot) {
+            this(robot, null);
+        }
+
+        public ShootPreloads(Robot robot, TreeState state) {
             super(robot, robot.follower, robot.shooter, robot.transfer, robot.intake);
+            this.state = state;
+        }
+
+        /**
+         * Sequences the TreeState write-back after {@code command}:
+         * only reached on natural finish, never on interrupt (same
+         * semantics as FromShootAnyPosition.withStateWriteBack).
+         * Package-private so tests can exercise it directly.
+         */
+        static Command withStateWriteBack(Command command, TreeState state) {
+            return Commands.sequence(command,
+                    Commands.runOnce(state::recordPlainPreloadShot));
         }
 
         @Override
@@ -42,14 +65,17 @@ public class FromStartGardenPose {
 
         @Override
         protected Command buildCommand() {
-            return Commands.sequence(
+            Command command = Commands.sequence(
                     // Warm up the ArduCam on the approach so frames are
                     // fresh when lineup starts (demand-gated streaming).
                     ShooterCommands.warmUpArducam(robot),
                     follow(robot.follower, () -> pathToShoot, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED),
-                    ShooterCommands.shootAllPollen(robot)
-            ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
+                    ShooterCommands.shootAllPollen(robot));
+            if (state != null) {
+                command = withStateWriteBack(command, state);
+            }
+            return command.finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
 
         @Override

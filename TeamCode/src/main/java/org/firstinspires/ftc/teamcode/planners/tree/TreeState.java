@@ -190,6 +190,27 @@ public final class TreeState {
         this.position = position;
     }
 
+    /**
+     * Records the plain (non-tree) preload shoot: the robot shot from
+     * the garden side, so position moves to GARDEN_SHOOT and chained
+     * runtime legs can select their delegates. Position only, like
+     * the FromShootAnyPosition write-back: the plain shoot measures
+     * no outcome, settled, tag, or verified arrival, so cycles, the
+     * tip prediction, and intakes done are not updated and stay
+     * stale (the preload intake area is null, so nothing is owed
+     * there). A following tree shoot therefore records its batch as
+     * cycle 1 even though preloads already shot; the tip model is
+     * off by that one batch. GardenTwoTipAuto mixes the plain
+     * preload leg with runtime legs and needs this write-back —
+     * without it the state stays GARDEN_START, the runtime legs
+     * throw unsupported-pair and degrade to no-ops, and the next
+     * plain leg follows a path from the declared pose while the
+     * robot is physically at garden shoot (2026-12-28 hive slam).
+     */
+    public void recordPlainPreloadShot() {
+        position = Position.GARDEN_SHOOT;
+    }
+
     public int attemptedBatches() {
         return cyclesCompleted;
     }

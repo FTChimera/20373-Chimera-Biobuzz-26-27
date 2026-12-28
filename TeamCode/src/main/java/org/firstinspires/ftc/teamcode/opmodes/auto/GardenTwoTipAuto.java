@@ -3,11 +3,12 @@ package org.firstinspires.ftc.teamcode.opmodes.auto;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.rmsftc.cmd1.cmd.Command;
 
+import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPosition;
-import org.firstinspires.ftc.teamcode.planners.modules.FromShootGardenPose;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootLoadingPose;
 import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPose;
 import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
@@ -21,10 +22,24 @@ public class GardenTwoTipAuto extends PathPlannerOpMode {
 
     @Override
     protected Command buildPlan() {
-        return sequence(
-                new FromStartGardenPose.ShootPreloads(robot),
+        return sequence(legs(robot, state));
+    }
+
+    // Package-private so the sequence test can start every leg and
+    // assert none degrades. The preload leg is the plain shoot (no
+    // tree tag check / side switch / budget gate on preloads), so
+    // it takes the state only for the position write-back: without
+    // it the state stays GARDEN_START, the two runtime legs throw
+    // unsupported-pair and no-op, and the plain north-flower leg
+    // then drives from garden shoot toward a path declared from
+    // loading shoot, through the hive (2026-12-28). Cycles and the
+    // tip model stay stale by that one preload batch; see
+    // TreeState.recordPlainPreloadShot.
+    static PathPlanner[] legs(Robot robot, TreeState state) {
+        return new PathPlanner[]{
+                new FromStartGardenPose.ShootPreloads(robot, state),
                 new SideSwitchShoot.Garden(robot, state, Position.GARDEN_SHOOT),
                 new FromShootAnyPosition.WestFlower(robot, state, Position.LOADING_SHOOT),
-                new FromShootLoadingPose.ToIntakeFromNorthFlower(robot));
+                new FromShootLoadingPose.ToIntakeFromNorthFlower(robot)};
     }
 }

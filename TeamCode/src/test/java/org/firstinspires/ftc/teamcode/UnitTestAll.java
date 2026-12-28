@@ -16,6 +16,8 @@ import org.firstinspires.ftc.teamcode.opmodes.auto.ParkLeaveEndgameTest;
 import org.firstinspires.ftc.teamcode.pedro.procedures.EKFPinpointTuningMathTest;
 import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPositionTest;
+import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPoseTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.GardenTwoTipAutoTest;
 import org.firstinspires.ftc.teamcode.planners.modules.NullPlannerTest;
 import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShootTest;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeStateTest;
@@ -81,6 +83,8 @@ import org.junit.runners.Suite;
         UtilityPosesTest.class,
         NullPlannerTest.class,
         FromShootAnyPositionTest.class,
+        FromStartGardenPoseTest.class,
+        GardenTwoTipAutoTest.class,
         SideSwitchShootTest.class,
         TreeStateTest.class,
         FlywheelPidDesignTest.class,
