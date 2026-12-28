@@ -143,6 +143,28 @@ public class TreeStateTest {
     }
 
     @Test
+    public void decisionVerifiedAttemptRecordsSideDespiteFeedEndDrift() {
+        // The 2026-12-27 chain: preload decision verified at garden
+        // (0.0009 in), feed-end drift past tolerance. ShootCommand
+        // passes positionVerified=true from the decision check, so the
+        // position advances to GARDEN_SHOOT and the garden leg's
+        // delegate selection sees a supported shoot-side pair instead
+        // of throwing on GARDEN_START.
+        state.initialize();
+        state.recordShotPositionErrors(0.0009, 5.0);
+        state.recordAttempt(Position.GARDEN_SHOOT, ShotOutcome.ATTEMPTED, true, false, true);
+
+        assertEquals(Position.GARDEN_SHOOT, state.position());
+        assertFalse(state.controlPathAborted());
+        assertEquals(0.0009, state.lastDecisionPositionErrorIn(), 1e-9);
+        assertEquals(5.0, state.lastFeedEndPositionErrorIn(), 1e-9);
+        // Errors reset with the rest of the state.
+        state.initialize();
+        assertTrue(Double.isNaN(state.lastDecisionPositionErrorIn()));
+        assertTrue(Double.isNaN(state.lastFeedEndPositionErrorIn()));
+    }
+
+    @Test
     public void unverifiedArrivalCountsAttemptButNeverAdvertisesDestination() {
         state.initialize();
         state.setPosition(Position.GARDEN_SHOOT);

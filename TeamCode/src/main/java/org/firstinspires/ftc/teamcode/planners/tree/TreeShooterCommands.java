@@ -84,6 +84,23 @@ public final class TreeShooterCommands {
         return pedroPose(intended);
     }
 
+    /**
+     * Arrival is verified when the pose was within tolerance of the
+     * shot side at the VISION decision OR at feed end. The decision
+     * check is the one that matters: the robot was measured at the
+     * side it then fed from, and drift during auto-align/feed (ftcsim
+     * plant, 2026-12-27: decision error 0.0009 in, feed-end past the
+     * 2 in tolerance) must not leave TreeState.position stranded at
+     * the start position, where the next leg's delegate selection
+     * throws unsupported-pair and the plan degrades to park. A shot
+     * verified at neither moment still aborts the control path.
+     * NaN errors never verify. Pure.
+     */
+    static boolean positionVerified(double decisionErrorIn, double feedEndErrorIn) {
+        return decisionErrorIn <= Constants.Tree.Shoot.POSITION_TOLERANCE_IN
+                || feedEndErrorIn <= Constants.Tree.Shoot.POSITION_TOLERANCE_IN;
+    }
+
     static boolean canSwitchSides(boolean alreadySwitched, double positionError) {
         return !alreadySwitched && positionError <= Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN;
     }
@@ -396,24 +413,33 @@ public final class TreeShooterCommands {
                     break;
                 case FEED:
                     if (feed.execute()) return;
+                    // Decision error was captured at the VISION decision
+                    // (lastPositionError, for this shot side: a switch or
+                    // recovery re-decides and overwrites it). Arrival
+                    // verified then counts even if align/feed drifted
+                    // the pose past tolerance by feed end.
+                    double feedEndError = robot.getPose().distance(TreeState.poseFor(shotSide));
+                    boolean positionVerified = positionVerified(lastPositionError, feedEndError);
+                    state.recordShotPositionErrors(lastPositionError, feedEndError);
+                    if (positionVerified && feedEndError > Constants.Tree.Shoot.POSITION_TOLERANCE_IN) {
+                        warn("Pose drifted past tolerance during feed (decision "
+                                + lastPositionError + " in, feed end " + feedEndError
+                                + " in); arrival was verified at decision");
+                    }
                     if (feed.attempted()) {
-                        boolean positionVerified = robot.getPose().distance(TreeState.poseFor(shotSide))
-                                <= Constants.Tree.Shoot.POSITION_TOLERANCE_IN;
                         state.recordAttempt(shotSide, feed.outcome(), poseSettled, tagSeen, positionVerified);
                         // Publish selection inputs together, so the reactive tree cannot
                         // preempt this leg between its batch and intake bookkeeping.
                         state.markIntakeDone(intakeArea);
                         robot.telemetry.addData("Tree batch result",
-                                "%s; settled=%s tagSeen=%s; scores UNCONFIRMED",
-                                feed.outcome(), poseSettled, tagSeen);
+                                "%s; settled=%s tagSeen=%s decisionErr=%.3f in feedEndErr=%.3f in; scores UNCONFIRMED",
+                                feed.outcome(), poseSettled, tagSeen, lastPositionError, feedEndError);
                     } else if (feed.outcome() == ShooterCommands.ShotOutcome.SKIPPED) {
                         // Zero-target shot: nothing was fed, so no batch was
                         // attempted and the tip model must not advance — but
                         // the leg is still consumed (its intake area is
                         // marked done) so selection moves on instead of
                         // re-selecting the skipped leg.
-                        boolean positionVerified = robot.getPose().distance(TreeState.poseFor(shotSide))
-                                <= Constants.Tree.Shoot.POSITION_TOLERANCE_IN;
                         state.recordSkippedShot(shotSide, poseSettled, tagSeen, positionVerified);
                         state.markIntakeDone(intakeArea);
                         robot.telemetry.addData("Tree batch skipped",

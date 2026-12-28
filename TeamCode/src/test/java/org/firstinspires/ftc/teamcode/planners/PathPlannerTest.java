@@ -70,4 +70,15 @@ public class PathPlannerTest {
         PathPlanner planner = new ThrowingPlanner(false);
         assertFalse(planner.execute());
     }
+
+    @Test
+    public void legFailureIsLatchedNotOneTick() {
+        // The failure reason must survive past the tick that emitted
+        // it, so the OpMode can re-show it every loop (2026-12-27: a
+        // no-op garden leg read as "shoots, then parks").
+        PathPlanner planner = new ThrowingPlanner(true);
+        assertEquals("", planner.pathFailure());
+        assertFalse(planner.execute());
+        assertEquals("ThrowingPlanner: no route for test", planner.pathFailure());
+    }
 }

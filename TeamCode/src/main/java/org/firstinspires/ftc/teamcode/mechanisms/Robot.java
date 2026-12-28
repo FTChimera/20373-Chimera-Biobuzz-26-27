@@ -91,6 +91,22 @@ public class Robot {
      * shot calculator then solves itself, as before). */
     private SotmSolver.Solution sotmSolutionThisTick;
 
+    // First leg path-build failure this OpMode, latched for persistent
+    // telemetry: the leg degrades to a no-op and the one-tick
+    // "Leg path failed" line flashes past unreadable, so without this
+    // a silently skipped leg looks like the plan just ended
+    // (PathPlannerTestSim, 2026-12-27). First failure wins: it is the
+    // root cause; later ones are usually its downstream.
+    private String legPathFailure = "";
+
+    public void latchLegPathFailure(String failure) {
+        if (legPathFailure.isEmpty() && failure != null) legPathFailure = failure;
+    }
+
+    public String legPathFailure() {
+        return legPathFailure;
+    }
+
     public boolean smartIntakeControl = false;
     public boolean smartShooterControl = false;
     public boolean debug = false;

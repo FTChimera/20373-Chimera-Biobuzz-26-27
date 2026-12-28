@@ -33,6 +33,7 @@ public abstract class PathPlanner extends Command {
 
     private Command inner;
     private boolean innerRunning = true;
+    private String pathFailure = "";
 
     protected PathPlanner(Robot robot, Object... tokens) {
         this.robot = robot;
@@ -94,12 +95,21 @@ public abstract class PathPlanner extends Command {
             // here would skip onStop (and stopEverything). End the leg at
             // once; the sequence continues from the declared pose chain.
             // (NullPlanner tests pass a null Robot, so the telemetry is guarded.)
+            this.pathFailure = toString() + ": " + pathFailure.getMessage();
             if (robot != null) {
-                robot.telemetry.addData("Leg path failed", "%s: %s", toString(), pathFailure.getMessage());
+                robot.telemetry.addData("Leg path failed", "%s", this.pathFailure);
+                // Latch it: this line is one tick, the OpMode re-adds
+                // the latched failure every loop.
+                robot.latchLegPathFailure(this.pathFailure);
             }
             inner = Commands.waitMs(0);
         }
         innerRunning = true;
+    }
+
+    /** Why this leg degraded to a no-op, or "" if it built fine. */
+    public final String pathFailure() {
+        return pathFailure;
     }
 
     @Override

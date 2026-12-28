@@ -153,6 +153,24 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
 
         robot.update();
         addTelemetry();
+        // Latched failure lines, re-added every loop for every auto
+        // (GardenSoloAuto included, hence here and not in
+        // addTelemetry): a leg that degraded to a no-op or an aborted
+        // control path otherwise shows for one tick and the auto just
+        // looks like it parked early (2026-12-27). Conditional, so a
+        // healthy auto pays no telemetry for them.
+        if (!robot.legPathFailure().isEmpty()) {
+            robot.telemetry.addData("Leg path failure (latched)", robot.legPathFailure());
+        }
+        if (state.controlPathAborted()) {
+            robot.telemetry.addData("Tree control-path failure (latched)", state.controlPathFailure());
+            robot.telemetry.addData("Tree state position (latched)", state.position());
+        }
+        if (!Double.isNaN(state.lastFeedEndPositionErrorIn())) {
+            robot.telemetry.addData("Tree last shot position error decision/feed-end (in)",
+                    "%.3f / %.3f", state.lastDecisionPositionErrorIn(),
+                    state.lastFeedEndPositionErrorIn());
+        }
 
         // Park-stop requires the selected park pose, not merely overlap
         // with the loading zone: overlap starts when any part of the

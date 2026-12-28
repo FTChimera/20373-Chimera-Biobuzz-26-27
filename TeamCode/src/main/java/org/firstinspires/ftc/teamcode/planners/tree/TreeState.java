@@ -158,6 +158,14 @@ public final class TreeState {
     private boolean lastShotTagConfirmed = false;
     private boolean predictionUncertain = false;
     private String controlPathFailure = "";
+    // Pose error (in) from the shot side at the VISION decision and at
+    // feed end for the most recent shot; NaN before any shot. Kept so
+    // telemetry can show both persistently: the decision error is what
+    // verified arrival, and a feed-end error past tolerance after a
+    // verified decision is drift during align/feed, not a missed
+    // approach (PathPlannerTestSim, 2026-12-27).
+    private double lastDecisionPositionErrorIn = Double.NaN;
+    private double lastFeedEndPositionErrorIn = Double.NaN;
 
     /** Resets all tree state to the start-of-auto values. */
     public void initialize() {
@@ -170,6 +178,8 @@ public final class TreeState {
         lastShotTagConfirmed = false;
         predictionUncertain = false;
         controlPathFailure = "";
+        lastDecisionPositionErrorIn = Double.NaN;
+        lastFeedEndPositionErrorIn = Double.NaN;
     }
 
     public Position position() {
@@ -198,6 +208,20 @@ public final class TreeState {
 
     public boolean predictionUncertain() {
         return predictionUncertain;
+    }
+
+    /** Records the decision/feed-end pose errors of the latest shot. */
+    public void recordShotPositionErrors(double decisionErrorIn, double feedEndErrorIn) {
+        lastDecisionPositionErrorIn = decisionErrorIn;
+        lastFeedEndPositionErrorIn = feedEndErrorIn;
+    }
+
+    public double lastDecisionPositionErrorIn() {
+        return lastDecisionPositionErrorIn;
+    }
+
+    public double lastFeedEndPositionErrorIn() {
+        return lastFeedEndPositionErrorIn;
     }
 
     public String controlPathFailure() {
@@ -238,7 +262,13 @@ public final class TreeState {
      * Advances sequence progress only for a completed timed batch attempt.
      * Neither speed readiness nor tag visibility confirms scored pollen;
      * the tip prediction becomes uncertain even for a non-degraded attempt.
-     * Position changes only when measured arrival was verified.
+     * Position changes only when measured arrival was verified:
+     * {@code positionVerified} means the pose was within tolerance of
+     * the shot side at the VISION decision or at feed end. Decision-
+     * time verification counts on purpose — drift during the
+     * align/feed window after a verified arrival must not strand the
+     * cycle at the previous position (2026-12-27); the feed-end error
+     * is recorded separately so the drift stays visible.
      */
     public void recordAttempt(Position shotFrom, ShotOutcome outcome, boolean settled,
                               boolean tagSeen, boolean positionVerified) {

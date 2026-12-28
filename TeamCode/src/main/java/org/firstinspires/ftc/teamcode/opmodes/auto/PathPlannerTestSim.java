@@ -47,6 +47,19 @@ public class PathPlannerTestSim extends PathPlannerOpMode {
     }
 
     @Override
+    protected void addTelemetry() {
+        super.addTelemetry();
+        // Tree state every loop: without it a stranded position
+        // (still GARDEN_START after the preload feed) is invisible and
+        // the garden leg's no-op degrade reads as "shoots, then parks"
+        // (2026-12-27). GardenSoloAuto shows the same lines.
+        robot.telemetry.addData("PathPlannerTestSim state position", state.position());
+        robot.telemetry.addData("PathPlannerTestSim intakes done", state.intakesDone());
+        robot.telemetry.addData("PathPlannerTestSim attempted batches", state.attemptedBatches());
+        robot.telemetry.addData("PathPlannerTestSim control-path failure", state.controlPathFailure());
+    }
+
+    @Override
     protected Command buildPlan() {
         return Plan.sequence(Position.GARDEN_START, Constants.StartPoses.gardenArea,
                 new SideSwitchShoot.ShootPreloads(robot, state),

@@ -36,6 +36,25 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void decisionVerifiedArrivalSurvivesFeedEndDrift() {
+        // PathPlannerTestSim 2026-12-27: decision error 0.0009 in, pose
+        // drifted past the 2 in tolerance during align/feed. Arrival
+        // was verified at the decision, so the shot still records its
+        // side and the next leg is not stranded at GARDEN_START.
+        assertTrue(TreeShooterCommands.positionVerified(0.0009, 5.0));
+        // Verified only by feed end (hold pulled a short approach in).
+        assertTrue(TreeShooterCommands.positionVerified(5.0, 0.5));
+        // Boundary is inclusive, same as the old feed-end check.
+        double tol = Constants.Tree.Shoot.POSITION_TOLERANCE_IN;
+        assertTrue(TreeShooterCommands.positionVerified(tol, 99));
+        assertTrue(TreeShooterCommands.positionVerified(99, tol));
+        // Verified at neither moment still aborts the control path.
+        assertFalse(TreeShooterCommands.positionVerified(5.0, 5.0));
+        assertFalse(TreeShooterCommands.positionVerified(Double.NaN, Double.NaN));
+        assertFalse(TreeShooterCommands.positionVerified(Double.NaN, 5.0));
+    }
+
+    @Test
     public void plainRuleTagSeenShootsWithoutWaiting() {
         assertEquals(TreeShooterCommands.VisionDecision.SHOOT,
                 TreeShooterCommands.decideVisionAction(true, 0, false, 99));
