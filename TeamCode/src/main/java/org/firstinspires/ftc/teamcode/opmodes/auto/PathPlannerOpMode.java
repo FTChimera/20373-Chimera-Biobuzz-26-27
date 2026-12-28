@@ -162,6 +162,18 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         if (!robot.legPathFailure().isEmpty()) {
             robot.telemetry.addData("Leg path failure (latched)", robot.legPathFailure());
         }
+        if (!robot.followTimeout().isEmpty()) {
+            robot.telemetry.addData("Follow timeout (latched)", robot.followTimeout());
+        }
+        if (!robot.skippedLineup().isEmpty()) {
+            robot.telemetry.addData("Skipped lineup (latched)", robot.skippedLineup());
+        }
+        // Deployer commanded state every loop: flower deploy is a
+        // completion-triggered action, so "flower didnt deploy"
+        // (2026-12-28) is only diagnosable if the commanded state is
+        // visible while the leg runs.
+        robot.telemetry.addData("Deployer commanded",
+                robot.intake.isDeployed() ? "DEPLOYED" : "STOWED");
         if (state.controlPathAborted()) {
             robot.telemetry.addData("Tree control-path failure (latched)", state.controlPathFailure());
             robot.telemetry.addData("Tree state position (latched)", state.position());

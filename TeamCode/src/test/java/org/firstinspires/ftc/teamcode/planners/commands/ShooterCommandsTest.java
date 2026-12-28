@@ -30,6 +30,32 @@ public class ShooterCommandsTest {
     }
 
     @Test
+    public void lineupGateAllowsNearPoseAndBlocksFarOrInvalid() {
+        assertTrue(ShooterCommands.lineupGateAllows(0));
+        assertTrue(ShooterCommands.lineupGateAllows(
+                ShooterCommands.LINEUP_GATE_MAX_ERROR_IN));
+        assertFalse(ShooterCommands.lineupGateAllows(
+                ShooterCommands.LINEUP_GATE_MAX_ERROR_IN + 0.1));
+        assertFalse(ShooterCommands.lineupGateAllows(Double.NaN));
+        assertFalse(ShooterCommands.lineupGateAllows(Double.POSITIVE_INFINITY));
+    }
+
+    @Test
+    public void farFromShootPoseSkipsLineupAndShootWithLatch() {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(40, 10, 0));
+            Command gate = ShooterCommands.lineupAndShootIfAtPose(robot, "Garden leg",
+                    new Pose(58.75, 120, -Math.PI / 2), Field.HiveState.TIPPED);
+            // Completes immediately: no 12 s blind lineup, no feed.
+            assertFalse(gate.execute());
+            assertTrue(robot.skippedLineup(), robot.skippedLineup().contains("Garden leg"));
+            assertTrue(robot.skippedLineup(),
+                    robot.skippedLineup().contains("skipped lineup/shoot"));
+        }
+    }
+
+    @Test
     public void linedUpHiveOnlyWaitsQuarterSecondExtra() {
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,

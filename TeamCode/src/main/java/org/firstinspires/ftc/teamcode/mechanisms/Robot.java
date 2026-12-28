@@ -107,6 +107,34 @@ public class Robot {
         return legPathFailure;
     }
 
+    // First follow timeout this OpMode, latched like legPathFailure:
+    // a non-strict follow that times out silently completes and the
+    // sequence proceeds from wherever the robot stopped, so without
+    // this a timed-out leg looks identical to success in telemetry
+    // (Garden Solo Partner facing the corner at loading, 2026-12-28).
+    private String followTimeout = "";
+
+    public void latchFollowTimeout(String timeout) {
+        if (followTimeout.isEmpty() && timeout != null) followTimeout = timeout;
+    }
+
+    public String followTimeout() {
+        return followTimeout;
+    }
+
+    // First lineup/shoot skipped by the strict completion gate,
+    // latched separately from followTimeout so both the root cause
+    // (timeout) and the consequence (skipped shot) stay visible.
+    private String skippedLineup = "";
+
+    public void latchSkippedLineup(String reason) {
+        if (skippedLineup.isEmpty() && reason != null) skippedLineup = reason;
+    }
+
+    public String skippedLineup() {
+        return skippedLineup;
+    }
+
     public boolean smartIntakeControl = false;
     public boolean smartShooterControl = false;
     public boolean debug = false;

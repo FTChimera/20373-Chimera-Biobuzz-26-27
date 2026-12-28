@@ -122,11 +122,11 @@ public class FromShootGardenPose {
                     // Turn in place to 180 (west) first, then drive with a
                     // constant west heading -- no tangent sweep, no snap.
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.westFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    Commands.parallel(DrivetrainCommands.followForIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing west, then turn in place
                     // to the shoot heading.
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
@@ -328,6 +328,11 @@ public class FromShootGardenPose {
         }
 
         @Override
+        protected double shootHeading() {
+            return Constants.ShootPoses.loading.heading();
+        }
+
+        @Override
         protected double returnFollowTimeoutMs() {
             // 135.3 in return curve: 27.1 in/s average at 5 s.
             return Constants.Timings.longCrossedFollowTimeoutMs;
@@ -385,6 +390,16 @@ public class FromShootGardenPose {
             return Field.HiveState.UNTIPPED;
         }
 
+        /** Heading to turn to before lineup; a subclass ending at the
+         * loading shoot pose overrides this. The return's reverse
+         * tangent faces the corner until t=0.8, then snaps -- without
+         * this turn a timeout stop (or heading lag) leaves the robot
+         * facing away during lineup, like the flower legs already
+         * guard against (2026-12-28). */
+        protected double shootHeading() {
+            return Constants.ShootPoses.garden.heading();
+        }
+
         /** Follow timeout for the outbound leg; a subclass whose
          * outbound curve is a long crossed segment overrides this to
          * longCrossedFollowTimeoutMs. */
@@ -403,15 +418,15 @@ public class FromShootGardenPose {
         protected Command buildCommand() {
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
-                    DrivetrainCommands.followForIntake(robot.follower, () -> toGarden,
+                    DrivetrainCommands.followForIntake(robot, toString(), () -> toGarden,
                             outboundFollowTimeoutMs(), Constants.Timings.gardenIntakeTimeMs, robot.clock),
                     // Bounded like the tree version: an unbounded
                     // follow() would hang the whole auto on a wedged robot
                     // until the 5 s park window.
                     ShooterCommands.warmUpArducam(robot),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock),
-                    ShooterCommands.waitForHiveLineup(robot, lineupState()),
-                    ShooterCommands.shootAllPollen(robot)
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock),
+                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                    ShooterCommands.lineupAndShootIfAtPose(robot, toString(), getEndPose(), lineupState())
             ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
 

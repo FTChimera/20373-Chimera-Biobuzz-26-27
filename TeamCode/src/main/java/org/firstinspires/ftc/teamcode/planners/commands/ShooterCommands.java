@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.Timer;
 import org.firstinspires.ftc.teamcode.util.game.Field;
+import com.rmsftc.utils.math.Pose;
 
 import java.util.concurrent.TimeUnit;
 
@@ -383,6 +384,74 @@ public class ShooterCommands {
                 releaseArducam(robot);
             }
         };
+    }
+
+    /**
+     * Strict completion gate before a plain leg's lineup + shoot: if
+     * the return follow timed out far from the shoot pose, do not burn
+     * the 12 s blind lineup and feed from the wrong place (Garden Solo
+     * Partner, 2026-12-28: timed out facing the corner near park, then
+     * blind lineup ate the remaining legs). Skipping keeps the pollen
+     * loaded and the clock for the next leg/park; a bounded recovery
+     * drive was rejected -- it risks collision and clock for a shot
+     * whose position is already wrong. 6 in separates a normal
+     * parametric-end arrival (a few inches) from a timeout stop
+     * (15-30 in short on the long crossed returns).
+     */
+    public static final double LINEUP_GATE_MAX_ERROR_IN = 6.0;
+
+    static boolean lineupGateAllows(double positionErrorIn) {
+        return Double.isFinite(positionErrorIn)
+                && positionErrorIn <= LINEUP_GATE_MAX_ERROR_IN;
+    }
+
+    public static Command lineupAndShootIfAtPose(Robot robot, String label,
+                                                 Pose shootPose, Field.HiveState hiveState) {
+        return new LineupGateCommand(robot, label, shootPose, hiveState);
+    }
+
+    /** See {@link #lineupAndShootIfAtPose}. Named (not anonymous) so
+     * plan-walking tests can find the planned shot inside it. */
+    public static final class LineupGateCommand extends Command {
+        private final Robot robot;
+        private final String label;
+        private final Pose shootPose;
+        // Built eagerly so the planned shot exists in the command
+        // tree; start() only decides whether it runs.
+        private final Command inner;
+        private boolean skipped;
+        private boolean innerRunning = true;
+
+        private LineupGateCommand(Robot robot, String label, Pose shootPose,
+                                  Field.HiveState hiveState) {
+            this.robot = robot;
+            this.label = label;
+            this.shootPose = shootPose;
+            this.inner = Commands.sequence(
+                    waitForHiveLineup(robot, hiveState), shootAllPollen(robot));
+            addRequirements(robot.follower, robot.shooter, robot.transfer, robot.intake);
+        }
+
+        @Override public void start() {
+            double error = robot.getPose().distance(shootPose);
+            skipped = !lineupGateAllows(error);
+            if (skipped) {
+                robot.latchSkippedLineup(String.format(
+                        "%s: skipped lineup/shoot, %.1f in from shoot pose (gate %.1f in)",
+                        label, error, LINEUP_GATE_MAX_ERROR_IN));
+            }
+            innerRunning = !skipped;
+        }
+
+        @Override public void loop() {
+            if (!skipped) innerRunning = inner.execute();
+        }
+
+        @Override public boolean isRunning() { return innerRunning; }
+
+        @Override public void end(EndCondition condition) {
+            if (condition == EndCondition.INTERRUPTED) inner.invalidate();
+        }
     }
 
     public static Command shootCmd(Robot robot, Field.HiveState hiveState) {

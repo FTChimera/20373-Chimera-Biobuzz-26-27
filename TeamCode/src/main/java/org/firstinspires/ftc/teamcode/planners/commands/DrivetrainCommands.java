@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.pedro.Follower;
 
 import java.util.Objects;
 import com.rmsftc.utils.Clock;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Drive commands own the follower until completion; cancellation stops it immediately. */
@@ -25,6 +26,9 @@ public class DrivetrainCommands {
         private final boolean strict;
         private final double[] tolerances;
         private final Clock clock;
+        private final String label;
+        private final Consumer<String> onTimeout;
+        private boolean timeoutLatched;
         private Pose target;
         private long runId;
         private long started;
@@ -36,6 +40,14 @@ public class DrivetrainCommands {
         FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
                       double dwellMs, boolean stopOnCompletion, boolean strict,
                       double[] tolerances, Clock clock) {
+            this(follower, pathSupplier, timeoutMs, dwellMs, stopOnCompletion, strict,
+                    tolerances, clock, null, null);
+        }
+
+        FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
+                      double dwellMs, boolean stopOnCompletion, boolean strict,
+                      double[] tolerances, Clock clock, String label,
+                      Consumer<String> onTimeout) {
             this.follower = Objects.requireNonNull(follower);
             this.pathSupplier = Objects.requireNonNull(pathSupplier);
             this.timeoutMs = timeoutMs;
@@ -44,6 +56,8 @@ public class DrivetrainCommands {
             this.strict = strict;
             this.tolerances = tolerances;
             this.clock = Objects.requireNonNull(clock);
+            this.label = label;
+            this.onTimeout = onTimeout;
             addRequirements(follower);
         }
 
@@ -51,6 +65,7 @@ public class DrivetrainCommands {
             done = false;
             dwelling = false;
             degraded = false;
+            timeoutLatched = false;
             started = clock.nowNanos();
             boolean initialized = false;
             try {
@@ -85,6 +100,7 @@ public class DrivetrainCommands {
                         tolerances[0], tolerances[1], tolerances[2], tolerances[3]));
                 if (!ready && elapsedMs(now, started) < timeoutMs) return;
                 if (!ready && strict) {
+                    latchTimeout();
                     // Timeout: stop and degrade — complete the command so the
                     // sequence continues from the actual pose, instead of
                     // killing the whole OpMode with an exception.
@@ -93,6 +109,7 @@ public class DrivetrainCommands {
                     done = true;
                     return;
                 }
+                if (!ready) latchTimeout();
                 dwelling = true;
                 dwellStarted = now;
             }
@@ -100,6 +117,24 @@ public class DrivetrainCommands {
         }
 
         @Override public boolean isRunning() { return !done; }
+
+        // First timeout per run is reported with leg label, pose and
+        // completion so a silently-degraded leg is identifiable after
+        // the fact; the consumer (Robot) latches it for telemetry.
+        private void latchTimeout() {
+            if (timeoutLatched || onTimeout == null) return;
+            timeoutLatched = true;
+            Pose pose = follower.localizer.pose();
+            onTimeout.accept(String.format(
+                    "%s: follow timed out after %.0f ms at (%.1f, %.1f, %.0f deg), "
+                            + "completion %.2f, target (%.1f, %.1f, %.0f deg)",
+                    label == null ? "follow" : label, timeoutMs,
+                    pose.x(), pose.y(), Math.toDegrees(pose.heading()),
+                    follower.completion(),
+                    target == null ? Double.NaN : target.x(),
+                    target == null ? Double.NaN : target.y(),
+                    target == null ? Double.NaN : Math.toDegrees(target.heading())));
+        }
 
         @Override public void end(EndCondition condition) {
             follower.finishPathCommand(runId);
@@ -186,6 +221,14 @@ public class DrivetrainCommands {
         return new FollowCommand(follower, pathSupplier, timeoutMs, 0, false, false, null, clock);
     }
 
+    /** As above, but a timeout is latched on the robot for persistent telemetry. */
+    public static Command followWithTimeout(Robot robot, String label,
+                                            Supplier<Path> pathSupplier, double timeoutMs, Clock clock) {
+        requireDuration(timeoutMs);
+        return new FollowCommand(robot.follower, pathSupplier, timeoutMs, 0, false, false,
+                null, clock, label, robot::latchFollowTimeout);
+    }
+
     /**
      * Keeps path control during a bounded approach and subsequent intake dwell.
      * The dwell begins on parametric completion or approach timeout. Owns the
@@ -201,6 +244,16 @@ public class DrivetrainCommands {
         requireDuration(timeoutMs);
         requireDuration(dwellMs);
         return new FollowCommand(follower, pathSupplier, timeoutMs, dwellMs, true, false, null, clock);
+    }
+
+    /** As above, but an approach timeout is latched on the robot for persistent telemetry. */
+    public static Command followForIntake(Robot robot, String label,
+                                          Supplier<Path> pathSupplier,
+                                          double timeoutMs, double dwellMs, Clock clock) {
+        requireDuration(timeoutMs);
+        requireDuration(dwellMs);
+        return new FollowCommand(robot.follower, pathSupplier, timeoutMs, dwellMs, true,
+                false, null, clock, label, robot::latchFollowTimeout);
     }
 
     /** Fails explicitly and stops on timeout; never authorizes a side switch on timeout alone. */

@@ -94,11 +94,11 @@ public class FromShootLoadingPose {
                     // then drive with a constant north heading -- no
                     // tangent sweep, no heading snap.
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, Constants.IntakePoses.northFlower.heading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
-                    Commands.parallel(DrivetrainCommands.followForIntake(robot.follower, () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    Commands.parallel(DrivetrainCommands.followForIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTime * 1000L, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                     // Drive back still facing north, then turn in place
                     // to the shoot heading.
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
@@ -262,11 +262,11 @@ public class FromShootLoadingPose {
             // robot until the 5 s park window.
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
-                    DrivetrainCommands.followWithTimeout(robot.follower, () -> sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot.follower, () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
@@ -443,6 +443,11 @@ public class FromShootLoadingPose {
         @Override
         protected Field.HiveState lineupState() {
             return Field.HiveState.TIPPED;
+        }
+
+        @Override
+        protected double shootHeading() {
+            return Constants.ShootPoses.loading.heading();
         }
 
         @Override

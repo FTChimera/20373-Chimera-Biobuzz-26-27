@@ -471,7 +471,7 @@ public final class TreeShooterCommands {
                 return false;
             }
             recovered = true;
-            recovery = DrivetrainCommands.followWithTimeout(robot.follower, () -> path,
+            recovery = DrivetrainCommands.followWithTimeout(robot, "Tree recovery", () -> path,
                     Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock);
             warn("Approach short of shoot pose; recovering to intended side before deciding");
             phase = Phase.RECOVER;

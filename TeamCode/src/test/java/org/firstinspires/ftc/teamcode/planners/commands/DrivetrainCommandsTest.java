@@ -11,6 +11,8 @@ import org.junit.Test;
 
 import org.firstinspires.ftc.teamcode.util.FakeClock;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class DrivetrainCommandsTest {
@@ -87,6 +89,31 @@ public class DrivetrainCommandsTest {
         assertFalse(parallel.execute());
         assertTrue(rig.follower.idle());
         assertEquals(1, rig.stops);
+    }
+
+    @Test public void followTimeoutIsLatchedWithLabelPoseAndTarget() {
+        FollowerTestRig rig = new FollowerTestRig();
+        List<String> latched = new ArrayList<>();
+        Command follow = new DrivetrainCommands.FollowCommand(rig.follower,
+                FollowerTestRig::path, 0, 0, false, false, null,
+                new FakeClock(), "Garden leg", latched::add);
+        assertFalse(follow.execute());
+        assertEquals(1, latched.size());
+        assertTrue(latched.get(0), latched.get(0).contains("Garden leg"));
+        assertTrue(latched.get(0), latched.get(0).contains("timed out after 0 ms"));
+    }
+
+    @Test public void normalCompletionDoesNotLatchTimeout() {
+        FollowerTestRig rig = new FollowerTestRig();
+        List<String> latched = new ArrayList<>();
+        Command follow = new DrivetrainCommands.FollowCommand(rig.follower,
+                FollowerTestRig::path, 60_000, 0, false, false, null,
+                new FakeClock(), "Garden leg", latched::add);
+        assertTrue(follow.execute());
+        rig.atEnd = true;
+        rig.follower.update(.02);
+        assertFalse(follow.execute());
+        assertTrue(latched.isEmpty());
     }
 
     @Test public void intakeKeepsPushingThroughTimeoutAndDwellThenStops() {

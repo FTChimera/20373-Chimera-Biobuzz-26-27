@@ -389,6 +389,8 @@ public class MatchOpModeSimulationTest {
             }
         } else if (command instanceof PathPlanner) {
             collectShots(readField(PathPlanner.class, command, "inner"), shots);
+        } else if (command instanceof ShooterCommands.LineupGateCommand) {
+            collectShots(readField(ShooterCommands.LineupGateCommand.class, command, "inner"), shots);
         } else if (command instanceof WrapperCommand) {
             collectShots(readField(WrapperCommand.class, command, "wrapped"), shots);
         }
