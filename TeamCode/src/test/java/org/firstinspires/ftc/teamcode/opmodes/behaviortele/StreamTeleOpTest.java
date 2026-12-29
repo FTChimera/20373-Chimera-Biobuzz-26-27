@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.opmodes;
+package org.firstinspires.ftc.teamcode.opmodes.behaviortele;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -21,7 +21,6 @@ import com.rmsftc.utils.math.Pose;
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Transfer;
-import org.firstinspires.ftc.teamcode.opmodes.behaviortele.StreamTeleOp;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.firstinspires.ftc.teamcode.testing.RecordingTelemetry;
 import org.firstinspires.ftc.teamcode.testing.RobotTestRig;
