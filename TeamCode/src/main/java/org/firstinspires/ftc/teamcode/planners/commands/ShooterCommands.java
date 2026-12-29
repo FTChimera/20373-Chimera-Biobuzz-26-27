@@ -5,6 +5,7 @@ import com.rmsftc.cmd1.EndCondition;
 import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.utils.Clock;
+import com.rmsftc.utils.RobotMode;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
@@ -344,6 +345,22 @@ public class ShooterCommands {
         return Math.round(sec * 1000.0);
     }
 
+    /**
+     * Plain-leg lineup wait bound. In a match (AUTONOMOUS) it is
+     * capped near 2 s: the camera warmed up on the approach leg
+     * and tags normally appear in under 1 s, so the old 10 s
+     * bound plus the 2 s blind extra could burn 12 s of a 30 s
+     * auto on one no-tag lineup (auto review e9d0485, finding
+     * 11). The conditional extra settle after the wait is
+     * unchanged (0.25 s lined up, full 2 s blind). Dev/TEST and
+     * teleop keep the Common.kt bound so harnesses can observe a
+     * slow lineup. Pure.
+     */
+    static double hiveLineupTimeoutSec(RobotMode mode) {
+        double bound = Constants.Timings.hiveLineupTimeoutTime;
+        return mode == RobotMode.AUTONOMOUS ? Math.min(2.0, bound) : bound;
+    }
+
     public static Command waitForHiveLineup(Robot robot, Field.HiveState unused) {
         return new Command() {
             private Timer timer;
@@ -390,7 +407,7 @@ public class ShooterCommands {
                     beginExtraSettle();
                     return;
                 }
-                if (timer.past(Constants.Timings.hiveLineupTimeoutTime)) {
+                if (timer.past(hiveLineupTimeoutSec(robot.robotMode))) {
                     robot.telemetry.addData("Hive lineup timeout",
                             "WARNING: no fresh post-start alliance frame; continuing blind");
                     beginExtraSettle();

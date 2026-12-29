@@ -188,6 +188,56 @@ public class FieldTransitTest {
         assertParkClear(bluePath);
     }
 
+    @Test
+    public void parkingRoutesFromInsideInflatedObstacleSpace() {
+        // Finding 2: body-legal starts inside the ~13 in inflated
+        // forbidden space around flowers/hive bases had no park
+        // route at all (A* refuses a start inside forbidden
+        // space), so the robot finished unparked. Escape routing
+        // via the nearest shoot/staging/free-cell pose must route
+        // them, body-clear the whole way.
+        Field red = new Field(AllianceColor.RED, 17, 17);
+        Pose target = Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED);
+        // West flower intake pose (the review's unparked finish).
+        assertParkClear(red.generateParkingPath(
+                new Pose(16.044, 40.0, Math.PI), target));
+        // Mid switch corridor, east of the west hive base.
+        assertParkClear(red.generateParkingPath(
+                new Pose(59.75, 70.75, Math.PI / 2), target));
+        // Garden-to-loading return sample north-west of the base,
+        // inside its inflated footprint.
+        assertParkClear(red.generateParkingPath(
+                new Pose(35.0, 105.0, 0.0), target));
+        // North flower approach, inside the north flower's
+        // inflated footprint.
+        assertParkClear(red.generateParkingPath(
+                new Pose(44.0, 121.0, Math.PI / 2), target));
+        // End pose is still the selected park pose exactly.
+        Path path = red.generateParkingPath(new Pose(16.044, 40.0, Math.PI), target);
+        assertEquals(target.x(), path.endPose().x(), 1e-9);
+        assertEquals(target.y(), path.endPose().y(), 1e-9);
+        assertEquals(0.0, headingError(target.heading(), path.endPose().heading()), 1e-9);
+    }
+
+    @Test
+    public void parkingEscapeRoutesForBlueAlliance() {
+        // Escape candidates are the alliance-mirrored shoot/
+        // staging poses, so init blue the way the OpMode does.
+        org.firstinspires.ftc.teamcode.planners.CommonKt.init(AllianceColor.BLUE);
+        try {
+            Field blue = new Field(AllianceColor.BLUE, 17, 17);
+            Pose target = Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.BLUE);
+            // Blue mirror of the west flower pose.
+            assertParkClear(blue.generateParkingPath(
+                    new Pose(141.5 - 16.044, 141.5 - 40.0, 0.0), target));
+            // Blue switch corridor (mirror of the red corridor).
+            assertParkClear(blue.generateParkingPath(
+                    new Pose(141.5 - 59.75, 141.5 - 70.75, -Math.PI / 2), target));
+        } finally {
+            org.firstinspires.ftc.teamcode.planners.CommonKt.init(AllianceColor.RED);
+        }
+    }
+
     @Test(expected = Field.NoRouteException.class)
     public void rejectsTransitStartingInsideAHive() {
         new Field(AllianceColor.RED, 17, 17).generateTransitPath(

@@ -194,12 +194,24 @@ public final class FromShootAnyPosition {
 
         @Override
         protected final void buildPaths() {
+            // Same leg-start sanity as SideSwitchShoot (see
+            // SideSwitchShoot.legStartPose): correct a stranded
+            // state to the measured side before selecting the
+            // delegate, rebuild from the measured pose when far
+            // from both shoot poses, and degrade to a no-op (so
+            // the auto parks) when the control path is aborted.
+            Position tracked = state.position();
+            Pose runtimeStartPose = tracked == Position.GARDEN_SHOOT
+                    || tracked == Position.LOADING_SHOOT
+                    ? SideSwitchShoot.legStartPose(robot, state, legName) : null;
             selectDelegate();
             // Derive the start pose from the runtime current side,
             // not the startPose field: a fixed plan set that field
             // from the declared chain, which may be the wrong side
             // after a preceding side switch.
-            Pose runtimeStartPose = TreeState.poseFor(currentSide);
+            if (runtimeStartPose == null) {
+                runtimeStartPose = TreeState.poseFor(currentSide);
+            }
             startPose = runtimeStartPose;
             delegate.preparePaths(runtimeStartPose);
         }

@@ -250,22 +250,34 @@ public class DrivetrainCommands {
         private final double timeoutMs;
         private final double[] tolerances;
         private final Clock clock;
+        private final String label;
+        private final Consumer<String> onTiming;
         private long started;
         private boolean ready;
+        private boolean timedOut;
 
         TurnCommand(Follower follower, double heading, double timeoutMs,
                     double[] tolerances, Clock clock) {
+            this(follower, heading, timeoutMs, tolerances, clock, null, null);
+        }
+
+        TurnCommand(Follower follower, double heading, double timeoutMs,
+                    double[] tolerances, Clock clock, String label,
+                    Consumer<String> onTiming) {
             this.follower = Objects.requireNonNull(follower);
             if (!Double.isFinite(heading)) throw new IllegalArgumentException("Heading must be finite");
             this.heading = heading;
             this.timeoutMs = timeoutMs;
             this.tolerances = tolerances;
             this.clock = Objects.requireNonNull(clock);
+            this.label = label;
+            this.onTiming = onTiming;
             addRequirements(follower);
         }
 
         @Override public void start() {
             ready = false;
+            timedOut = false;
             started = clock.nowNanos();
             Pose current = follower.localizer.pose();
             follower.hold(new Pose(current.x(), current.y(), heading));
@@ -279,6 +291,7 @@ public class DrivetrainCommands {
                 // sequence continues from the actual heading, instead of
                 // killing the whole OpMode with an exception.
                 follower.stop();
+                timedOut = true;
                 ready = true;
             }
         }
@@ -286,6 +299,15 @@ public class DrivetrainCommands {
         @Override public boolean isRunning() { return !ready; }
 
         @Override public void end(EndCondition condition) {
+            if (onTiming != null) {
+                onTiming.accept(String.format(
+                        "%s: heading-finish %.0f ms%s, heading err %.1f deg",
+                        label == null ? "turn" : label,
+                        elapsedMs(clock.nowNanos(), started),
+                        timedOut ? " TIMEOUT" : "",
+                        Math.toDegrees(wrapAngle(
+                                follower.localizer.pose().heading() - heading))));
+            }
             if (condition == EndCondition.INTERRUPTED) follower.stop();
         }
     }
@@ -294,9 +316,13 @@ public class DrivetrainCommands {
      * Turn in place for most of the way to the flower heading
      * (2026-12-28, Shlok): hold the intermediate heading that leaves
      * Constants.Values.flowerTurnMostRemainingRad to finish while
-     * driving in, and end as soon as the heading error crosses that
-     * remainder -- no settle wait, so the drive-in starts while the
-     * robot is still turning and the motion is one smooth arc.
+     * driving in, and end as soon as the heading error is inside
+     * the wider exit gate (Constants.Values
+     * .flowerTurnMostExitGateRad, 38 deg vs the 30 deg remainder;
+     * review finding 5) -- no settle wait, so the drive-in starts
+     * while the robot is still turning and the motion is one
+     * smooth arc. Gating exit at exactly the remainder meant the
+     * turn only ended on overshoot or the 2.5 s timeout.
      * Timeout degrades to driving in anyway (the outbound blend +
      * arrival heading gate finish the turn).
      */
@@ -304,6 +330,7 @@ public class DrivetrainCommands {
         private final Follower follower;
         private final double flowerHeading;
         private final double remainingRad;
+        private final double exitGateRad;
         private final double timeoutMs;
         private final Clock clock;
         private final String label;
@@ -313,15 +340,19 @@ public class DrivetrainCommands {
         private boolean timedOut;
 
         TurnMostCommand(Follower follower, double flowerHeading, double remainingRad,
+                        double exitGateRad,
                         double timeoutMs, Clock clock, String label,
                         Consumer<String> onTiming) {
             this.follower = Objects.requireNonNull(follower);
             if (!Double.isFinite(flowerHeading) || !Double.isFinite(remainingRad)
-                    || remainingRad < 0) {
-                throw new IllegalArgumentException("Flower heading/remaining must be finite");
+                    || remainingRad < 0 || !Double.isFinite(exitGateRad)
+                    || exitGateRad < remainingRad) {
+                throw new IllegalArgumentException(
+                        "Flower heading/remaining/exit gate must be finite, exit >= remaining");
             }
             this.flowerHeading = flowerHeading;
             this.remainingRad = remainingRad;
+            this.exitGateRad = exitGateRad;
             this.timeoutMs = timeoutMs;
             this.clock = Objects.requireNonNull(clock);
             this.label = label;
@@ -342,7 +373,7 @@ public class DrivetrainCommands {
         @Override public void loop() {
             if (done) return;
             double error = follower.localizer.pose().heading() - flowerHeading;
-            if (headingGateReady(error, remainingRad)) {
+            if (headingGateReady(error, exitGateRad)) {
                 done = true;
                 return;
             }
@@ -377,16 +408,19 @@ public class DrivetrainCommands {
      * the heading is within tolerance of its target -- no settle
      * pause -- or after the per-swing timeout, so a wedged robot
      * gives up and returns instead of hanging. The whole jiggle is
-     * bounded by maxMs (2026-12-28, Shlok: 1.2 s total): the
-     * per-swing timeout scales down so every swing target fits
-     * inside the bound, and a hard deadline ends the jiggle at
-     * maxMs even mid-swing.
+     * bounded by maxMs (2026-12-28, Shlok: 1.2 s total): each
+     * swing's timeout is scaled by its heading distance so every
+     * swing target fits inside the bound with the long
+     * extreme-to-extreme swings getting proportionally more time
+     * than the short first/last/center swings (review finding 9:
+     * equal 171 ms slices starved the 60 deg swings), and a hard
+     * deadline ends the jiggle at maxMs even mid-swing.
      */
     static class JiggleCommand extends Command {
         private final Follower follower;
         private final List<Double> targets;
         private final double toleranceRad;
-        private final double swingTimeoutMs;
+        private final List<Double> swingTimeoutsMs;
         private final double maxMs;
         private boolean deadlineHit;
         private final Clock clock;
@@ -406,11 +440,14 @@ public class DrivetrainCommands {
             this.targets = jiggleTargets(centerHeading, amplitudeRad, count);
             this.toleranceRad = toleranceRad;
             this.maxMs = maxMs;
-            // Scale the per-swing timeout so all swing targets fit
-            // inside the total bound; the deadline in loop() is the
-            // hard backstop either way.
-            this.swingTimeoutMs = targets.isEmpty() ? swingTimeoutMs
-                    : Math.min(swingTimeoutMs, maxMs / targets.size());
+            // Scale each swing's timeout by its heading distance
+            // from the previous target (center for the first) so
+            // all swings fit inside the total bound and the long
+            // swings get the time they need; no swing exceeds the
+            // caller's per-swing cap. The deadline in loop() is
+            // the hard backstop either way.
+            this.swingTimeoutsMs = jiggleSwingTimeoutsMs(
+                    centerHeading, targets, swingTimeoutMs, maxMs);
             this.clock = Objects.requireNonNull(clock);
             this.label = label;
             this.onTiming = onTiming;
@@ -441,7 +478,8 @@ public class DrivetrainCommands {
             }
             double error = follower.localizer.pose().heading() - targets.get(index);
             boolean reached = headingGateReady(error, toleranceRad);
-            boolean timedOut = elapsedMs(clock.nowNanos(), swingStarted) >= swingTimeoutMs;
+            boolean timedOut = elapsedMs(clock.nowNanos(), swingStarted)
+                    >= swingTimeoutsMs.get(index);
             if (!reached && !timedOut) return;
             if (timedOut && !reached) swingsTimedOut++;
             index++;
@@ -508,12 +546,54 @@ public class DrivetrainCommands {
         return targets;
     }
 
+    /**
+     * Per-swing jiggle timeouts (ms), scaled by each swing's heading
+     * distance from the previous target (center heading for the
+     * first) so they sum to at most maxMs and no swing exceeds
+     * swingTimeoutCapMs. For the production +/-30 deg x3 jiggle in
+     * 1200 ms: distances are 30/60/60/60/60/60/30 deg, giving
+     * 100/200/200/200/200/200/100 ms instead of seven equal
+     * ~171 ms slices. Pure; tested.
+     */
+    public static List<Double> jiggleSwingTimeoutsMs(double centerHeading,
+                                                     List<Double> targets,
+                                                     double swingTimeoutCapMs,
+                                                     double maxMs) {
+        if (!Double.isFinite(centerHeading) || targets == null
+                || !Double.isFinite(swingTimeoutCapMs) || swingTimeoutCapMs < 0
+                || !Double.isFinite(maxMs) || maxMs < 0) {
+            throw new IllegalArgumentException("Jiggle timeout inputs must be finite/nonnegative");
+        }
+        List<Double> distances = new ArrayList<>();
+        double totalDistance = 0;
+        double previous = centerHeading;
+        for (double target : targets) {
+            if (!Double.isFinite(target)) {
+                throw new IllegalArgumentException("Jiggle targets must be finite");
+            }
+            double distance = Math.abs(wrapAngle(target - previous));
+            distances.add(distance);
+            totalDistance += distance;
+            previous = target;
+        }
+        List<Double> timeouts = new ArrayList<>();
+        for (double distance : distances) {
+            double scaled = totalDistance > 0
+                    ? maxMs * distance / totalDistance
+                    : maxMs / Math.max(1, targets.size());
+            timeouts.add(Math.min(swingTimeoutCapMs, scaled));
+        }
+        return timeouts;
+    }
+
     /** Turn in place most of the way to the flower heading; see TurnMostCommand. */
     public static Command turnMostToFlowerHeading(Robot robot, String label,
                                                   double flowerHeading, Clock clock) {
         return new TurnMostCommand(robot.follower, flowerHeading,
                 org.firstinspires.ftc.teamcode.planners.Constants.Values
                         .flowerTurnMostRemainingRad,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerTurnMostExitGateRad,
                 org.firstinspires.ftc.teamcode.planners.Constants.Timings
                         .flowerTurnTimeoutMs,
                 clock, label, robot::recordLegTiming);
@@ -528,7 +608,7 @@ public class DrivetrainCommands {
                 org.firstinspires.ftc.teamcode.planners.Constants.Values
                         .flowerJiggleCount,
                 org.firstinspires.ftc.teamcode.planners.Constants.Values
-                        .flowerHeadingGateToleranceRad,
+                        .flowerJiggleAdvanceToleranceRad,
                 org.firstinspires.ftc.teamcode.planners.Constants.Values
                         .flowerJiggleSwingTimeoutMs,
                 org.firstinspires.ftc.teamcode.planners.Constants.Values
@@ -677,7 +757,38 @@ public class DrivetrainCommands {
                 clock);
     }
 
-    /** Measured heading and both velocities must settle; timeout stops and throws. */
+    /**
+     * Heading-finish gate after a flower/garden return (review
+     * finding 6, 2026-12-28): tree settle tolerances (3 deg heading,
+     * 2 in/s linear, 5 deg/s angular -- Constants.Tree.Shoot)
+     * instead of the strict Drivetrain tolerances (0.4 deg,
+     * 0.1 in/s, 0.1 rad/s), which could burn the full turn timeout
+     * on the robot after every flower leg. The shot that follows
+     * re-gates heading itself, so this gate only needs settle-level
+     * accuracy. Records a leg-timing line. Timeout degrades to
+     * continuing from the actual heading.
+     */
+    public static Command headingFinish(Robot robot, String label,
+                                        double targetHeadingRadians,
+                                        double timeoutMs, Clock clock) {
+        requireDuration(timeoutMs);
+        return new TurnCommand(robot.follower, targetHeadingRadians, timeoutMs,
+                treeSettleTolerances(), clock, label, robot::recordLegTiming);
+    }
+
+    /** Tree settle tolerances as [headingRad, linearInPerSec, angularRadPerSec]. */
+    static double[] treeSettleTolerances() {
+        return tolerances(
+                Math.toRadians(org.firstinspires.ftc.teamcode.planners.Constants.Tree.Shoot.HEADING_TOLERANCE_DEG),
+                org.firstinspires.ftc.teamcode.planners.Constants.Tree.Shoot.LINEAR_SPEED_TOLERANCE_IN_PER_SEC,
+                Math.toRadians(org.firstinspires.ftc.teamcode.planners.Constants.Tree.Shoot.ANGULAR_SPEED_TOLERANCE_DEG_PER_SEC));
+    }
+
+    /**
+     * Bounded heading turn at tree settle tolerances (see
+     * {@link #headingFinish}); timeout degrades to continuing from
+     * the actual heading. Kept for callers without a leg label.
+     */
     public static Command turnToHeadingWithTimeout(Follower follower, double targetHeadingRadians,
                                                    double timeoutMs) {
         return turnToHeadingWithTimeout(follower, targetHeadingRadians, timeoutMs, Clock.SYSTEM);
@@ -685,8 +796,9 @@ public class DrivetrainCommands {
 
     public static Command turnToHeadingWithTimeout(Follower follower, double targetHeadingRadians,
                                                    double timeoutMs, Clock clock) {
-        return turnToHeadingWithTimeout(follower, targetHeadingRadians, timeoutMs,
-                org.firstinspires.ftc.teamcode.planners.Constants.Drivetrain.HEADING_TOLERANCE_RAD, org.firstinspires.ftc.teamcode.planners.Constants.Drivetrain.LINEAR_VELOCITY_TOLERANCE_IN_PER_SEC, org.firstinspires.ftc.teamcode.planners.Constants.Drivetrain.ANGULAR_VELOCITY_TOLERANCE_RAD_PER_SEC, clock);
+        requireDuration(timeoutMs);
+        return new TurnCommand(follower, targetHeadingRadians, timeoutMs,
+                treeSettleTolerances(), clock);
     }
 
     public static Command turnToHeadingWithTimeout(Follower follower, double targetHeadingRadians,

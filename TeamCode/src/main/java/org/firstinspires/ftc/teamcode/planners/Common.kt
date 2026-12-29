@@ -238,12 +238,12 @@ object Constants {
         // different meaning).
         const val crossedFollowTimeoutMs = 5000
         // The longest crossed segments get 6 s: north-flower crossed
-        // out/back (117.9/118.2 in, 33.7-33.8 in/s at 3.5 s, still
-        // 23.6 in/s at crossedFollowTimeoutMs) and garden crossed
+        // out/back (125.7/118.2 in, 33.8-35.9 in/s at 3.5 s, still
+        // 23.6-25.1 in/s at crossedFollowTimeoutMs) and garden crossed
         // segments (loading-to-garden outbound 138.3 in,
-        // garden-to-loading return 135.3 in, 27.1-27.7 in/s at
-        // gardenIntakeTimeoutMs). 6 s drops those to 19.7 in/s
-        // (north) and 22.6-23.1 in/s (garden). Plain garden segments
+        // garden-to-loading return 138.3 in, 27.7 in/s at
+        // gardenIntakeTimeoutMs). 6 s drops those to 19.7-21.0 in/s
+        // (north) and 23.1 in/s (garden). Plain garden segments
         // (60.1 in, 12.0 in/s) stay at gardenIntakeTimeoutMs.
         const val longCrossedFollowTimeoutMs = 6000
         const val flowerTurnTimeoutMs = 2500
@@ -326,17 +326,40 @@ object Constants {
         // into the flower (2026-12-28, Shlok: face the heading,
         // then move while turning, smooth, no pause).
         const val flowerTurnMostRemainingRad = 0.5236
+        // Turn-most EXIT gate (radians, 38 deg): wider than the
+        // 30 deg remainder above by an 8 deg margin, so the turn
+        // ends as soon as the heading is clearly inside the
+        // remainder instead of only on overshoot past the exact
+        // intermediate heading or on the 2.5 s timeout (review
+        // finding 5, 2026-12-28). The intermediate hold heading
+        // still leaves flowerTurnMostRemainingRad; only the exit
+        // check uses this leaf.
+        const val flowerTurnMostExitGateRad = 0.6632
         // Jiggle at the flower, starting right after driving in
         // finishes (2026-12-28, Shlok): heading oscillates
         // +/- this amplitude (radians, 30 deg), this many full
         // cycles (+, -, +, -, +, -), then back to the flower
         // heading, intake on and deployer down throughout. Each
-        // swing advances when within the heading-gate tolerance
-        // or after flowerJiggleSwingTimeoutMs, so a wedged robot
-        // cannot hang the auto jiggling.
+        // swing advances when within flowerJiggleAdvanceToleranceRad
+        // of its target or after its (distance-scaled) swing
+        // timeout, so a wedged robot cannot hang the auto jiggling.
         const val flowerJiggleAmplitudeRad = 0.5236
         const val flowerJiggleCount = 3
         const val flowerJiggleSwingTimeoutMs = 700
+        // Swing advance gate (radians, 15 deg; review finding 9,
+        // 2026-12-28): a swing reverses once the heading is within
+        // this of the +/-30 deg target (i.e. at least 15 deg from
+        // center, half the intended amplitude) instead of waiting
+        // for the 10 deg flower heading gate, which the 1.2 s bound
+        // rarely let it reach -- most swings timed out mid-turn and
+        // the achieved amplitude collapsed. Reversing at half
+        // amplitude with turn momentum carries the heading further
+        // toward the extreme, and the per-swing timeout is scaled
+        // by swing distance (30 deg first/last/center swings get
+        // half the time of the 60 deg extreme-to-extreme swings)
+        // so the long swings get the time they need inside the
+        // same flowerJiggleMaxMs bound.
+        const val flowerJiggleAdvanceToleranceRad = 0.2618
         // Whole-jiggle bound (2026-12-28, Shlok): total jiggle time
         // never exceeds this, however slow the swings are. The
         // per-swing timeout scales down to fit the swing targets
@@ -421,10 +444,19 @@ object Constants {
     }
 
     object ShootPoses {
-        @JvmField val garden = red(pose(40.0, 10.0, 65.0))
+        // Garden heading = aim bearing to the untipped hive goal
+        // (58.75, 60) from (40, 10): atan2(50, 18.75) = 69.4 deg
+        // (was 65, review finding 4, 2026-12-28), so the approach
+        // arrives already facing the aim instead of paying a
+        // 4.4 deg align turn at every garden shot. Blue mirrors
+        // point-wise (+180), which is also the blue aim bearing.
+        @JvmField val garden = red(pose(40.0, 10.0, 69.4))
         // Loading shoot pose sits on the hive-goal x-line (58.75, the goals
         // share that x) so the shot is due south (heading -90); y = 120 is
-        // the red loading zone's north edge (zone unchanged).
+        // the red loading zone's north edge (zone unchanged). -90 IS
+        // the aim bearing from this pose (goal directly south), so
+        // it stays: the review's 275.6 deg aim was measured at a
+        // displaced early-stop pose, not at this pose.
         @JvmField val loading = red(pose(58.75, 120.0, -90.0))
 
         fun init(color: AllianceColor) {
@@ -442,13 +474,27 @@ object Constants {
         @JvmField val westFlowerFromGarden = red(pose(36.0, 36.0))
         @JvmField val westFlowerFromLoading = red(pose(22.0, 118.0))
         @JvmField val westFlowerReturn = red(pose(36.0, 30.0))
-        @JvmField val northFlowerFromGarden = red(pose(76.75, 70.75))
+        // East of the corridor centre (70.75) and slightly north of
+        // it, so the curve bows east and the 17x17 body clears the
+        // west hive base's north-east corner on the red exit (and
+        // the east base's north-west corner on the blue entry):
+        // body clearance 1.5 in red / 1.6 in blue, sampled in
+        // HiveBaseClearanceTest. The old centre control (76.75,
+        // 70.75) overlapped the base by 3.4 in red / 2.8 in blue --
+        // its centre line cleared, the body did not (2026-12-28).
+        @JvmField val northFlowerFromGarden = red(pose(94.0, 78.0))
         // Short hop north from the loading shoot pose: 1 in west of the
         // west hive base's east edge (49.75), 6 in north of its north edge
         // (94) -- tracks the hive in x, y unchanged with the hive's y.
         @JvmField val northFlowerFromLoading = red(pose(48.75, 100.0))
         // Cross-field return controls (to the shoot poses):
-        @JvmField val gardenToLoading = red(pose(35.0, 125.0))
+        // West enough that the curve rounds the west hive base's
+        // north-west corner with the whole body clear: 1.8 in red /
+        // 3.1 in blue (HiveBaseClearanceTest). The old control
+        // (35, 125) overlapped the base by 1.8 in red / 0.9 in blue
+        // even though its centre line stayed west of the base until
+        // above it (2026-12-28).
+        @JvmField val gardenToLoading = red(pose(25.0, 125.0))
         @JvmField val loadingToGarden = red(pose(50.0, 30.0))
         // Crossed flower returns: west flower up the west side then across
         // the top to the loading shoot pose (control x tracks the west
@@ -774,10 +820,18 @@ object Constants {
                 const val NOMINAL_VOLTAGE = 12.0
             }
 
-            // From Shooter.upToSpeed(): error within 40 ticks/s on both
-            // motors. FLAG: this 40 differs from the 30.0 tolerances above
-            // (inventory discrepancy #2) — kept as-is, NOT "fixed".
-            const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 20
+            // Shooter.upToSpeed() enter tolerance: both wheels within
+            // 40 ticks/s of target (raised from 20, review finding 7,
+            // 2026-12-28: at 20 the gate flickered false for ~1 s
+            // after aligning in sim). Hysteresis: once up to speed,
+            // it stays up to speed until either wheel's error exceeds
+            // the exit tolerance below, so measurement noise around
+            // the enter band cannot drop the gate mid-feed. These
+            // differ from the 30.0 controller tolerances above on
+            // purpose: the controller tolerance is its at-target
+            // band, this is the feed gate.
+            const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 40
+            const val UP_TO_SPEED_EXIT_TOLERANCE_TICKS_PER_SEC = 60
             // From DoubleFlywheelFullVelocityController's plausibility window
             // [0.75 * nominal, 1.20 * nominal].
             const val MIN_VALID_COMPENSATION_RATIO = 0.75
@@ -938,7 +992,7 @@ object Constants {
             // Garden-intake return timeout in the tree leg. Cut
             // 10000 (SHOOT_APPROACH) -> 6000 (2026-12-28), matching
             // the plain delegate's longCrossedFollowTimeoutMs bound
-            // for the 135.3 in return: a slow return no longer burns
+            // for the 138.3 in return: a slow return no longer burns
             // 10 s before settle/vision. Preload approach and
             // recovery keep SHOOT_APPROACH_TIMEOUT_MS.
             const val GARDEN_RETURN_TIMEOUT_MS = 6000.0

@@ -77,15 +77,28 @@ public class ShooterCommandsTest {
     }
 
     @Test
+    public void hiveLineupTimeoutCapsNearTwoSecondsInAutoOnly() {
+        // Finding 11: plain-leg lineup could cost 10 s + 2 s
+        // blind in a 30 s auto. Match mode caps near 2 s; dev/
+        // TEST keep the Common.kt bound.
+        assertEquals(2.0, ShooterCommands.hiveLineupTimeoutSec(RobotMode.AUTONOMOUS), 0);
+        assertEquals(10.0, ShooterCommands.hiveLineupTimeoutSec(RobotMode.TEST), 0);
+        assertEquals(10.0, ShooterCommands.hiveLineupTimeoutSec(RobotMode.TELEOP), 0);
+    }
+
+    @Test
     public void blindHiveKeepsFullExtraAfterLineupTimeout() {
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
                     RobotMode.AUTONOMOUS, new Pose(40, 10, 0));
-            // Stub vision never sees a tag: 10 s lineup timeout, then the
-            // full 2 s extra settle, unchanged.
+            // Stub vision never sees a tag: ~2 s lineup timeout in
+            // auto (was 10 s), then the full 2 s blind extra
+            // settle, unchanged.
             Command lineup = ShooterCommands.waitForHiveLineup(robot, Field.HiveState.UNTIPPED);
             assertTrue(lineup.execute());
-            simulation.clock.add(10_001_000_000L);
+            simulation.clock.add(1_999_000_000L);
+            assertTrue(lineup.execute());
+            simulation.clock.add(2_000_000L);
             assertTrue(lineup.execute());
             simulation.clock.add(1_999_000_000L);
             assertTrue(lineup.execute());

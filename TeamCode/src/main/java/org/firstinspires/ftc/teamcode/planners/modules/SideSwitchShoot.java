@@ -130,6 +130,92 @@ public final class SideSwitchShoot {
                         + " to " + intendedSide);
     }
 
+    /**
+     * Leg-start sanity bound: the measured pose must be within
+     * this of {@code poseFor(state.position())} for the leg's
+     * delegate geometry to be built from the declared shoot pose.
+     * Matches the follow early-end distance: a leg that ended
+     * early/settle-short is inside it, a leg built from the wrong
+     * side (shoot poses are ~110 in apart) is far outside it.
+     */
+    static final double LEG_START_MAX_ERROR_IN = 6.0;
+
+    /**
+     * Resolves the pose a runtime leg's delegate paths are built
+     * from, checking the measured pose against the tracked
+     * position first (auto review e9d0485, finding 1: after an
+     * unverified arrival the state stayed on the old side, the
+     * next leg built its path from that invented pose, the follow
+     * "completed" in 20 ms from the wrong side, and the robot
+     * swept across the field without shooting again).
+     *
+     * <ul>
+     *   <li>Within {@link #LEG_START_MAX_ERROR_IN} of the tracked
+     *       side: build from that shoot pose, as before.</li>
+     *   <li>Far from the tracked side but within the bound of the
+     *       OTHER shoot pose: the state is stranded on the wrong
+     *       side. Correct it to the side the robot is actually on
+     *       (the caller's delegate selection then rebuilds from
+     *       that side) and latch the reason.</li>
+     *   <li>Far from both: rebuild the delegate geometry from the
+     *       measured pose itself rather than an invented one, and
+     *       latch the reason. The delegate's control points still
+     *       steer the curve; only its start point moves.</li>
+     *   <li>Control path already aborted, or a non-finite measured
+     *       pose: throw, so {@code PathPlanner.start()} degrades
+     *       the leg to a no-op. Every remaining runtime leg does
+     *       the same, the plan ends, and the auto parks instead of
+     *       driving more legs from an invented pose.</li>
+     * </ul>
+     *
+     * A null measured pose (geometry-only builds against a mock
+     * robot in unit tests) skips the check and builds from the
+     * tracked side; a real robot's {@code getPose()} never
+     * returns null. Caller must have a shoot-side position.
+     */
+    static Pose legStartPose(Robot robot, TreeState state, String legName) {
+        if (state.controlPathAborted()) {
+            throw new IllegalStateException("SideSwitchShoot." + legName
+                    + " skipped: control path aborted ("
+                    + state.controlPathFailure() + "); auto parks");
+        }
+        Position tracked = state.position();
+        Pose trackedPose = TreeState.poseFor(tracked);
+        Pose actual = robot.getPose();
+        if (actual == null) return trackedPose;
+        if (!Double.isFinite(actual.x()) || !Double.isFinite(actual.y())
+                || !Double.isFinite(actual.heading())) {
+            String reason = "SideSwitchShoot." + legName
+                    + " leg start pose is non-finite (" + actual
+                    + "); control path aborted so the auto parks";
+            state.abortControlPath(reason);
+            throw new IllegalStateException(reason);
+        }
+        double trackedError = actual.distance(trackedPose);
+        if (trackedError <= LEG_START_MAX_ERROR_IN) return trackedPose;
+        Position other = TreeState.otherShootPosition(tracked);
+        Pose otherPose = TreeState.poseFor(other);
+        double otherError = actual.distance(otherPose);
+        if (otherError <= LEG_START_MAX_ERROR_IN) {
+            String reason = String.format(
+                    "SideSwitchShoot.%s leg start: measured pose %.1f in from tracked %s"
+                            + " but %.1f in from %s; state corrected and delegate"
+                            + " rebuilt from the measured side",
+                    legName, trackedError, tracked, otherError, other);
+            robot.latchLegPathFailure(reason);
+            robot.recordLegTiming(reason);
+            state.setPosition(other);
+            return otherPose;
+        }
+        String reason = String.format(
+                "SideSwitchShoot.%s leg start: measured pose %.1f in from tracked %s"
+                        + " (%.1f in from %s); delegate rebuilt from the measured pose",
+                legName, trackedError, tracked, otherError, other);
+        robot.latchLegPathFailure(reason);
+        robot.recordLegTiming(reason);
+        return actual;
+    }
+
     private static Position requireShootSide(String leg, Position intendedSide) {
         if (intendedSide != Position.GARDEN_SHOOT
                 && intendedSide != Position.LOADING_SHOOT) {
@@ -267,12 +353,24 @@ public final class SideSwitchShoot {
 
         @Override
         protected final void buildPaths() {
+            // Leg-start sanity first (see legStartPose): it may
+            // correct a stranded state to the measured side, in
+            // which case delegate selection below must read the
+            // corrected position. A non-shoot tracked position
+            // skips it so selectDelegate throws the unsupported
+            // pair exactly as before.
+            Position tracked = state.position();
+            Pose runtimeStartPose = tracked == Position.GARDEN_SHOOT
+                    || tracked == Position.LOADING_SHOOT
+                    ? legStartPose(robot, state, legName) : null;
             selectDelegate();
             // Derive the start pose from the runtime current side,
             // not the startPose field: a fixed plan set that field
             // from the declared chain, which may be the wrong side
             // after a preceding side switch.
-            Pose runtimeStartPose = TreeState.poseFor(currentSide);
+            if (runtimeStartPose == null) {
+                runtimeStartPose = TreeState.poseFor(currentSide);
+            }
             startPose = runtimeStartPose;
             delegate.preparePaths(runtimeStartPose);
         }
@@ -504,7 +602,17 @@ public final class SideSwitchShoot {
                     ShooterCommands.warmUpArducam(robot),
                     Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepStowTValue, () -> robot.intake.setDeployed(false))),
                     TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS))
-                    .finallyDo(() -> ShooterCommands.releaseArducam(robot));
+                    // Interrupt cleanup like the flower legs, plus
+                    // stopping the intake: park can cancel this leg
+                    // mid-sweep with the deployer down and the
+                    // intake at full power, and releasing only the
+                    // camera left both running into the park drive
+                    // (auto review e9d0485, finding 12).
+                    .finallyDo(() -> {
+                        robot.intake.setDeployed(false);
+                        robot.intake.stopImmediately();
+                        ShooterCommands.releaseArducam(robot);
+                    });
         }
     }
 

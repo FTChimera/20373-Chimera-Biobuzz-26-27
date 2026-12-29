@@ -264,6 +264,40 @@ public class RobotUpdateTest {
         assertTrue(robot.follower.following());
     }
 
+    @Test public void autoAlignInAutoReholdsShootPoseAtAimHeading() {
+        LoopRig rig = rig();
+        Robot robot = rig.robot;
+        robot.robotMode = RobotMode.AUTONOMOUS;
+        robot.start();
+        // At the garden shoot pose (old 65 deg heading); one update
+        // computes the aim bearing (~69.4 deg to the untipped goal).
+        rig.drive.pose = new Pose(40, 10, Math.toRadians(65));
+        robot.update();
+        double aim = robot.aimHeading();
+        assertEquals(69.4, Math.toDegrees(aim), 0.1);
+        // Settle-style hold at the shoot pose, then align: the
+        // follower must stay in HOLD at (40, 10) with the aim
+        // heading -- never MANUAL with a persisting turn power.
+        robot.follower.hold(new Pose(40, 10, Math.toRadians(65)));
+        int resetsAfterSettleHold = rig.drive.resets;
+        robot.setAutoAlign();
+        assertTrue(robot.follower.holding());
+        assertFalse(robot.follower.manual());
+        assertFalse(robot.setTeleOpDrive);
+        assertEquals(40, robot.follower.holdPose.x(), 1e-9);
+        assertEquals(10, robot.follower.holdPose.y(), 1e-9);
+        assertEquals(aim, robot.follower.holdPose.heading(), 1e-9);
+        // Re-aligning at the same aim must not reset the hold
+        // controller again.
+        robot.setAutoAlign();
+        assertEquals(resetsAfterSettleHold + 1, rig.drive.resets);
+        // The hold persists through update (spin-up/feed), and
+        // drivePowers carries no stale turn.
+        robot.update();
+        assertTrue(robot.follower.holding());
+        assertEquals(0, robot.drivePowers.turn(), 0);
+    }
+
     @Test public void smartControlsGateIndependentlyAndDebugIsOptional() {
         LoopRig rig = rig();
         Robot robot = rig.robot;

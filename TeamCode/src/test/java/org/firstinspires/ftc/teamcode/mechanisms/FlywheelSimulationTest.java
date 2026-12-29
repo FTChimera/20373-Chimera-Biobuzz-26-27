@@ -213,11 +213,21 @@ public class FlywheelSimulationTest {
         rig.main.setMeasuredVelocity(1200 + tolerance);
         rig.counter.setMeasuredVelocity(900 - tolerance);
         assertTrue("both inclusive tolerance edges are ready", rig.shooter.upToSpeed());
+        // Hysteresis (finding 7): just outside the 40 ticks/s enter
+        // tolerance, readiness latched from the edge above holds...
         rig.main.setMeasuredVelocity(1200 + tolerance + 1);
-        assertFalse("main just outside tolerance blocks readiness", rig.shooter.upToSpeed());
+        assertTrue("hysteresis holds readiness just outside enter tolerance",
+                rig.shooter.upToSpeed());
+        // ...until either wheel exceeds the exit tolerance.
+        double exit = Constants.Shooter.SmartFlywheel.UP_TO_SPEED_EXIT_TOLERANCE_TICKS_PER_SEC;
+        rig.main.setMeasuredVelocity(1200 + exit + 1);
+        assertFalse("main past exit tolerance drops readiness", rig.shooter.upToSpeed());
+        // Re-entering requires the enter tolerance again, on both wheels.
         rig.main.setMeasuredVelocity(1200);
         rig.counter.setMeasuredVelocity(900 - tolerance - 1);
-        assertFalse("counter just outside tolerance blocks readiness", rig.shooter.upToSpeed());
+        assertFalse("counter outside enter tolerance blocks re-entry", rig.shooter.upToSpeed());
+        rig.counter.setMeasuredVelocity(900);
+        assertTrue(rig.shooter.upToSpeed());
         for (int[] target : new int[][]{{0, 900}, {1200, 0}, {0, 0}}) {
             rig.shooter.setVelocity(target[0], target[1]);
             rig.main.setMeasuredVelocity(target[0]);

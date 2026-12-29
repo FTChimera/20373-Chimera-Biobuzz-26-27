@@ -612,6 +612,51 @@ public class Robot {
             follower.headingOverride = aimHeading();
             return;
         }
+        if (robotMode != RobotMode.TELEOP) {
+            // Autonomous align (review finding 4, 2026-12-28): re-hold
+            // (holdX, holdY, aimHeading) instead of switching the
+            // follower to manual drive. The manual path below dropped
+            // position hold for every shot and kept re-applying the
+            // last turn power through spin-up and feed (drivePowers
+            // persists), drifting the heading past the aim. Holding
+            // keeps translation pinned at the settle/shoot pose (or
+            // the actual pose if nothing was being held) while the
+            // heading turns to the aim, and the hold persists through
+            // the feed after the align gate passes. TeleOp keeps the
+            // manual path: the driver owns translation there.
+            double aim = aimHeading();
+            double holdX;
+            double holdY;
+            if (follower.holding() && follower.holdPose != null) {
+                holdX = follower.holdPose.x();
+                holdY = follower.holdPose.y();
+            } else {
+                Pose current = getPose();
+                holdX = current.x();
+                holdY = current.y();
+            }
+            // hold() resets the follower algorithm, so only re-hold
+            // when the target actually changed: not holding yet, a
+            // different hold position, or the aim moved more than
+            // ~0.1 deg (hive-state flip, displaced-pose bearing
+            // shift). Re-holding every tick would reset the hold
+            // controller every tick.
+            boolean alreadyHoldingAim = follower.holding()
+                    && follower.holdPose != null
+                    && follower.holdPose.x() == holdX
+                    && follower.holdPose.y() == holdY
+                    && Math.abs(Math.atan2(
+                            Math.sin(aim - follower.holdPose.heading()),
+                            Math.cos(aim - follower.holdPose.heading()))) <= 0.002;
+            if (!alreadyHoldingAim) {
+                follower.hold(new Pose(holdX, holdY, aim));
+            }
+            // A queued manual command must not replace the hold in
+            // update(), and no stale turn power may persist.
+            setTeleOpDrive = false;
+            drivePowers = new DriveVector();
+            return;
+        }
         if (autoAimerCalculator.useFollowerHold) {
             drivePowers.turn(follower.algorithm.calculateHold(
                     follower.drivetrain,
@@ -678,6 +723,47 @@ public class Robot {
 
     public boolean settledAtSelectedParkPose() {
         return ParkingCommand.settledAt(follower, selectedParkPose());
+    }
+
+    /**
+     * Builds the park route from the current pose without taking
+     * any control: true when {@link #moveToParkZone()} would find
+     * a path (already at the pose counts). The auto checks this
+     * BEFORE cancelling its plan, so a park that cannot route
+     * from here does not stop a running plan and strand the robot
+     * unparked (auto review e9d0485, finding 2); the plan keeps
+     * running and the check retries on the park interval. The
+     * route is rebuilt by moveToParkZone itself, so this is a
+     * same-tick availability proof, not a cached path.
+     */
+    public boolean parkPathAvailable() {
+        try {
+            if (atSelectedParkPose()) return true;
+            Pose start = getPose();
+            Pose target = selectedParkPose();
+            field.parkingStagingPose(start, target);
+            field.generateParkingPath(start, target);
+            return true;
+        } catch (RuntimeException failure) {
+            telemetry.addData("Park path unavailable", failure.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * True when the leave fallback would start from here: not
+     * already in the park zone and touching a wall. Same
+     * pre-cancel check as {@link #parkPathAvailable()}: cancelling
+     * the plan is justified when either route exists.
+     */
+    public boolean leavePathAvailable() {
+        try {
+            return !inParkZone()
+                    && leaveZone.isTouchingWall(getPoseCompensatedForVelocity());
+        } catch (IllegalArgumentException invalidPose) {
+            telemetry.addData("Leave path unavailable", invalidPose.getMessage());
+            return false;
+        }
     }
 
     /**

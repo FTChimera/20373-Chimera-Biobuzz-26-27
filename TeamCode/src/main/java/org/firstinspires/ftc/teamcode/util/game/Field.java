@@ -223,7 +223,94 @@ public class Field {
             }
         }
         double radius = Math.hypot(botLength, botWidth) / 2.0 + Constants.Field.TRANSIT_CLEARANCE_INCHES;
-        return transitPath(transitWaypoints(startPose, endPose, radius), radius, true);
+        try {
+            return transitPath(transitWaypoints(startPose, endPose, radius), radius, true);
+        } catch (NoRouteException noDirectRoute) {
+            // The exact start can be body-legal yet inside the
+            // inflated forbidden space (within ~13 in of a flower
+            // or hive base: west flower pose, switch corridor,
+            // crossed-path samples), where A* refuses to start at
+            // all and every park retry failed identically (auto
+            // review e9d0485, finding 2). Route out via the
+            // nearest shoot pose / staging pose / free cell first.
+            return parkingEscapePath(startPose, endPose, radius, noDirectRoute);
+        }
+    }
+
+    /**
+     * Escape routing for a park start inside the inflated
+     * forbidden space: one straight, body-clear connector leg
+     * (heading held, checked as a swept body with clearance) to
+     * a staging pose outside the forbidden space, then the
+     * normal A* parking route from there, as one path. Candidates
+     * are the shoot poses and corridor/flower staging poses
+     * nearest-first, then the nearest free A* cell centers.
+     * Rethrows the original failure when no candidate works
+     * (e.g. the body itself intersects an obstacle, which
+     * requireLegalBody already rejected before this point).
+     */
+    private Path parkingEscapePath(Pose startPose, Pose endPose, double radius,
+                                   NoRouteException originalFailure) {
+        Geometry forbidden = forbiddenGeometry(radius);
+        List<Pose> candidates = new ArrayList<>(Arrays.asList(
+                Constants.ShootPoses.garden,
+                Constants.ShootPoses.loading,
+                Constants.PathPoses.underHiveNorth,
+                Constants.PathPoses.underHiveSouth,
+                Constants.PathPoses.westFlowerToLoading,
+                Constants.PathPoses.partnerApproach,
+                Constants.PathPoses.northFlowerToGarden));
+        candidates.sort((a, b) -> Double.compare(
+                startPose.distance(a), startPose.distance(b)));
+        Path escaped = escapeVia(startPose, endPose, radius, forbidden, candidates);
+        if (escaped != null) return escaped;
+        // Nearest free cell centers: the A* grid's own staging.
+        boolean[][] blocked = blockedCells(radius);
+        List<Pose> cells = new ArrayList<>();
+        double cell = Constants.Field.AStar.CELL_SIZE_IN;
+        for (int col = 0; col < Constants.Field.AStar.CELLS_PER_SIDE; col++) {
+            for (int row = 0; row < Constants.Field.AStar.CELLS_PER_SIDE; row++) {
+                if (blocked[col][row]) continue;
+                cells.add(new Pose((col + 0.5) * cell, (row + 0.5) * cell,
+                        startPose.heading()));
+            }
+        }
+        cells.sort((a, b) -> Double.compare(
+                startPose.distance(a), startPose.distance(b)));
+        escaped = escapeVia(startPose, endPose, radius, forbidden,
+                cells.subList(0, Math.min(48, cells.size())));
+        if (escaped != null) return escaped;
+        throw originalFailure;
+    }
+
+    /** First candidate that yields a full escape+park path, or null. */
+    private Path escapeVia(Pose startPose, Pose endPose, double radius,
+                           Geometry forbidden, List<Pose> candidates) {
+        for (Pose candidate : candidates) {
+            if (startPose.distance(candidate) <= 1e-6) continue;
+            if (forbidden.contains(geometryFactory.createPoint(
+                    new Coordinate(candidate.x(), candidate.y())))) continue;
+            // Escape leg holds the start heading, so its swept
+            // body is exactly the connector check.
+            if (!isClearConnector(startPose, candidate, startPose.heading())) continue;
+            try {
+                Pose staging = new Pose(candidate.x(), candidate.y(), startPose.heading());
+                List<Pose> rest = transitWaypoints(staging, endPose, radius);
+                List<Pose> poses = new ArrayList<>();
+                poses.add(Pose.fromPedro(startPose));
+                poses.addAll(rest);
+                // Heading-held departure legs: the escape leg, plus
+                // the staging pose's own wall-departure leg when it
+                // sits inside the turning inset.
+                int departureLegs = 1 + (rest.size() > 1
+                        && staging.distance(insetForTurning(staging, radius)) > 1e-6
+                        ? 1 : 0);
+                return transitPath(poses, radius, true, departureLegs);
+            } catch (NoRouteException candidateFailed) {
+                // Try the next staging pose.
+            }
+        }
+        return null;
     }
 
     /** A near-wall reversal must move clear and turn before returning along the same line. */
@@ -235,8 +322,15 @@ public class Field {
                 > Constants.Field.AStar.CELL_SIZE_IN) return null;
         requireLegalBody(startPose, false);
         requireLegalBody(endPose, true);
-        requireLegalBody(staging, true);
-        requireClearConnector(startPose, staging, startPose.heading());
+        try {
+            requireLegalBody(staging, true);
+            requireClearConnector(startPose, staging, startPose.heading());
+        } catch (NoRouteException stagingNotClear) {
+            // No staging maneuver from here; the caller falls
+            // through to generateParkingPath, whose escape routing
+            // handles starts the staging pose cannot clear.
+            return null;
+        }
         return staging;
     }
 
@@ -375,9 +469,24 @@ public class Field {
      * so the A* line-of-sight guarantee carries over unchanged.
      */
     private static Path transitPath(List<Pose> poses, double radius, boolean parking) {
+        return transitPath(poses, radius, parking, -1);
+    }
+
+    /**
+     * @param forcedDepartureLegs heading-held legs at the start,
+     *        or -1 to derive the usual single wall-departure leg
+     *        from the start pose's inset. The park escape route
+     *        forces its connector leg(s) heading-held even when
+     *        the start is not near a wall, matching the swept-body
+     *        check that cleared them.
+     */
+    private static Path transitPath(List<Pose> poses, double radius, boolean parking,
+                                    int forcedDepartureLegs) {
         Pose start = poses.get(0);
         Pose end = poses.get(poses.size() - 1);
-        boolean departure = start.distance(insetForTurning(start, radius)) > 1e-6;
+        boolean departure = forcedDepartureLegs >= 0
+                ? forcedDepartureLegs > 0
+                : start.distance(insetForTurning(start, radius)) > 1e-6;
         boolean arrival = end.distance(insetForTurning(end, radius)) > 1e-6;
         List<Curve> legs = new ArrayList<>(poses.size() - 1);
         for (int i = 0; i < poses.size() - 1; i++) {
@@ -392,11 +501,16 @@ public class Field {
                     start.heading(), cardinal, Constants.Values.fastInterpolationStartTValue,
                     Constants.Values.fastInterpolationEndTValue));
         }
-        int interiorStart = departure ? 1 : 0;
+        int departureLegs = forcedDepartureLegs >= 0
+                ? Math.min(forcedDepartureLegs, legs.size())
+                : departure ? 1 : 0;
+        int interiorStart = departureLegs;
         int interiorEnd = legs.size() - (arrival ? 1 : 0);
         Curve interior = interiorStart < interiorEnd
                 ? new CompoundCurve(legs.subList(interiorStart, interiorEnd)) : null;
-        double departureLength = departure ? legs.get(0).length() : 0;
+        double departureSum = 0;
+        for (int i = 0; i < departureLegs; i++) departureSum += legs.get(i).length();
+        double departureLength = departureSum;
         double interiorLength = interior == null ? 0 : interior.length();
         Interpolator tangent = CommonKt.reversingTangent(
                 start.heading(), end.heading(),

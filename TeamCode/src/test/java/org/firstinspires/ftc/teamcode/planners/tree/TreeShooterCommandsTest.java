@@ -203,6 +203,30 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void earlyEndShortApproachHoldsIntendedPoseSoSettleClosesTheGap() {
+        // Auto review e9d0485 finding 1: the garden return
+        // early-ends ~5.13 in short of the loading shoot pose and
+        // settle is supposed to close the gap. Holding the actual
+        // pose there left the arrival unverified and aborted the
+        // control path. Within the early-end distance (6 in) and
+        // the switch tolerance (7 in) the hold must be the
+        // intended pose; past 7 in it stays the actual pose.
+        Pose target = new Pose(58.75, 120, -Math.PI / 2);
+        for (double shortIn : new double[]{5.13, 6.0, 7.0}) {
+            Pose actual = new Pose(target.x(), target.y() - shortIn, 0);
+            Pose hold = TreeShooterCommands.shootingHoldPose(actual, target);
+            assertEquals("short by " + shortIn, target.x(), hold.x(), 0);
+            assertEquals("short by " + shortIn, target.y(), hold.y(), 0);
+            assertEquals(target.heading(), hold.heading(), 0);
+        }
+        Pose farActual = new Pose(target.x(), target.y() - 7.1, 0);
+        Pose farHold = TreeShooterCommands.shootingHoldPose(farActual, target);
+        assertEquals(farActual.x(), farHold.x(), 0);
+        assertEquals(farActual.y(), farHold.y(), 0);
+        assertEquals(target.heading(), farHold.heading(), 0);
+    }
+
+    @Test
     public void nearbyApproachUsesPlainPedroTargetNotHiddenBaseFields() {
         Pose actual = new Pose(60.5, 120, 0);
         Pose hold = TreeShooterCommands.shootingHoldPose(actual, new Pose(60, 120, 1));
@@ -261,7 +285,7 @@ public class TreeShooterCommandsTest {
         rig.drive.busy = false;
         rig.drive.atEnd = true;
         rig.drive.progress = 1;
-        rig.now.set(Constants.Timings.flowerTurnTimeoutMs * MS);
+        rig.now.set((long) TreeShooterCommands.SWITCH_TURN_IN_TIMEOUT_MS * MS);
         rig.command.execute();
         assertEquals(TreeShooterCommands.SwitchOutcome.ABORTED, rig.command.outcome());
         assertTrue(rig.drive.follower.idle());
@@ -269,12 +293,27 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void sideSwitchStageTimeoutsCapNearTheCorridorBudget() {
+        // Finding 8: stage timeouts summed to 16.5 s against the
+        // 4.7 s corridor budget. The caps now sum near it (each
+        // stage ~10% over its measured sim time: turn-in 1.68 s,
+        // traverse ~2.0 s, arrival settle ~0.7 s).
+        double sum = TreeShooterCommands.SWITCH_TURN_IN_TIMEOUT_MS
+                + TreeShooterCommands.SWITCH_TRAVERSE_CAP_MS
+                + TreeShooterCommands.SWITCH_ARRIVAL_SETTLE_TIMEOUT_MS;
+        assertTrue("stage caps sum " + sum + " ms vs budget "
+                        + Constants.Tree.SideSwitch.CORRIDOR_BUDGET_MS,
+                sum <= Constants.Tree.SideSwitch.CORRIDOR_BUDGET_MS + 500);
+        assertTrue(TreeShooterCommands.SWITCH_TRAVERSE_CAP_MS
+                < Constants.Tree.SideSwitch.SWITCH_TRAVERSE_TIMEOUT_MS);
+    }
+
+    @Test
     public void sideSwitchStalledCorridorIsBoundedAndStopsControl() {
         SwitchRig rig = new SwitchRig(Position.GARDEN_SHOOT);
         rig.enterCorridor();
-        // Advance exactly the traverse timeout (10 s since 88afedb); read
-        // from the constant so this tracks any future timeout change.
-        rig.now.add((long) Constants.Tree.SideSwitch.SWITCH_TRAVERSE_TIMEOUT_MS * MS);
+        // Advance exactly the capped traverse timeout.
+        rig.now.add((long) TreeShooterCommands.SWITCH_TRAVERSE_CAP_MS * MS);
         rig.command.execute();
         assertEquals(TreeShooterCommands.SwitchOutcome.ABORTED, rig.command.outcome());
         assertTrue(rig.drive.follower.idle());
@@ -406,8 +445,9 @@ public class TreeShooterCommandsTest {
                     TreeShooterCommands.SwitchOutcome.RUNNING,
                     rig.command.outcome());
             assertFalse(rig.command.reachedDestination());
-            rig.settleCurrentHold();
-            assertFalse(rig.command.reachedDestination());
+            // One arrival-settle dwell on the destination pose
+            // completes the switch: the old stage-3 re-hold of the
+            // identical pose is removed (finding 8).
             rig.settleCurrentHold();
             assertEquals(TreeShooterCommands.SwitchOutcome.REACHED, rig.command.outcome());
             assertTrue(rig.command.reachedDestination());

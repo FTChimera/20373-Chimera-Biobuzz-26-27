@@ -30,6 +30,12 @@ public class FlowerMotionTest {
         assertEquals(3, Constants.Values.flowerJiggleCount);
         assertEquals(30.0, Math.toDegrees(
                 Constants.Values.flowerTurnMostRemainingRad), 0.1);
+        // Exit gate is wider than the remainder (finding 5) and
+        // the jiggle advance gate is half the amplitude (finding 9).
+        assertEquals(38.0, Math.toDegrees(
+                Constants.Values.flowerTurnMostExitGateRad), 0.1);
+        assertEquals(15.0, Math.toDegrees(
+                Constants.Values.flowerJiggleAdvanceToleranceRad), 0.1);
     }
 
     @Test public void turnMostLeaves30DegRemainder() {
@@ -70,15 +76,19 @@ public class FlowerMotionTest {
         Command turn = new DrivetrainCommands.TurnMostCommand(
                 rig.follower, Math.PI / 2,
                 Constants.Values.flowerTurnMostRemainingRad,
+                Constants.Values.flowerTurnMostExitGateRad,
                 Constants.Timings.flowerTurnTimeoutMs, clock, "test", null);
         assertTrue(turn.execute());
         // Still 90 deg out: keep turning in place.
         rig.pose = new Pose(58.75, 120, 0);
         assertTrue(turn.execute());
-        // Within the 30 deg remainder: drive-in may start now,
-        // no settle/velocity gate.
-        rig.pose = new Pose(58.75, 120, Math.PI / 2
-                - Constants.Values.flowerTurnMostRemainingRad + 0.01);
+        // 40 deg out: outside the 38 deg exit gate, keep turning.
+        rig.pose = new Pose(58.75, 120, Math.PI / 2 - Math.toRadians(40));
+        assertTrue(turn.execute());
+        // 35 deg out: inside the exit gate (but still outside the
+        // 30 deg remainder the old gate required overshooting) --
+        // drive-in may start now, no settle/velocity gate.
+        rig.pose = new Pose(58.75, 120, Math.PI / 2 - Math.toRadians(35));
         assertFalse(turn.execute());
     }
 
@@ -89,6 +99,7 @@ public class FlowerMotionTest {
         Command turn = new DrivetrainCommands.TurnMostCommand(
                 rig.follower, Math.PI,
                 Constants.Values.flowerTurnMostRemainingRad,
+                Constants.Values.flowerTurnMostExitGateRad,
                 1000, clock, "test", null);
         assertTrue(turn.execute());
         clock.set(1_001_000_000);
@@ -153,9 +164,9 @@ public class FlowerMotionTest {
                 Constants.Values.flowerJiggleMaxMs,
                 clock, "test", null);
         assertTrue(jiggle.execute());
-        // Wedged at center the whole time: scaled swing timeouts
-        // (1200/7 ~ 171 ms) advance every swing, and the jiggle is
-        // done by the 1.2 s bound, not 7 x 700 ms.
+        // Wedged at center the whole time: distance-scaled swing
+        // timeouts (100/200/.../100 ms) advance every swing, and
+        // the jiggle is done by the 1.2 s bound, not 7 x 700 ms.
         boolean running = true;
         for (int ms = 100; ms <= 1200 && running; ms += 100) {
             clock.set(ms * 1_000_000L);
@@ -163,5 +174,31 @@ public class FlowerMotionTest {
         }
         assertFalse("jiggle must end within flowerJiggleMaxMs", running);
         assertEquals(1200, Constants.Values.flowerJiggleMaxMs);
+    }
+
+    @Test public void jiggleSwingTimeoutsScaleByDistanceWithinBound() {
+        double center = Math.PI / 2;
+        List<Double> targets = DrivetrainCommands.jiggleTargets(
+                center, Constants.Values.flowerJiggleAmplitudeRad,
+                Constants.Values.flowerJiggleCount);
+        List<Double> timeouts = DrivetrainCommands.jiggleSwingTimeoutsMs(
+                center, targets,
+                Constants.Values.flowerJiggleSwingTimeoutMs,
+                Constants.Values.flowerJiggleMaxMs);
+        // 30/60/60/60/60/60/30 deg swings in 1200 ms.
+        double[] expected = {100, 200, 200, 200, 200, 200, 100};
+        double sum = 0;
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], timeouts.get(i), 1.0);
+            sum += timeouts.get(i);
+        }
+        assertTrue(sum <= Constants.Values.flowerJiggleMaxMs + 1e-9);
+    }
+
+    @Test public void headingFinishUsesTreeSettleTolerances() {
+        double[] tolerances = DrivetrainCommands.treeSettleTolerances();
+        assertEquals(Math.toRadians(3.0), tolerances[0], 1e-12);
+        assertEquals(2.0, tolerances[1], 1e-12);
+        assertEquals(Math.toRadians(5.0), tolerances[2], 1e-12);
     }
 }

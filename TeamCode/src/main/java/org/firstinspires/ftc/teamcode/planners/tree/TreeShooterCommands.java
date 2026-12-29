@@ -77,11 +77,32 @@ public final class TreeShooterCommands {
         return new Pose(pose.x(), pose.y(), pose.heading());
     }
 
+    /**
+     * Hold target for the settle phase. Within the larger of the
+     * follow early-end distance (6 in: the garden return stops its
+     * follow that far short on purpose, expecting settle to close
+     * the gap) and the side-switch tolerance (7 in), hold the
+     * INTENDED shoot pose so settle actually drives the last few
+     * inches in. Holding the actual pose there (the old 2 in
+     * threshold) stranded the robot ~5 in short after an early end,
+     * the arrival never verified, and the control path aborted
+     * with every later leg built from the wrong side (auto review
+     * e9d0485, finding 1). Farther out than that, a timed-out
+     * curved approach must not become a straight-line shortcut
+     * across whatever the curve was avoiding, so the actual
+     * position is held for the degraded attempt. NaN error holds
+     * actual (the comparison is false only for a finite error
+     * within tolerance).
+     */
     static Pose shootingHoldPose(Pose actual, Pose intended) {
-        if (Math.hypot(actual.x() - intended.x(), actual.y() - intended.y()) > Constants.Tree.Shoot.POSITION_TOLERANCE_IN) {
-            return new Pose(actual.x(), actual.y(), intended.heading());
+        double holdIntendedWithinIn = Math.max(
+                Constants.Values.followEarlyEndDistanceIn,
+                Constants.Tree.SideSwitch.SWITCH_POSITION_TOLERANCE_IN);
+        if (Math.hypot(actual.x() - intended.x(), actual.y() - intended.y())
+                <= holdIntendedWithinIn) {
+            return pedroPose(intended);
         }
-        return pedroPose(intended);
+        return new Pose(actual.x(), actual.y(), intended.heading());
     }
 
     /**
@@ -551,6 +572,26 @@ public final class TreeShooterCommands {
                 reason -> robot.telemetry.addData("Tree side switch ABORTED", reason), robot.clock);
     }
 
+    // Stage timeout caps for the side switch. Measured in the sim
+    // plant (both directions, 2026-12-28): turn-in 1.68 s, corridor
+    // traverse 1.98-2.08 s, arrival settle 0.58-0.78 s, total
+    // 4.54-4.64 s against the 4.7 s CORRIDOR_BUDGET_MS the start
+    // gate budgets with. The old stage timeouts summed to 16.5 s
+    // (2.5 + 10 + 1.5 + 2.5 re-hold), so a slow switch could run
+    // far past its budget and meet the park trigger inside the
+    // corridor (auto review e9d0485, finding 8). These caps give
+    // each stage headroom over its measured time and sum to
+    // 5.2 s, near the budget; the stage-3 re-hold of the same
+    // pose is removed (arrival settle already dwells on it). Each
+    // cap is also min-ed with its Common.kt leaf at the use site,
+    // so lowering a leaf there still tightens the switch.
+    static final double SWITCH_TURN_IN_TIMEOUT_MS = 1850.0;
+    static final double SWITCH_TRAVERSE_CAP_MS = 2250.0;
+    // 1100, not 850: integrated with the garden aim-heading change
+    // (69.4 deg) the Partner sim arrival settle exceeded 850 ms and
+    // aborted the switch; 1100 keeps the cap sum at budget + 500.
+    static final double SWITCH_ARRIVAL_SETTLE_TIMEOUT_MS = 1100.0;
+
     public static final class SideSwitchCommand extends Command {
         private final Follower follower;
         private final Consumer<String> warning;
@@ -616,7 +657,8 @@ public final class TreeShooterCommands {
             }
             turnPose = fromPose.withHeading(toPose.heading());
             follower.hold(turnPose);
-            settle = new SettleWindow(clock.nowNanos(), Constants.Timings.flowerTurnTimeoutMs);
+            settle = new SettleWindow(clock.nowNanos(), Math.min(
+                    Constants.Timings.flowerTurnTimeoutMs, SWITCH_TURN_IN_TIMEOUT_MS));
         }
 
         @Override public void loop() {
@@ -649,7 +691,9 @@ public final class TreeShooterCommands {
                     }
                     follower.hold(toPose);
                     stage = 2;
-                    settle = new SettleWindow(now, Constants.Tree.Shoot.SHOOT_SETTLE_MS);
+                    settle = new SettleWindow(now, Math.min(
+                            Constants.Tree.Shoot.SHOOT_SETTLE_MS,
+                            SWITCH_ARRIVAL_SETTLE_TIMEOUT_MS));
                 } else if (settle.timedOut(now)) {
                     abort("Side switch corridor traversal timed out");
                 }
@@ -661,12 +705,14 @@ public final class TreeShooterCommands {
                     follower.follow(path);
                     pathRunId = follower.pathRunId();
                     stage = 1;
-                    settle = new SettleWindow(now, Constants.Tree.SideSwitch.SWITCH_TRAVERSE_TIMEOUT_MS);
-                } else if (stage == 2) {
-                    follower.hold(toPose);
-                    stage = 3;
-                    settle = new SettleWindow(now, Constants.Timings.flowerTurnTimeoutMs);
+                    settle = new SettleWindow(now, Math.min(
+                            Constants.Tree.SideSwitch.SWITCH_TRAVERSE_TIMEOUT_MS,
+                            SWITCH_TRAVERSE_CAP_MS));
                 } else {
+                    // Stage 2 arrival settle dwelled on toPose with
+                    // the destination heading; the old stage 3
+                    // re-held the identical pose for up to another
+                    // flowerTurnTimeoutMs and verified nothing new.
                     outcome = SwitchOutcome.REACHED;
                 }
             } else if (settle.timedOut(now)) {

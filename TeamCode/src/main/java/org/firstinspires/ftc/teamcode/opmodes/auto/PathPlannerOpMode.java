@@ -235,13 +235,32 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
             double now = robot.getOpModeTimeSeconds();
             if (now - lastParkAttemptTimeSec >= Constants.Robot.Park.RETRY_INTERVAL_SEC) {
                 lastParkAttemptTimeSec = now;
-                cancelPlan();
-                startParked = robot.moveToParkZone();
-                // Leave is the end-of-auto fallback, only in the low-time
-                // window and only when the park path never started: the
-                // park keeps its retry chances until then.
-                if (!startParked && robot.shouldPark()) {
-                    startLeaved = robot.moveToLeaveZone();
+                // Build the park path BEFORE cancelling the plan
+                // (auto review e9d0485, finding 2): cancelling
+                // first stopped the robot wherever it was, and
+                // when no park route existed from there (near a
+                // flower/hive base) every retry failed from the
+                // same stopped pose. Cancel only when a park or
+                // leave route exists, or the plan is already done
+                // and there is nothing left to preserve; otherwise
+                // the plan keeps running (it may drive somewhere
+                // routable, or finish) and this retries on the
+                // park interval.
+                boolean planRunning = plan != null
+                        && manager.scheduler().isScheduled(plan);
+                if (!planRunning || robot.parkPathAvailable()
+                        || robot.leavePathAvailable()) {
+                    cancelPlan();
+                    startParked = robot.moveToParkZone();
+                    // Leave is the end-of-auto fallback, only in the low-time
+                    // window and only when the park path never started: the
+                    // park keeps its retry chances until then.
+                    if (!startParked && robot.shouldPark()) {
+                        startLeaved = robot.moveToLeaveZone();
+                    }
+                } else {
+                    robot.telemetry.addData("Park deferred",
+                            "no park/leave route from here; plan kept running");
                 }
             }
         }

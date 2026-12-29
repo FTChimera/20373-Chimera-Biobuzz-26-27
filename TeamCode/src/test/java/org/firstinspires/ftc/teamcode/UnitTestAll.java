@@ -22,6 +22,7 @@ import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPoseTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.GardenTwoTipAutoTest;
 import org.firstinspires.ftc.teamcode.planners.modules.NullPlannerTest;
 import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShootTest;
+import org.firstinspires.ftc.teamcode.planners.modules.HiveBaseClearanceTest;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeStateTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.DriveDiagnosticProgressTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimHoldJitterMetricsTest;
@@ -91,6 +92,7 @@ import org.junit.runners.Suite;
         FromStartGardenPoseTest.class,
         GardenTwoTipAutoTest.class,
         SideSwitchShootTest.class,
+        HiveBaseClearanceTest.class,
         TreeStateTest.class,
         FlywheelPidDesignTest.class,
         NominalVoltageTrackerTest.class,

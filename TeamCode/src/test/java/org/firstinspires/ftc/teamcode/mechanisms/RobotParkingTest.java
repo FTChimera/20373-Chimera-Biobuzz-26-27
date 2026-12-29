@@ -61,6 +61,24 @@ public class RobotParkingTest {
     }
 
     @Test
+    public void parkPathAvailableBuildsRouteWithoutTakingControl() {
+        // Finding 2 pre-cancel check: from the west flower pose
+        // (inside the inflated flower footprint) a park route
+        // exists via escape routing; from inside a hive base it
+        // does not. The check itself must not drive.
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.AUTONOMOUS, new Pose(16.044, 40.0, Math.PI));
+            assertTrue(robot.parkPathAvailable());
+            assertFalse(robot.follower.following());
+            rig.localizer.setPose(new Pose(46.75, 72.0, 0.0));
+            assertFalse(robot.parkPathAvailable());
+        }
+    }
+
+    @Test
     public void automaticParkingBeginsWhenEstimateReachesTimeRemaining() {
         assertTrue(Robot.shouldAutomaticallyPark(4.25, 4.25));
         assertTrue(Robot.shouldAutomaticallyPark(3.0, 4.25));

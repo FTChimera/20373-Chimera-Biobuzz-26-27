@@ -164,6 +164,7 @@ public class Shooter {
         counterRoller.update();
         panicking = true;
         reversing = false;
+        upToSpeedLatched = false;
     }
 
     /**
@@ -179,6 +180,7 @@ public class Shooter {
         counterRoller.update();
         reversing = true;
         panicking = false;
+        upToSpeedLatched = false;
     }
 
     public void solveAndSetVelocity
@@ -221,10 +223,30 @@ public class Shooter {
         }
     }
 
+    // Hysteresis latch for upToSpeed() (review finding 7,
+    // 2026-12-28): enters at the 40 ticks/s tolerance, exits only
+    // past the wider exit tolerance, so wheel-speed noise around
+    // the enter band cannot flicker the feed gate. Cleared by a
+    // zero target, panic/reverse, and stopImmediately().
+    private boolean upToSpeedLatched = false;
+
     public boolean upToSpeed() {
-        return hasNonzeroVelocityTarget()
-                && Math.abs(target_main_velocity - mainMotor.getTicksPerSecond()) <= Constants.Shooter.SmartFlywheel.UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC
-                && Math.abs(target_counter_velocity - counterRoller.getTicksPerSecond()) <= Constants.Shooter.SmartFlywheel.UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC;
+        if (!hasNonzeroVelocityTarget()) {
+            upToSpeedLatched = false;
+            return false;
+        }
+        double mainError = Math.abs(
+                target_main_velocity - mainMotor.getTicksPerSecond());
+        double counterError = Math.abs(
+                target_counter_velocity - counterRoller.getTicksPerSecond());
+        if (mainError <= Constants.Shooter.SmartFlywheel.UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC
+                && counterError <= Constants.Shooter.SmartFlywheel.UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC) {
+            upToSpeedLatched = true;
+        } else if (mainError > Constants.Shooter.SmartFlywheel.UP_TO_SPEED_EXIT_TOLERANCE_TICKS_PER_SEC
+                || counterError > Constants.Shooter.SmartFlywheel.UP_TO_SPEED_EXIT_TOLERANCE_TICKS_PER_SEC) {
+            upToSpeedLatched = false;
+        }
+        return upToSpeedLatched;
     }
 
     public boolean hasNonzeroVelocityTarget() {
@@ -251,6 +273,7 @@ public class Shooter {
     }
 
     public void stopImmediately() {
+        upToSpeedLatched = false;
         target_main_velocity = 0;
         target_counter_velocity = 0;
         panicking = false;

@@ -7,6 +7,7 @@ import com.rmsftc.utils.RobotMode;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
+import org.firstinspires.ftc.teamcode.mechanisms.Vision;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
@@ -115,6 +116,80 @@ public class GardenSoloAutoPartnerSimulationTest {
             assertTrue("Post-switch feed must be from the garden side",
                     sawGardenFeedAfterSwitch);
             assertTrue("Must end parked in the zone", rig.robot.inParkZone());
+        }
+    }
+
+    /**
+     * Match-clock variant: real 30 s AUTONOMOUS clock (no TEST
+     * override) and stub vision that sees an alliance tag only
+     * from the side the tip model expects for the next batch
+     * ({@link TreeState#optimalShootPosition(int)}), which is
+     * the side each Partner leg intends to shoot from. This is
+     * the review's ideal-tag probe (e9d0485 finding 1): the
+     * garden return early-ends ~5 in short of the loading pose,
+     * a tag is seen there, and the old hold-actual settle left
+     * the arrival unverified, aborted the control path, and
+     * every later leg ran from the wrong side without shooting
+     * (2 batches, unparked). With settle holding the intended
+     * pose, the auto must keep shooting and park.
+     */
+    public static final class MatchExample extends GardenSoloAutoPartner {
+        private final RobotTestRig rig;
+        public MatchExample(RobotTestRig rig) { this.rig = rig; }
+        @Override protected Robot createRobot() {
+            Robot robot = rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+                    robotMode(), OpModeStorage.pose.get());
+            robot.vision = new Vision.StubVision(rig.hardwareMap, AllianceColor.RED) {
+                private boolean tagFromExpectedSide() {
+                    Position expected = TreeState.optimalShootPosition(
+                            state.attemptedBatches());
+                    com.rmsftc.utils.math.Pose actual = rig.robot.getPose();
+                    double expectedError = actual.distance(TreeState.poseFor(expected));
+                    double otherError = actual.distance(TreeState.poseFor(
+                            TreeState.otherShootPosition(expected)));
+                    return expectedError <= 15.0 && expectedError < otherError;
+                }
+                @Override public boolean anyAllianceFiducialLatest() {
+                    return tagFromExpectedSide();
+                }
+                @Override public boolean anyAllianceFiducial() {
+                    return tagFromExpectedSide();
+                }
+                @Override public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
+                    return tagFromExpectedSide();
+                }
+            };
+            return robot;
+        }
+    }
+
+    @Test public void partnerOnMatchClockWithTagsFromExpectedSideShootsAndParks()
+            throws Exception {
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.matchMode.set(MatchMode.QUALIFICATIONS);
+        OpModeStorage.initialized.set(false);
+        Shooter.useSotm.set(false);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            RecordingTelemetry telemetry = new RecordingTelemetry();
+            MatchExample mode = new MatchExample(rig);
+            OpModeRunner<MatchExample> runner = new OpModeRunner<>(
+                    mode, rig.hardwareMap, telemetry, simulation.clock,
+                    STEP_NS, 2200).startAfterTicks(5).beforeTick(r -> rig.advance(STEP_SEC));
+            OpModeRunner.Result result = runner.run();
+            rig.observe();
+            assertEquals(OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
+
+            TreeState state = (TreeState) readField(runner.opMode(), "state");
+            assertFalse("Control path must not abort: " + state.controlPathFailure(),
+                    state.controlPathAborted());
+            assertTrue("No leg path failure: " + rig.robot.legPathFailure(),
+                    rig.robot.legPathFailure().isEmpty());
+            assertTrue("More than the review's 2 batches, got "
+                            + state.attemptedBatches() + " timings="
+                            + rig.robot.legTimings(),
+                    state.attemptedBatches() > 2);
+            assertTrue("Must end parked in the zone, pose=" + rig.robot.getPose(),
+                    rig.robot.inParkZone());
         }
     }
 

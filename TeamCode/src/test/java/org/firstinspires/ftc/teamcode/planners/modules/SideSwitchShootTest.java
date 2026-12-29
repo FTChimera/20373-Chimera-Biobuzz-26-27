@@ -4,7 +4,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
@@ -114,7 +117,7 @@ public class SideSwitchShootTest {
     /**
      * Crossed west-flower segments (98.6-100.8 in curves, 28.2-28.8
      * in/s average at 3.5 s) get crossedFollowTimeoutMs; crossed
-     * north-flower segments (117.9-118.2 in, 33.7-33.8 in/s at 3.5 s)
+     * north-flower segments (118.2-125.7 in, 33.8-35.9 in/s at 3.5 s)
      * get longCrossedFollowTimeoutMs; short segments stay at
      * flowerFollowTimeoutMs so a wedged robot gives up fast. Partner
      * and loading-preload legs stay at gardenIntakeTimeoutMs (5 s)
@@ -143,7 +146,7 @@ public class SideSwitchShootTest {
 
     /**
      * Crossed garden segments (loading-to-garden outbound 138.3 in,
-     * garden-to-loading return 135.3 in, 27.1-27.7 in/s average at
+     * garden-to-loading return 138.3 in, 27.7 in/s average at
      * 5 s) get longCrossedFollowTimeoutMs; plain garden segments
      * (60.1 in) stay at gardenIntakeTimeoutMs.
      */
@@ -398,6 +401,54 @@ public class SideSwitchShootTest {
         PathPlanner nullSide = new SideSwitchShoot.NorthFlower(
                 robot, state, Position.GARDEN_SHOOT);
         assertUnsupported(() -> nullSide.preparePaths(Constants.ShootPoses.garden));
+    }
+
+    @Test
+    public void legStartAtOtherShootPoseCorrectsStrandedStateAndRebuildsDelegate() {
+        // Finding 1: state stranded at GARDEN_SHOOT while the
+        // robot is physically at the loading shoot pose. The
+        // partner leg must build the loading-side delegate, not
+        // the garden-side path that "completed" in 20 ms from
+        // the wrong side.
+        state.setPosition(Position.GARDEN_SHOOT);
+        when(robot.getPose()).thenReturn(Constants.ShootPoses.loading);
+        PathPlanner leg = new SideSwitchShoot.PartnerPreloads(
+                robot, state, Position.GARDEN_SHOOT);
+        leg.preparePaths(Constants.ShootPoses.garden);
+        assertEquals(Position.LOADING_SHOOT, state.position());
+        assertEquals("From Shoot Loading Pose to Intake Partner Preloads to Garden"
+                + " (side-switch)", leg.toString());
+        verify(robot).latchLegPathFailure(contains("state corrected"));
+    }
+
+    @Test
+    public void legStartFarFromBothShootPosesRebuildsFromMeasuredPose() {
+        state.setPosition(Position.GARDEN_SHOOT);
+        com.rmsftc.utils.math.Pose actual =
+                new com.rmsftc.utils.math.Pose(20, 70.75, Math.PI);
+        when(robot.getPose()).thenReturn(actual);
+        PathPlanner leg = new SideSwitchShoot.PartnerPreloads(
+                robot, state, Position.GARDEN_SHOOT);
+        leg.preparePaths(Constants.ShootPoses.garden);
+        // Tracked side stands, but the reason is latched and the
+        // delegate geometry was built from the measured pose.
+        assertEquals(Position.GARDEN_SHOOT, state.position());
+        verify(robot).latchLegPathFailure(contains("rebuilt from the measured pose"));
+    }
+
+    @Test
+    public void legStartAfterControlPathAbortSkipsSoAutoParks() {
+        state.setPosition(Position.LOADING_SHOOT);
+        state.abortControlPath("Batch attempted without verified arrival");
+        when(robot.getPose()).thenReturn(Constants.ShootPoses.loading);
+        PathPlanner leg = new SideSwitchShoot.PartnerPreloads(
+                robot, state, Position.GARDEN_SHOOT);
+        try {
+            leg.preparePaths(Constants.ShootPoses.loading);
+            fail("Expected IllegalStateException for aborted control path");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("auto parks"));
+        }
     }
 
     @Test

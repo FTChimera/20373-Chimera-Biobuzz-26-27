@@ -25,7 +25,10 @@ public class FromShootGardenPose {
      * flower legs use it; only their returns differ. The sequence
      * turns in place most of the way to north (90) first; this
      * path's blend starts at that turn-most heading and finishes
-     * the turn while driving in (2026-12-28).
+     * the turn while driving in (2026-12-28). Whole-body (17x17)
+     * hive-base clearance is 1.5 in red / 1.6 in blue; the control
+     * point bows the curve east of the corridor centre to get it
+     * (see Constants.PathPoses.northFlowerFromGarden).
      */
     static Path northFlowerFromGardenApproach(Pose startPose) {
         return Paths
@@ -37,7 +40,9 @@ public class FromShootGardenPose {
      * Shared garden-intake return to the loading shoot pose, up the
      * west side past the hive then across the top. Used by both
      * garden-intake legs that end at loading, whichever side they
-     * started from.
+     * started from. Whole-body (17x17) hive-base clearance is
+     * 1.8 in red / 3.1 in blue (see
+     * Constants.PathPoses.gardenToLoading).
      */
     static Path gardenToLoadingReturn() {
         return Paths
@@ -54,13 +59,11 @@ public class FromShootGardenPose {
      * use it; only their returns differ.
      */
     static Path partnerApproachFromGardenPath(Pose startPose) {
-        // Oriented-body clearance to the west hive base: 11.9 in (min at
-        // t=0.30, center (28.2, 34.6) rounding the base's south-west
-        // corner; blue mirrors to 10.9 in); to the red loading zone:
-        // 16.7 in. Clearance is the oriented 17.008 in square body
-        // sampled along the Bezier, heading following
-        // fastInterpolationDegraded. The curve is ~65 in under the 5 s
-        // approach timeout.
+        // Oriented-body clearance to the west hive base: 11.7 in (min at
+        // t=0.42, center (24.9, 42.9); blue mirrors to 10.8 in); to the
+        // red loading zone: 16.7 in. Hive clearance is the oriented
+        // 17x17 in body sampled along the path (HiveBaseClearanceTest).
+        // The curve is ~65 in under the 5 s approach timeout.
         return Paths
                 .curve(startPose, Constants.PathPoses.partnerApproachFromGarden, Constants.PathPoses.partnerSweepStart)
                 .heading(CommonKt.fastInterpolationDegraded(Constants.PathPoses.partnerSweepStart.heading(), Constants.Values.gardenIntakeConstantTValue, false));
@@ -134,7 +137,7 @@ public class FromShootGardenPose {
                     DrivetrainCommands.jiggleAtFlower(robot, toString(), Constants.IntakePoses.westFlower.heading(), robot.clock),
                     ShooterCommands.warmUpArducam(robot),
                     DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                    DrivetrainCommands.headingFinish(robot, toString(), shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.raiseDeployerAfterFlowerReturn(robot),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
@@ -146,7 +149,8 @@ public class FromShootGardenPose {
 
         @Override
         protected void buildPaths() {
-            // Rect clearance to the west hive base: 9.4 in out, 12.1 in back.
+            // Whole-body hive-base clearance: 10.0 in out / 12.0 in back
+            // red, 8.1 / 10.2 in blue (HiveBaseClearanceTest).
             toFlower = Paths
                     .curve(startPose, Constants.PathPoses.westFlowerFromGarden, Constants.IntakePoses.westFlower)
                     .heading(CommonKt.linearHeadingBlend(CommonKt.flowerTurnMostHeading(startPose.heading(), Constants.IntakePoses.westFlower.heading()), Constants.IntakePoses.westFlower.heading()));
@@ -205,12 +209,11 @@ public class FromShootGardenPose {
         protected void buildPaths() {
             super.buildPaths();
             // Up the west side, then across the top to the loading shoot
-            // pose. Single smooth curve; rect clearance to the west hive
-            // base: 8.7 in (min at t=0.56, center (29.5, 103.7) rounding
-            // the base's north-west corner; blue mirrors to 10.0 in).
-            // Clearance is the oriented 17.008 in body sampled along the
-            // Bezier. Reverse tangential interpolation like the other
-            // long cross-field returns -- the nose trails south then
+            // pose. Single smooth curve; whole-body clearance to the west
+            // hive base: 5.8 in (min at t=0.63, center (32.7, 107.8)
+            // rounding the base's north-west corner; blue mirrors to
+            // 7.4 in; HiveBaseClearanceTest). Reverse tangential
+            // interpolation like the other long cross-field returns -- the nose trails south then
             // west, away from the hive -- so the sequence's turn step
             // only settles to the loading heading. The heading still
             // swings ~90 degrees off the west flower heading as the
@@ -248,16 +251,18 @@ public class FromShootGardenPose {
 
         @Override
         protected double outboundFollowTimeoutMs() {
-            // 117.9 in corridor outbound: 33.7 in/s average at 3.5 s,
-            // 23.6 in/s at 5 s.
+            // 125.7 in corridor outbound: 21.0 in/s average at the 6 s
+            // long-crossed timeout.
             return Constants.Timings.longCrossedFollowTimeoutMs;
         }
 
         @Override
         protected void buildPaths() {
             super.buildPaths();
-            // Through the corridor between the hive bases; rect clearance to
-            // the west hive base: 4.2 in out. Return leg clears by 15.3 in.
+            // Through the corridor between the hive bases, bowing east so
+            // the whole body clears the base corners: 1.5 in red /
+            // 1.6 in blue out, 5.4 / 7.9 in on the short return
+            // (HiveBaseClearanceTest).
             toFlower = northFlowerFromGardenApproach(startPose);
         }
 
@@ -288,8 +293,8 @@ public class FromShootGardenPose {
 
         @Override
         protected double outboundFollowTimeoutMs() {
-            // 117.9 in corridor outbound: 33.7 in/s average at 3.5 s,
-            // 23.6 in/s at 5 s. The 118.2 in return's long-crossed
+            // 125.7 in corridor outbound: 21.0 in/s average at the 6 s
+            // long-crossed timeout. The 118.2 in return's long-crossed
             // timeout is inherited from
             // ToIntakeFromNorthFlowerToGarden.
             return Constants.Timings.longCrossedFollowTimeoutMs;
@@ -342,7 +347,8 @@ public class FromShootGardenPose {
 
         @Override
         protected double returnFollowTimeoutMs() {
-            // 135.3 in return curve: 27.1 in/s average at 5 s.
+            // 138.3 in return curve: 23.1 in/s average at the 6 s
+            // long-crossed timeout.
             return Constants.Timings.longCrossedFollowTimeoutMs;
         }
 
@@ -350,12 +356,14 @@ public class FromShootGardenPose {
         protected void buildPaths() {
             super.buildPaths();
             // Up the west side past the hive, then across the top to the
-            // loading shoot pose. Single smooth curve; rect clearance to
-            // the west hive base stays west of x=43.75 until above y=94
-            // (curve passes (14.4, 51.5) at t=0.25, (25.8, 86) at t=0.5,
-            // (40.9, 108.5) at t=0.75). Reverse tangential interpolation
-            // so the robot backs up the west side instead of spinning
-            // 180 degrees after the garden intake.
+            // loading shoot pose. Single smooth curve (passes (16.4, 54.9)
+            // at t=0.25, (28.7, 92.8) at t=0.5, (42.8, 114.4) at t=0.75);
+            // whole-body clearance to the west hive base is 1.8 in red /
+            // 3.1 in blue rounding its north-west corner
+            // (HiveBaseClearanceTest) -- the centre line alone staying
+            // west of the base was not enough. Reverse tangential
+            // interpolation so the robot backs up the west side instead
+            // of spinning 180 degrees after the garden intake.
             back = gardenToLoadingReturn();
         }
 
@@ -433,7 +441,7 @@ public class FromShootGardenPose {
                     // until the 5 s park window.
                     ShooterCommands.warmUpArducam(robot),
                     DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock),
-                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                    DrivetrainCommands.headingFinish(robot, toString(), shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.lineupAndShootIfAtPose(robot, toString(), getEndPose(), lineupState())
             ).finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
