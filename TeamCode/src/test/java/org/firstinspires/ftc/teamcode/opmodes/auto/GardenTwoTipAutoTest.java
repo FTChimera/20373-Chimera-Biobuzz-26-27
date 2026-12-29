@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -88,8 +89,23 @@ public class GardenTwoTipAutoTest {
         state.setPosition(Position.LOADING_SHOOT);
         state.markIntakeDone(TreeState.IntakeArea.WEST_FLOWER);
 
-        // Plain north flower from loading shoot.
+        // North flower from loading shoot (runtime leg, L->L delegate).
         legs[3].start();
         assertEquals("", legs[3].pathFailure());
+        assertTrue(legs[3].toString(), legs[3].toString().startsWith("From Shoot Loading Pose"));
+    }
+
+    @Test
+    public void northFlowerLegBuildsFromTheTrackedSideNotTheDeclaredOne() {
+        // The west-flower leg's write-back only runs on a natural
+        // finish; interrupted, the state still says GARDEN_SHOOT.
+        // The old plain north leg built from the declared loading
+        // pose regardless; the runtime leg must build from garden.
+        PathPlanner[] legs = GardenTwoTipAuto.legs(robot, state);
+        Plan.sequence(Position.GARDEN_START, Constants.StartPoses.gardenArea, legs);
+        state.setPosition(Position.GARDEN_SHOOT);
+        legs[3].start();
+        assertEquals("", legs[3].pathFailure());
+        assertTrue(legs[3].toString(), legs[3].toString().startsWith("From Shoot Garden Pose"));
     }
 }

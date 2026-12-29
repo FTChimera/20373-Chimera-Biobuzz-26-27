@@ -75,6 +75,22 @@ public class MatchOpModeSimulationTest {
                     RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
         }
     }
+    public static final class Garden12Example extends Garden12 {
+        private final RobotTestRig rig;
+        public Garden12Example(RobotTestRig rig) { this.rig = rig; }
+        @Override protected Robot createRobot() {
+            return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+                    RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
+        }
+    }
+    public static final class LoadingSoloExample extends LoadingSoloAuto {
+        private final RobotTestRig rig;
+        public LoadingSoloExample(RobotTestRig rig) { this.rig = rig; }
+        @Override protected Robot createRobot() {
+            return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+                    RobotMode.AUTONOMOUS, OpModeStorage.pose.get());
+        }
+    }
     public static final class DetachedPoseGardenExample extends Garden8 {
         private final RobotTestRig rig;
         DetachedPoseGardenExample(RobotTestRig rig) { this.rig = rig; }
@@ -267,6 +283,14 @@ public class MatchOpModeSimulationTest {
 
     @Test public void loadingPreloadsRunsPreloadsAndParksAtParkStop() throws Exception {
         runAutonomous(rig -> new LoadingPreloadsExample(rig), false, 2, 1, 1);
+    }
+
+    @Test public void garden12RunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
+        runAutonomous(rig -> new Garden12Example(rig), false, 4, 1, 3);
+    }
+
+    @Test public void loadingSoloRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
+        runAutonomous(rig -> new LoadingSoloExample(rig), false, 4, 1, 4);
     }
 
     @Test public void stalledGardenDoesNotInventPathOrShotSuccessAndStillStopsAtDeadline() throws Exception {

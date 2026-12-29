@@ -72,8 +72,8 @@ public final class IntakeBallPath {
         public double scoreLateralWeight = 0.20;
         public double scoreTurnWeight = 0.90;
         public double scoreGapWeight = 0.04;
-        /** Balls to collect in one path (intake capacity). */
-        public int numBalls = 4;
+        /** Balls to collect in one path. Conservative bench default: one. */
+        public int numBalls = 1;
         /** Lens height above floor, inches. 0 = unmeasured, area fallback only. */
         public double lensHeightInches = 0.0;
         /** Mount angle degrees, v1 sign convention. 0 = unmeasured. */
@@ -129,6 +129,7 @@ public final class IntakeBallPath {
 
     public static Result generate(Pose robotPose, List<BallDetection> detections,
                                   Config config, Diagnostics diagnostics) {
+        requireFiniteConfig(config);
         diagnostics.candidateCount = 0;
         diagnostics.status = "No detections";
         if (!config.distanceCalibrated) {
@@ -159,6 +160,27 @@ public final class IntakeBallPath {
         for (DetectionCandidate c : selected) ballPoses.add(c.fieldPose);
         diagnostics.status = "Planned balls: " + ballPoses.size();
         return new Result(path, ballPoses);
+    }
+
+    /**
+     * Every gate compares with {@code <} or {@code >}, which is false for
+     * NaN, so a non-finite threshold would silently pass every detection.
+     */
+    private static void requireFiniteConfig(Config config) {
+        if (config == null) throw new IllegalArgumentException("IntakeBallPath config is null");
+        double[] values = {
+                config.areaDistanceScale, config.minConfidence, config.minTargetArea,
+                config.minForwardDistanceInches, config.maxForwardDistanceInches,
+                config.maxLateralOffsetInches, config.mergeDistanceInches,
+                config.curveThroughMaxTurnRadians, config.curveThroughMaxSpacingRatio,
+                config.adaptiveHandleFraction, config.scoreConfidenceWeight,
+                config.scoreAreaWeight, config.scoreLateralWeight, config.scoreTurnWeight,
+                config.scoreGapWeight, config.lensHeightInches, config.mountAngleDegrees};
+        for (double value : values) {
+            if (!Double.isFinite(value)) {
+                throw new IllegalArgumentException("IntakeBallPath config values must be finite");
+            }
+        }
     }
 
     static List<DetectionCandidate> buildCandidates(

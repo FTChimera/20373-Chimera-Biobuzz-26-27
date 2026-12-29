@@ -56,6 +56,36 @@ import org.firstinspires.ftc.teamcode.util.localization.VisionLocalizationMathTe
 import org.firstinspires.ftc.teamcode.util.shotcalc.AutoAimerCalculatorTest;
 import org.firstinspires.ftc.teamcode.util.shotcalc.ShotCalculatorTest;
 import org.firstinspires.ftc.teamcode.util.shotcalc.SotmSolverTest;
+import org.firstinspires.ftc.teamcode.testing.AndroidLogScopeTest;
+import org.firstinspires.ftc.teamcode.opmodes.behaviortele.CommandTeleOpTest;
+import org.firstinspires.ftc.teamcode.opmodes.ControlsTest;
+import org.firstinspires.ftc.teamcode.pedro.procedures.DeployerTuningControlsTest;
+import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommandsTest;
+import org.firstinspires.ftc.teamcode.fakeHw.FakeHardwareMapTest;
+import org.firstinspires.ftc.teamcode.fakeHw.FakeMotorTest;
+import org.firstinspires.ftc.teamcode.fakeHw.FakeSensorsTest;
+import org.firstinspires.ftc.teamcode.fakeHw.FakeServosTest;
+import org.firstinspires.ftc.teamcode.mechanisms.FlywheelSimulationTest;
+import org.firstinspires.ftc.teamcode.pedro.FollowerReadinessTest;
+import org.firstinspires.ftc.teamcode.testing.FtcSimulationRuleTest;
+import org.firstinspires.ftc.teamcode.mechanisms.IntakeDeploymentTest;
+import org.firstinspires.ftc.teamcode.opmodes.MainTeleOpTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.MatchOpModeSimulationTest;
+import org.firstinspires.ftc.teamcode.testing.OpModeRunnerTest;
+import org.firstinspires.ftc.teamcode.planners.ParkPosesTest;
+import org.firstinspires.ftc.teamcode.planners.PathPlannerTest;
+import org.firstinspires.ftc.teamcode.testing.PedroTimerScopeTest;
+import org.firstinspires.ftc.teamcode.opmodes.PreflightCheckerTest;
+import org.firstinspires.ftc.teamcode.util.shotcalc.ProjectileShotCalcTest;
+import org.firstinspires.ftc.teamcode.mechanisms.RobotLeaveZoneTest;
+import org.firstinspires.ftc.teamcode.testing.RobotTestRigTest;
+import org.firstinspires.ftc.teamcode.mechanisms.ShootOnMoveSimulationTest;
+import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommandsTest;
+import org.firstinspires.ftc.teamcode.testing.SimulatedMecanumLocalizerTest;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmVelocityFilterTest;
+import org.firstinspires.ftc.teamcode.opmodes.behaviortele.StreamTeleOpTest;
+import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommandsTest;
+import org.firstinspires.ftc.teamcode.mechanisms.VisionFreshnessTest;
 import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
 
@@ -123,7 +153,37 @@ import org.junit.runners.Suite;
         ParkLeaveEndgameTest.class,
         GardenSoloSimAutoTest.class,
         PedroToFtcTest.class,
-        RlogWriterTest.class
+        RlogWriterTest.class,
+        AndroidLogScopeTest.class,
+        CommandTeleOpTest.class,
+        ControlsTest.class,
+        DeployerTuningControlsTest.class,
+        DrivetrainCommandsTest.class,
+        FakeHardwareMapTest.class,
+        FakeMotorTest.class,
+        FakeSensorsTest.class,
+        FakeServosTest.class,
+        FlywheelSimulationTest.class,
+        FollowerReadinessTest.class,
+        FtcSimulationRuleTest.class,
+        IntakeDeploymentTest.class,
+        MainTeleOpTest.class,
+        MatchOpModeSimulationTest.class,
+        OpModeRunnerTest.class,
+        ParkPosesTest.class,
+        PathPlannerTest.class,
+        PedroTimerScopeTest.class,
+        PreflightCheckerTest.class,
+        ProjectileShotCalcTest.class,
+        RobotLeaveZoneTest.class,
+        RobotTestRigTest.class,
+        ShootOnMoveSimulationTest.class,
+        ShooterCommandsTest.class,
+        SimulatedMecanumLocalizerTest.class,
+        SotmVelocityFilterTest.class,
+        StreamTeleOpTest.class,
+        TreeShooterCommandsTest.class,
+        VisionFreshnessTest.class
 })
 public class UnitTestAll {
 }

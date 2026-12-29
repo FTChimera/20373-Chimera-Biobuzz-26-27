@@ -18,6 +18,10 @@ import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.firstinspires.ftc.teamcode.testing.RecordingTelemetry;
 import org.firstinspires.ftc.teamcode.util.game.Field;
+import org.firstinspires.ftc.teamcode.util.shotcalc.ShotContext;
+import org.firstinspires.ftc.teamcode.util.shotcalc.ShotSolution;
+import org.firstinspires.ftc.teamcode.util.shotcalc.SotmTuning;
+import org.firstinspires.ftc.teamcode.util.shotcalc.TableShotCalc;
 import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
@@ -28,6 +32,33 @@ public class ShootOnMoveSimulationTest {
     private RobotRig rig;
     @After public void stopRobot() {
         if (rig != null) rig.robot.stopEverything();
+    }
+
+    /** This tick's SOTM ratio and the stationary table at the release pose. */
+    private static final class SotmSolverRatio {
+        final double value;
+        final ShotSolution tableAtRelease;
+
+        private SotmSolverRatio(double value, ShotSolution tableAtRelease) {
+            this.value = value;
+            this.tableAtRelease = tableAtRelease;
+        }
+
+        static SotmSolverRatio of(Robot robot) {
+            ShotContext moving = new ShotContext();
+            moving.robotPose = robot.getPose();
+            moving.velocity = robot.getSotmVelocity();
+            moving.dt = SotmTuning.RELEASE_DELAY_SEC.get();
+            moving.hiveState = robot.field.getHiveState();
+            moving.allianceColor = AllianceColor.RED;
+            moving.sotm = true;
+            ShotContext atRelease = moving.copy();
+            atRelease.robotPose = moving.poseAtRelease();
+            atRelease.sotm = false;
+            return new SotmSolverRatio(
+                    robot.autoAimerCalculator.getLastSolution().launchSpeedRatio,
+                    new TableShotCalc().calculateShot(atRelease));
+        }
     }
 
     private final class RobotRig {
@@ -114,13 +145,24 @@ public class ShootOnMoveSimulationTest {
                 movingHeading > Math.PI && movingHeading < 2 * Math.PI - 0.01);
         // Coupled fixed-angle solve at 40 in closing+strafing: flight
         // time shortens enough that the ball needs more vertical
-        // speed to rise in time, so both wheel targets RISE (ratio
-        // ~1.03) — the old direction-only compensation lowered them
-        // and arrived low. Both motors scale by the one ratio.
+        // speed to rise in time, so the launch-speed ratio is > 1 —
+        // the old direction-only compensation lowered it and arrived
+        // low. Both motors scale by that one ratio, applied to the
+        // tables at the RELEASE pose (0.30 s ahead along the filtered
+        // velocity, so closer to the goal). There the counter table is on
+        // its steep 30-49 in segment while main is nearly flat near
+        // 36.9 in, so the raw counter target can fall even though the
+        // ratio rose.
+        SotmSolverRatio ratio = SotmSolverRatio.of(rig.robot);
+        assertTrue("coupled solve must raise the launch-speed ratio", ratio.value > 1.0);
         assertTrue("coupled solve must move MAIN wheel target",
                 rig.robot.shooter.mainMotor.targetTicksPerSecond > stationaryMain + 1);
-        assertTrue("coupled solve must move COUNTER wheel target the same way",
-                rig.robot.shooter.counterRoller.targetTicksPerSecond > stationaryCounter + 1);
+        assertEquals("MAIN = release-pose table * ratio",
+                ratio.tableAtRelease.flywheelTicksPerSecond * ratio.value,
+                rig.robot.shooter.mainMotor.targetTicksPerSecond, 1.0);
+        assertEquals("COUNTER = release-pose table * the same ratio",
+                ratio.tableAtRelease.counterRollerTicksPerSecond * ratio.value,
+                rig.robot.shooter.counterRoller.targetTicksPerSecond, 1.0);
         assertTrue(rig.robot.shooter.mainMotor.targetTicksPerSecond > 0);
         assertTrue(rig.robot.shooter.counterRoller.targetTicksPerSecond > 0);
         assertEquals("release prediction belongs to the same master switch",

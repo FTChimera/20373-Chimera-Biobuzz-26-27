@@ -106,6 +106,19 @@ public final class TreeShooterCommands {
     }
 
     /**
+     * True while the VISION decision should wait for the ArduCam's
+     * first post-resume frame: the camera is "warming" (resumed, no
+     * frame processed yet, so the latest result is empty and would
+     * read as no tag) and the bounded grace has not run out. Any
+     * other state (streaming, stopped, closed/absent) decides now.
+     * Pure.
+     */
+    static boolean awaitFirstCameraFrame(String cameraState, double visionElapsedMs) {
+        return "warming".equals(cameraState)
+                && visionElapsedMs < Constants.Tree.Shoot.VISION_WARMING_GRACE_MS;
+    }
+
+    /**
      * Arrival is verified when the pose was within tolerance of the
      * shot side at the VISION decision OR at feed end. The decision
      * check is the one that matters: the robot was measured at the
@@ -363,6 +376,17 @@ public final class TreeShooterCommands {
                     // hive, so tags stay in view; ShotCommand still
                     // re-gates align dwell + up-to-speed before feed.
                     if (robot.shooter.hasNonzeroVelocityTarget()) robot.setAutoAlign();
+                    // Camera warm-up grace (review finding 13): the
+                    // latest result is empty until the first
+                    // post-resume frame lands, so deciding on a late
+                    // resume always reads no tag and switches sides.
+                    // Wait for that first frame, at most
+                    // VISION_WARMING_GRACE_MS; a streaming (or absent)
+                    // camera decides on this tick as before.
+                    String cameraState = robot.vision.getArducamStreamingState();
+                    if (awaitFirstCameraFrame(cameraState, elapsedMs(now, visionStart))) {
+                        return;
+                    }
                     // Plain rule on the latest result: any alliance tag
                     // shoots from this side. The result may be a stale
                     // pre-arrival frame; that is the accepted risk of the
@@ -376,8 +400,9 @@ public final class TreeShooterCommands {
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
                             switched, positionError, allowSideSwitch, recovered);
                     robot.recordLegTiming(String.format(
-                            "Tree shoot %s vision: %.0f ms decision=%s tag=%s",
-                            intendedSide, elapsedMs(now, phaseStarted), decision, tagSeen));
+                            "Tree shoot %s vision: %.0f ms decision=%s tag=%s camera=%s",
+                            intendedSide, elapsedMs(now, phaseStarted), decision, tagSeen,
+                            cameraState));
                     phaseStarted = now;
                     // Decision inputs on telemetry, kept in fields so
                     // they survive into later phases: a blind feed here

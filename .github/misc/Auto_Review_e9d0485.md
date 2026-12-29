@@ -21,6 +21,37 @@ Two more problems need a fix or an on-robot check before the event:
 
 With finding 1 and the turn-most gate (finding 5) fixed, the timing below suggests 4 batches (two tips plus buffer) in about 24–26 s. The west flower leg would never start.
 
+## Fix status (re-checked against `main` d80a055)
+
+Team commit **d80a055** ("Fix auto review findings…") addressed most findings. The follow-up fixes below are in the working tree and not yet committed. Full test run after them: `./gradlew :TeamCode:testDebugUnitTest --console=plain --continue` gives 1316 test executions with 0 failures (86 classes; the count includes the `UnitTestAll` duplicates). Before them, d80a055 had 11 failures.
+
+| # | Status | What changed |
+|---|---|---|
+| 1 | Fixed (d80a055) | `shootingHoldPose` holds the intended pose. `SideSwitchShoot.legStartPose` corrects or rebuilds a leg from the measured pose. Sim: 4 batches by 21.66 s, no abort. |
+| 2 | Fixed (d80a055 + follow-up) | d80a055 builds the park path before `cancelPlan` and adds `Field.parkingEscapePath`. Its own new Partner match-clock test still failed: the robot ended unparked at (59.4, 31.7), because escape candidates were sorted by distance from the start only and the route went 161 in via `underHiveSouth`. The follow-up adds candidates from own-half free cells within 24 in and sorts them by detour (start→candidate→park). The west-flower escape is now 75.6 in, and the Partner run ends parked at (15.9, 111.4). New test: `FieldTransitTest.parkingEscapeHeadsTowardTheParkPoseOnOwnHalf`. |
+| 3 | Fixed (d80a055) | Control points moved. `HiveBaseClearanceTest` added. |
+| 4 | Fixed (d80a055) | Auto-align re-holds (holdX, holdY, aim) in auto. Garden heading set to 69.4°. |
+| 5 | Fixed (d80a055) | Exit gate set to 38°. |
+| 6 | Fixed (d80a055 + follow-up) | d80a055 switched to the tree settle tolerances. In the follow-up, the Partner tree flower leg (`SideSwitchShoot.flowerIntake`) uses `headingFinish`, so it also writes a heading-finish leg-timing line. |
+| 7 | Fixed (d80a055) | Enter at 40, exit at 60, with a hysteresis latch. |
+| 8 | Fixed (d80a055) | Stage caps 1850/2250/1100 ms. Stage 3 removed. |
+| 9 | Open: team design | d80a055 scales the swing timeouts by distance. The sim still shows `7 swings (6 swing timeouts)`. ±30° × 3 within 1.2 s is near the drivetrain's turn-rate limit. |
+| 10 | Resolved by 1 | — |
+| 11 | Fixed (d80a055) | Auto lineup timeout capped at 2 s. |
+| 12 | Fixed (d80a055) | PartnerPreloads `finallyDo` stows the deployer and stops the intake. |
+| 13 | Fixed (follow-up) | The VISION decision waits only while the ArduCam reports `warming`, for at most `VISION_WARMING_GRACE_MS` = 500 ms. The vision leg-timing line now includes `camera=<state>`. New test: `TreeShooterCommandsTest.decisionWaitsBoundedOnlyForTheFirstFrameAfterACameraResume`. |
+| 14 | Fixed (follow-up) | The last GardenTwoTip leg is now the runtime `FromShootAnyPosition.NorthFlower`. A new `GardenTwoTipAutoTest` case covers it. |
+| 15 | Fixed (follow-up) | `.github/copilot-instructions.md` now uses real paths. Corrected the `PathPlannerOpMode` start-hook comment and the `Common.kt` corridor-heading comment. |
+| 16 | Open: team decision | `MAX_LAUNCH_SPEED_RATIO` is 1.5 (changed from 1.25 in 1bd326e, Dec 28). BallFollow calibration constants are still unmeasured. Auto does not use ball follow. |
+| 17 | Fixed (follow-up) | `UnitTestAll` now lists all 86 test classes; it had 57. The "Unit Test All" IDE configuration runs only the suite. `MatchOpModeSimulationTest` now covers Garden12 and LoadingSoloAuto. |
+| Known failing tests | Fixed (follow-up) | `AutoAimerCalculatorTest` expected values updated for gain 1.10. `IntakeBallPath.generate` now throws on non-finite config values. `Config.numBalls` defaults to 1, matching the javadoc ("one ball"); `BallFollowTestOpMode` already sets 1. The SOTM counter-wheel test now checks table(release pose) × ratio for both wheels: the counter target can drop because the release pose is closer to the goal, on the steep part of the counter table. |
+
+On-robot confirmation for the follow-ups:
+- Watch the latched "Park deferred" and "Park path unavailable" lines during a west-flower-time park.
+- Check the `heading-finish` leg timing on the flower legs.
+- Check `vision … camera=` on each tree decision. A `warming` result means the 500 ms grace expired.
+- Check the tree decision and feed-end position errors.
+
 ## Findings (ranked)
 
 ### Match-losing

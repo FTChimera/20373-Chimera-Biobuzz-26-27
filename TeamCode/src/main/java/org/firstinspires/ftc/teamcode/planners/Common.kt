@@ -513,8 +513,12 @@ object Constants {
         // (x 43.75..49.75, y 50..94) with ~2 in of body clearance and stays west
         // of the x=70.75 midpoint. x tracks the hive base's east edge (10 in
         // east of it); y stays, 18 in clear of the base's south/north edges.
-        // Used with a constant corridor heading
-        // (90 deg red / -90 deg blue, derived from the waypoint direction).
+        // Used by SideSwitchCommand as a polyline (shoot pose -> these
+        // two waypoints -> other shoot pose). The robot first turns in
+        // place to the destination shoot heading, then follows a
+        // reversing-tangent heading: the corridor tangent (driven
+        // backward when it faces away from that heading), blended to
+        // the end heading near the destination.
         @JvmField val underHiveSouth = red(pose(59.75, 32.0))
         @JvmField val underHiveNorth = red(pose(59.75, 112.0))
         // Partner-preload sweep: the alliance partner lays his 4 POLLEN in
@@ -983,6 +987,15 @@ object Constants {
             // the settle phase, so no lineup wait is paid at all.
             // Kept as a leaf so budgets include it honestly.
             const val VISION_WAIT_MS = 0.0
+            // Bounded grace on the VISION decision ONLY while the
+            // ArduCam is still "warming" (resumed, no post-resume
+            // frame processed yet). The tag rule reads the latest
+            // result, which is empty until the first frame lands,
+            // so deciding then always switched (~5.6 s) on a late
+            // resume. A streaming camera pays nothing (review
+            // finding 13, 2026-12-28). Not in the switch budget: it
+            // is spent before the budget check reads time remaining.
+            const val VISION_WARMING_GRACE_MS = 500.0
             const val SETTLE_DWELL_MS = 150.0
             const val POSITION_TOLERANCE_IN = 2.0
             const val HEADING_TOLERANCE_DEG = 3.0

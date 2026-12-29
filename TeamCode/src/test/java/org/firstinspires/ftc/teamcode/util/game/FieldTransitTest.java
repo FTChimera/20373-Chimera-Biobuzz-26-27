@@ -220,6 +220,30 @@ public class FieldTransitTest {
     }
 
     @Test
+    public void parkingEscapeHeadsTowardTheParkPoseOnOwnHalf() {
+        // Escape candidates ordered by distance from the start alone
+        // picked the south corridor waypoint from the west flower:
+        // a 161 in out-and-back (east to x=56, back west, then north)
+        // that the endgame park window could not finish, so the
+        // Partner match-clock run ended unparked in the corridor.
+        Field red = new Field(AllianceColor.RED, 17, 17);
+        Pose target = Constants.ParkPoses.poseFor(ParkPosition.UPPER, AllianceColor.RED);
+        Pose westFlower = new Pose(16.044, 40.0, Math.PI);
+        Path fromFlower = red.generateParkingPath(westFlower, target);
+        assertTrue("escape from the west flower must head north, length="
+                        + fromFlower.curve.length(),
+                fromFlower.curve.length() < 1.2 * westFlower.distance(target));
+        // From the switch corridor no free-cell escape may put the
+        // body past the midline.
+        Path fromCorridor = red.generateParkingPath(new Pose(59.75, 72.0, Math.PI / 2), target);
+        for (int i = 0; i <= 100; i++) {
+            double x = fromCorridor.get(i / 100.0).x();
+            assertTrue("corridor escape crosses the midline at x=" + x,
+                    x + 8.5 <= Constants.Field.SIZE_IN / 2.0 + 1e-9);
+        }
+    }
+
+    @Test
     public void parkingEscapeRoutesForBlueAlliance() {
         // Escape candidates are the alliance-mirrored shoot/
         // staging poses, so init blue the way the OpMode does.

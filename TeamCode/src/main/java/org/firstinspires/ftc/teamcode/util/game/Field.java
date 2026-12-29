@@ -86,11 +86,13 @@ public class Field {
     public static final Coordinate[] BLUE_LOADING_ZONE = Constants.FieldCoordinates.blueLoadingZone();
 
     public double botWidth, botLength;
+    private final boolean redAlliance;
 
     public Field(AllianceColor color, double botWidth, double botLength) {
         hiveState = HiveState.UNTIPPED;
         this.botLength = botLength;
         this.botWidth = botWidth;
+        this.redAlliance = color.isRed();
 
         loadingZone = color.isRed() ?
                 geometryFactory.createPolygon(RED_LOADING_ZONE) :
@@ -243,11 +245,19 @@ public class Field {
      * (heading held, checked as a swept body with clearance) to
      * a staging pose outside the forbidden space, then the
      * normal A* parking route from there, as one path. Candidates
-     * are the shoot poses and corridor/flower staging poses
-     * nearest-first, then the nearest free A* cell centers.
-     * Rethrows the original failure when no candidate works
-     * (e.g. the body itself intersects an obstacle, which
-     * requireLegalBody already rejected before this point).
+     * are the shoot poses, the corridor/flower staging poses and
+     * the free A* cell centers within {@link #ESCAPE_CELL_RADIUS_IN}
+     * of the start, tried in order of the detour they imply
+     * (start-to-candidate plus candidate-to-target straight
+     * lines), so the escape heads toward the park pose. Ordering
+     * named poses by distance from the start alone picked the
+     * south corridor waypoint from the west flower: a 161 in
+     * out-and-back route (east to x=56, then back west and north)
+     * that the 5.7 s endgame could not finish, so the robot still
+     * ended unparked in the corridor. Rethrows the original
+     * failure when no candidate works (e.g. the body itself
+     * intersects an obstacle, which requireLegalBody already
+     * rejected before this point).
      */
     private Path parkingEscapePath(Pose startPose, Pose endPose, double radius,
                                    NoRouteException originalFailure) {
@@ -260,27 +270,46 @@ public class Field {
                 Constants.PathPoses.westFlowerToLoading,
                 Constants.PathPoses.partnerApproach,
                 Constants.PathPoses.northFlowerToGarden));
-        candidates.sort((a, b) -> Double.compare(
-                startPose.distance(a), startPose.distance(b)));
-        Path escaped = escapeVia(startPose, endPose, radius, forbidden, candidates);
-        if (escaped != null) return escaped;
-        // Nearest free cell centers: the A* grid's own staging.
+        // Free cell centers near the start: the A* grid's own
+        // staging for a short escape (long escapes are the named
+        // poses' job, and bounding the radius bounds the tries).
+        // Only cells whose body stays on the alliance's own half:
+        // the nearest free cell from the switch corridor can sit
+        // past the midline.
         boolean[][] blocked = blockedCells(radius);
-        List<Pose> cells = new ArrayList<>();
         double cell = Constants.Field.AStar.CELL_SIZE_IN;
+        double midline = Constants.Field.SIZE_IN / 2.0;
+        double halfBody = Math.max(botLength, botWidth) / 2.0;
         for (int col = 0; col < Constants.Field.AStar.CELLS_PER_SIDE; col++) {
+            double x = (col + 0.5) * cell;
+            if (redAlliance ? x + halfBody > midline : x - halfBody < midline) continue;
             for (int row = 0; row < Constants.Field.AStar.CELLS_PER_SIDE; row++) {
                 if (blocked[col][row]) continue;
-                cells.add(new Pose((col + 0.5) * cell, (row + 0.5) * cell,
-                        startPose.heading()));
+                Pose free = new Pose(x, (row + 0.5) * cell, startPose.heading());
+                if (startPose.distance(free) > ESCAPE_CELL_RADIUS_IN) continue;
+                candidates.add(free);
             }
         }
-        cells.sort((a, b) -> Double.compare(
-                startPose.distance(a), startPose.distance(b)));
-        escaped = escapeVia(startPose, endPose, radius, forbidden,
-                cells.subList(0, Math.min(48, cells.size())));
+        candidates.sort((a, b) -> Double.compare(
+                escapeDetourIn(startPose, a, endPose),
+                escapeDetourIn(startPose, b, endPose)));
+        Path escaped = escapeVia(startPose, endPose, radius, forbidden, candidates);
         if (escaped != null) return escaped;
         throw originalFailure;
+    }
+
+    /**
+     * Free-cell escape candidates are limited to this distance from
+     * the start (about four A* cells), which also bounds the tries
+     * per park build: each is a swept-body connector check plus an
+     * A* search, and the park retry and the endgame estimate both
+     * rebuild the route twice a second inside the control loop.
+     */
+    private static final double ESCAPE_CELL_RADIUS_IN = 24.0;
+
+    /** Straight-line length of the start -> candidate -> target detour. Pure. */
+    static double escapeDetourIn(Pose start, Pose candidate, Pose end) {
+        return start.distance(candidate) + candidate.distance(end);
     }
 
     /** First candidate that yields a full escape+park path, or null. */

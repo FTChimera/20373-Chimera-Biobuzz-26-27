@@ -9,30 +9,34 @@ configured robot.
 
 ## Before changing code or documentation
 
-1. Read `.github/skills/README.md`.
-2. Read every narrow `SKILL.md` guide relevant to the requested work.
-3. Inspect the current source and configuration before relying on prior
+1. Read the planning docs in `.github/misc/` relevant to the work
+   (`Auto_Plan.md`, `Robot.md`, `Ranking_Points.md`, and the latest
+   `Auto_Review_*.md` for autonomous work).
+2. Inspect the current source and configuration before relying on prior
    documentation or generic FTC examples.
-4. Ask the user one focused clarification whenever a requirement is ambiguous,
+3. Ask the user one focused clarification whenever a requirement is ambiguous,
    a hardware decision is missing, or choices would materially change behavior.
-5. Do not ask when the user explicitly requests autopilot and the repository
+4. Do not ask when the user explicitly requests autopilot and the repository
    provides a safe, established pattern.
 
 ## Architecture rules
 
-- Use profile-managed mechanisms through `Constants` and `RobotConstants`.
-- Keep robot-profile wiring and follower configuration in
-  `library/robot/RobotConfigurations.java` and `RobotConstants.java`.
-- A profile-managed mechanism extends `Mechanism`, accepts
-  `(HardwareMap, RobotConstants)`, and implements `periodic(State)` plus
-  `stop()`.
-- Keep direct SDK devices under `library/hardware/hardwareDevice/` distinct
-  from profile-managed mechanisms.
-- Treat `tele/TeleOp.java` and `autos/Garden8.java` as current match entries.
+All paths below are under `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`.
+
+- Mechanisms (`Intake`, `Transfer`, `Shooter`, `Vision`, `Lights`,
+  `DriverTrims`) live in `mechanisms/` and are constructed and updated by
+  `mechanisms/Robot.java`.
+- Keep tunable values in the `Constants` tree in `planners/Common.kt`, and
+  Pedro follower configuration in `pedro/Constants`.
+- Autonomous OpModes extend `opmodes/auto/PathPlannerOpMode.java`. Legs are
+  `PathPlanner`s in `planners/modules/`, side-switch (tree) logic is in
+  `planners/tree/`, and shared commands are in `planners/commands/`.
+- Treat `opmodes/MainTeleOp.java`, `opmodes/auto/GardenSoloAutoPartner.java`
+  and `opmodes/auto/Garden8.java` as current match entries.
   Do not recreate deleted `opModes/`, `IvyAuton`, or `IvyTeleOp` patterns.
-- Treat incomplete FirstRobot tuning, `Common` route poses, `ShotSolver`,
-  `HiveState`, and `FieldUpdates` as scaffolds until code and measurements
-  establish otherwise.
+- Treat incomplete tuning, `Common.kt` route poses, and field anchors not yet
+  measured on a field as scaffolds until code and measurements establish
+  otherwise.
 
 ## Implementation expectations
 
@@ -42,14 +46,13 @@ configured robot.
 - Keep hardware-map lookups out of periodic loops.
 - Make pipeline choice, localization updates, and follower ownership explicit.
 - Do not silently ignore invalid input or hardware configuration failures.
-- Update directly related skills or planning documentation when architecture or
+- Update directly related planning documentation when architecture or
   workflow changes require it.
 
 ## Validation
 
-After code, build, configuration, or documentation changes, read
-`.github/skills/build-and-validation/SKILL.md` and run the relevant existing
-validation from the repository root.
+After code, build, configuration, or documentation changes, run the relevant
+existing validation from the repository root.
 
 Use at least the focused applicable check, such as:
 

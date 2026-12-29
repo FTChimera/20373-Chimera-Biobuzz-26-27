@@ -53,12 +53,12 @@ public class AutoAimerCalculatorTest {
                 0.0, true);
 
         // Raw bearing to the goal is 0. Driving 30 in/s sideways (+y), the
-        // ball inherits gain * velocity (default gain 0.9, so 27 in/s),
-        // and the coupled solve rotates the aim heading AGAINST the
-        // drift: asin(-27 / L) with solved L = 94.49 in/s at 38.75 in,
-        // -0.28980 rad. A + sign here aims with the drift and doubles
+        // ball inherits gain * velocity (gain INHERITANCE_GAIN 1.10, so
+        // 33 in/s), and the coupled solve rotates the aim heading AGAINST
+        // the drift: asin(-33 / L) with solved L = 94.15 in/s at 38.75 in,
+        // -0.35811 rad. A + sign here aims with the drift and doubles
         // the miss. updatePedro wraps to [0, 2pi).
-        assertEquals(2.0 * Math.PI - 0.28979745700413434,
+        assertEquals(2.0 * Math.PI - 0.3581082950184136,
                 calculator.getTargetHeading(), 1e-6);
     }
 
@@ -100,7 +100,7 @@ public class AutoAimerCalculatorTest {
                 0.0, true);
 
         // Same geometry, drift the other way: the offset mirrors sign.
-        assertEquals(0.28979745700413434, calculator.getTargetHeading(), 1e-6);
+        assertEquals(0.3581082950184136, calculator.getTargetHeading(), 1e-6);
     }
 
     @Test

@@ -274,7 +274,7 @@ public final class SideSwitchShoot {
                 DrivetrainCommands.jiggleAtFlower(robot, "SideSwitch flower", flowerHeading, robot.clock),
                 ShooterCommands.warmUpArducam(robot),
                 DrivetrainCommands.followWithTimeout(robot, "SideSwitch flower return", back, returnFollowTimeoutMs, robot.clock),
-                DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
+                DrivetrainCommands.headingFinish(robot, "SideSwitch flower", shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                 ShooterCommands.raiseDeployerAfterFlowerReturn(robot),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
                 .finallyDo(() -> {

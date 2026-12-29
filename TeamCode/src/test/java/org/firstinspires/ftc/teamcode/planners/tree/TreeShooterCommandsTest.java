@@ -63,6 +63,21 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
+    public void decisionWaitsBoundedOnlyForTheFirstFrameAfterACameraResume() {
+        // A resumed camera with no frame yet has an empty latest
+        // result, which reads as "no tag" and would switch sides.
+        double grace = Constants.Tree.Shoot.VISION_WARMING_GRACE_MS;
+        assertTrue(TreeShooterCommands.awaitFirstCameraFrame("warming", 0));
+        assertTrue(TreeShooterCommands.awaitFirstCameraFrame("warming", grace - 1));
+        // Bounded: a camera that never delivers still gets a decision.
+        assertFalse(TreeShooterCommands.awaitFirstCameraFrame("warming", grace));
+        // Frames landing, or no camera at all: decide immediately.
+        assertFalse(TreeShooterCommands.awaitFirstCameraFrame("streaming", 0));
+        assertFalse(TreeShooterCommands.awaitFirstCameraFrame("stopped", 0));
+        assertFalse(TreeShooterCommands.awaitFirstCameraFrame("closed", 0));
+    }
+
+    @Test
     public void plainRuleNoTagSwitchesImmediately() {
         // 2026-12-28, Shlok: switch immediately, no lineup wait.
         assertEquals(0.0, Constants.Tree.Shoot.VISION_WAIT_MS, 0.0);

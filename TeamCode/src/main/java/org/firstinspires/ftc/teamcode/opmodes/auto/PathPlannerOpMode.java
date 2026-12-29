@@ -137,9 +137,11 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
 
     @Override
     protected void onLoop() {
-        // ArchitecturalOpMode has no start() hook: robot.start() (match
-        // timer, lights, vision) runs on the first loop tick, before the
-        // first robot.update() that reads the timer.
+        // robot.start() (match timer, lights, vision) runs on the first
+        // loop tick, before the first robot.update() that reads the
+        // timer. BA 1.1.0's ArchitecturalOpMode does provide onStart()
+        // (it runs before manager.startAll()); this OpMode does not use
+        // it, so the first leg's start() runs before robot.start().
         if (!started) {
             robot.start();
             started = true;
