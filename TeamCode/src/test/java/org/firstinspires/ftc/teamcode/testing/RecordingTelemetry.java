@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * In-memory FTC telemetry. Every update records a snapshot immediately (no transport throttling).
@@ -51,6 +52,8 @@ public final class RecordingTelemetry implements Telemetry {
     private final List<Row> rows = new ArrayList<>();
     private final Map<Object, Runnable> actions = new LinkedHashMap<>();
     private final List<Update> updates = new ArrayList<>();
+    private final List<Consumer<Update>> updateListeners = new ArrayList<>();
+    private int retainedUpdates = Integer.MAX_VALUE;
     private final RecordingLog log = new RecordingLog();
     private boolean autoClear = true;
     private boolean clearOnAdd;
@@ -58,6 +61,29 @@ public final class RecordingTelemetry implements Telemetry {
     private String itemSeparator = " | ";
     private String captionSeparator = " : ";
     private DisplayFormat displayFormat = DisplayFormat.CLASSIC;
+
+    /**
+     * Keeps only the latest {@code count} updates. Long simulations
+     * (minutes of 50 Hz loops) otherwise hold hundreds of MB of
+     * snapshots; pair with {@link #onUpdate} to inspect every update.
+     */
+    public RecordingTelemetry retainLatest(int count) {
+        if (count < 1) throw new IllegalArgumentException("Retain at least one update");
+        retainedUpdates = count;
+        trimUpdates();
+        return this;
+    }
+
+    /** Calls {@code listener} with every update as it is recorded, retained or not. */
+    public RecordingTelemetry onUpdate(Consumer<Update> listener) {
+        updateListeners.add(Objects.requireNonNull(listener));
+        return this;
+    }
+
+    private void trimUpdates() {
+        int excess = updates.size() - retainedUpdates;
+        if (excess > 0) updates.subList(0, excess).clear();
+    }
 
     public List<Update> updates() {
         return Collections.unmodifiableList(new ArrayList<>(updates));
@@ -120,7 +146,10 @@ public final class RecordingTelemetry implements Telemetry {
             if (row.caption != null) entries.add(new Entry(row.caption, ""));
             for (Data data : row.items) entries.add(new Entry(data.caption, data.render()));
         }
-        updates.add(new Update(entries, log.entries()));
+        Update update = new Update(entries, log.entries());
+        updates.add(update);
+        trimUpdates();
+        for (Consumer<Update> listener : updateListeners) listener.accept(update);
         clearOnAdd = autoClear;
         return true;
     }

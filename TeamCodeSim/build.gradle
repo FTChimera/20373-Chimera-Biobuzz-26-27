@@ -75,7 +75,7 @@ tasks.named('run', JavaExec) {
         def devModes = [
                 'ParkingTest', 'LeaveTest'
         ].collect { 'org.firstinspires.ftc.teamcode.robotDev.drivetrain.' + it }
-        // Single-leg planner harness (garden intake + side switch).
+        // Planner harness: all 16 intake-and-shoot planners (or one leg; see PathPlannerTestSim.SEQUENCE).
         devModes += ['org.firstinspires.ftc.teamcode.opmodes.auto.PathPlannerTestSim']
         def competitionTeleOp = ['org.firstinspires.ftc.teamcode.opmodes.MainTeleOp']
         def modes = providers.gradleProperty('simOpmodes')

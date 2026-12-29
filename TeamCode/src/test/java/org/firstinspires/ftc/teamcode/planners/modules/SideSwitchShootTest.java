@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.planners.modules;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -289,6 +290,32 @@ public class SideSwitchShootTest {
             }
         }
         assertEquals(16, count);
+    }
+
+    @Test
+    public void selectedPlannerNamesOnlyLegsThatSelectedADelegate() {
+        java.util.Set<String> selected = new java.util.HashSet<>();
+        for (Function<Position, PathPlanner> factory : runtimeFactories()) {
+            for (Position current : SHOOT_SIDES) {
+                for (Position intended : SHOOT_SIDES) {
+                    state.setPosition(current);
+                    PathPlanner leg = factory.apply(intended);
+                    assertNull("No planner before leg start",
+                            SideSwitchShoot.selectedPlanner(leg));
+                    leg.preparePaths(shootPose(current));
+                    selected.add(SideSwitchShoot.selectedPlanner(leg));
+                }
+            }
+        }
+        assertEquals(new java.util.HashSet<>(SideSwitchShoot.allPlanners()), selected);
+
+        state.setPosition(Position.GARDEN_START);
+        PathPlanner unsupported = new SideSwitchShoot.Garden(robot, state, Position.GARDEN_SHOOT);
+        assertUnsupported(() -> unsupported.preparePaths(Constants.ShootPoses.garden));
+        assertNull("A leg that failed to select never counts",
+                SideSwitchShoot.selectedPlanner(unsupported));
+        assertNull("Preloads are not an intake planner",
+                SideSwitchShoot.selectedPlanner(new SideSwitchShoot.ShootPreloads(robot, state)));
     }
 
     @Test

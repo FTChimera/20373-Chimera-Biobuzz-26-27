@@ -17,6 +17,9 @@ import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import com.rmsftc.utils.math.Pose;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
@@ -115,6 +118,43 @@ public final class SideSwitchShoot {
 
     private static String sideName(Position side) {
         return side == Position.GARDEN_SHOOT ? "Garden" : "Loading";
+    }
+
+    /**
+     * Every plain intake-and-shoot planner a side-switch intake leg
+     * can delegate to, named as {@link #selectedPlanner} reports
+     * them: the four intakes times the four (current, intended)
+     * shoot-side pairs.
+     */
+    public static List<String> allPlanners() {
+        Position[] sides = {Position.GARDEN_SHOOT, Position.LOADING_SHOOT};
+        List<String> all = new ArrayList<>();
+        for (String leg : new String[]{
+                Garden.NAME, WestFlower.NAME, NorthFlower.NAME, PartnerPreloads.NAME}) {
+            for (Position current : sides) {
+                for (Position intended : sides) {
+                    all.add(plannerName(leg, current, intended));
+                }
+            }
+        }
+        return Collections.unmodifiableList(all);
+    }
+
+    /**
+     * The planner a started side-switch intake leg delegated to, named
+     * as in {@link #allPlanners}; null when {@code leg} is not a
+     * side-switch intake leg, has not started, or degraded to a no-op
+     * at leg start.
+     */
+    public static String selectedPlanner(PathPlanner leg) {
+        if (!(leg instanceof Leg)) return null;
+        Leg<?> sideSwitch = (Leg<?>) leg;
+        if (sideSwitch.delegate == null || !leg.pathFailure().isEmpty()) return null;
+        return plannerName(sideSwitch.legName, sideSwitch.currentSide, sideSwitch.intendedSide);
+    }
+
+    private static String plannerName(String leg, Position current, Position intended) {
+        return leg + " " + current + " -> " + intended;
     }
 
     private static Pose shootPose(Position side) {
@@ -416,6 +456,9 @@ public final class SideSwitchShoot {
 
     /** Garden intake. Every current/intended shoot-side pair. */
     public static class Garden extends Leg<FromShootGardenPose.ToIntakeGarden> {
+        /** Leg name in telemetry and {@link #selectedPlanner}. */
+        public static final String NAME = "Garden";
+
         /**
          * Fixed intended side; the current side is read from state
          * at leg start.
@@ -423,14 +466,14 @@ public final class SideSwitchShoot {
         public Garden(Robot robot, TreeState state, Position intendedSide) {
             super(robot, state, intendedSide,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "Garden", "Garden");
+                    NAME, "Garden");
         }
 
         /** Intended side inferred as the current side at leg start. */
         public Garden(Robot robot, TreeState state) {
             super(robot, state,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "Garden", "Garden");
+                    NAME, "Garden");
         }
 
         private static FromShootGardenPose.ToIntakeGarden delegateFor(
@@ -460,6 +503,9 @@ public final class SideSwitchShoot {
 
     /** West flower intake. Every current/intended shoot-side pair. */
     public static class WestFlower extends Leg<FromShootGardenPose.ToIntakeFromWestFlower> {
+        /** Leg name in telemetry and {@link #selectedPlanner}. */
+        public static final String NAME = "WestFlower";
+
         /**
          * Fixed intended side; the current side is read from state
          * at leg start.
@@ -467,14 +513,14 @@ public final class SideSwitchShoot {
         public WestFlower(Robot robot, TreeState state, Position intendedSide) {
             super(robot, state, intendedSide,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "WestFlower", "West Flower");
+                    NAME, "West Flower");
         }
 
         /** Intended side inferred as the current side at leg start. */
         public WestFlower(Robot robot, TreeState state) {
             super(robot, state,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "WestFlower", "West Flower");
+                    NAME, "West Flower");
         }
 
         private static FromShootGardenPose.ToIntakeFromWestFlower delegateFor(
@@ -506,6 +552,9 @@ public final class SideSwitchShoot {
 
     /** North flower intake. Every current/intended shoot-side pair. */
     public static class NorthFlower extends Leg<FromShootLoadingPose.ToIntakeFromNorthFlower> {
+        /** Leg name in telemetry and {@link #selectedPlanner}. */
+        public static final String NAME = "NorthFlower";
+
         /**
          * Fixed intended side; the current side is read from state
          * at leg start.
@@ -513,14 +562,14 @@ public final class SideSwitchShoot {
         public NorthFlower(Robot robot, TreeState state, Position intendedSide) {
             super(robot, state, intendedSide,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "NorthFlower", "North Flower");
+                    NAME, "North Flower");
         }
 
         /** Intended side inferred as the current side at leg start. */
         public NorthFlower(Robot robot, TreeState state) {
             super(robot, state,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "NorthFlower", "North Flower");
+                    NAME, "North Flower");
         }
 
         private static FromShootLoadingPose.ToIntakeFromNorthFlower delegateFor(
@@ -557,6 +606,9 @@ public final class SideSwitchShoot {
      * swapped for the tree shoot. The intake area is LOADING_PRELOADS.
      */
     public static class PartnerPreloads extends Leg<FromShootLoadingPose.ToIntakePartnerPreloadsToGarden> {
+        /** Leg name in telemetry and {@link #selectedPlanner}. */
+        public static final String NAME = "PartnerPreloads";
+
         /**
          * Fixed intended side; the current side is read from state
          * at leg start.
@@ -564,14 +616,14 @@ public final class SideSwitchShoot {
         public PartnerPreloads(Robot robot, TreeState state, Position intendedSide) {
             super(robot, state, intendedSide,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "PartnerPreloads", "Partner Preloads");
+                    NAME, "Partner Preloads");
         }
 
         /** Intended side inferred as the current side at leg start. */
         public PartnerPreloads(Robot robot, TreeState state) {
             super(robot, state,
                     (current, intended) -> delegateFor(robot, current, intended),
-                    "PartnerPreloads", "Partner Preloads");
+                    NAME, "Partner Preloads");
         }
 
         private static FromShootLoadingPose.ToIntakePartnerPreloadsToGarden delegateFor(

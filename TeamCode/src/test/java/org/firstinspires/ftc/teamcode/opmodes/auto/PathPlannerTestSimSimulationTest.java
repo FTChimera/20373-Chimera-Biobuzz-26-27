@@ -7,6 +7,8 @@ import com.rmsftc.utils.RobotMode;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
+import org.firstinspires.ftc.teamcode.mechanisms.Vision;
+import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRule;
 import org.firstinspires.ftc.teamcode.testing.OpModeRunner;
@@ -16,6 +18,8 @@ import org.junit.Rule;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
+import java.util.EnumSet;
+import java.util.HashSet;
 
 import static org.junit.Assert.*;
 
@@ -25,8 +29,9 @@ import static org.junit.Assert.*;
  * switch"): the garden leg was sequenced directly from GARDEN_START,
  * its delegate selection threw unsupported-pair, PathPlanner.start
  * degraded it to a no-op, and the auto parked at t~0. With the
- * preload leg first the state reaches GARDEN_SHOOT, the garden leg
- * intakes, side-switches on stub vision, feeds, and parks.
+ * preload leg first the state reaches GARDEN_SHOOT, the single leg
+ * (partner sweep intended for loading) intakes, side-switches on
+ * stub vision, feeds from garden, and parks.
  *
  * <p>Second regression, 2026-12-20 ("even though side switch is
  * allowed it feeds like no side switch happened"): in ftcsim the
@@ -45,20 +50,43 @@ public class PathPlannerTestSimSimulationTest {
 
     public static final class Example extends PathPlannerTestSim {
         private final RobotTestRig rig;
-        public Example(RobotTestRig rig) { this.rig = rig; }
+        private final Sequence sequence;
+        private final boolean tagsAlwaysSeen;
+        public Example(RobotTestRig rig) { this(rig, Sequence.SINGLE_LEG, false); }
+        public Example(RobotTestRig rig, Sequence sequence, boolean tagsAlwaysSeen) {
+            this.rig = rig;
+            this.sequence = sequence;
+            this.tagsAlwaysSeen = tagsAlwaysSeen;
+        }
+        @Override protected Sequence sequence() { return sequence; }
         @Override protected Robot createRobot() {
             // robotMode(), not a hardcoded mode: the harness clock is
             // part of the behavior under test.
-            return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+            Robot robot = rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
                     robotMode(), OpModeStorage.pose.get());
+            if (tagsAlwaysSeen) {
+                robot.vision = new Vision.StubVision(rig.hardwareMap,
+                        OpModeStorage.allianceColor.get()) {
+                    @Override public boolean anyAllianceFiducialLatest() { return true; }
+                    @Override public boolean anyAllianceFiducial() { return true; }
+                    @Override public boolean anyAllianceFiducialAfter(long notBeforeNanos) {
+                        return true;
+                    }
+                };
+            }
+            return robot;
         }
     }
 
-    @Test public void testSimRunsPreloadsGardenLegSwitchAndParks() throws Exception {
+    private static void configureMatch() {
         OpModeStorage.allianceColor.set(AllianceColor.BLUE);
         OpModeStorage.matchMode.set(MatchMode.QUALIFICATIONS);
         OpModeStorage.initialized.set(false);
         Shooter.useSotm.set(false);
+    }
+
+    @Test public void singleLegRunsPreloadsLegSwitchAndParks() throws Exception {
+        configureMatch();
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             RecordingTelemetry telemetry = new RecordingTelemetry();
             Example mode = new Example(rig);
@@ -79,8 +107,8 @@ public class PathPlannerTestSimSimulationTest {
             TreeState state = (TreeState) readField(runner.opMode(), "state");
             assertTrue("Preload and post-switch batches must be recorded",
                     state.attemptedBatches() >= 2);
-            assertTrue("Garden intake must be marked done",
-                    state.intakesDone().contains(TreeState.IntakeArea.GARDEN));
+            assertTrue("The single leg's intake must be marked done",
+                    state.intakesDone().contains(TreeState.IntakeArea.LOADING_PRELOADS));
             assertFalse("Control path must not abort: " + state.controlPathFailure(),
                     state.controlPathAborted());
             // The switch itself, not just a second batch: a blind feed
@@ -121,6 +149,72 @@ public class PathPlannerTestSimSimulationTest {
                     PathPlannerOpMode.deadlineExceeded(RobotMode.AUTONOMOUS, 0.0));
             assertFalse("AUTONOMOUS deadline does not fire early",
                     PathPlannerOpMode.deadlineExceeded(RobotMode.AUTONOMOUS, 0.1));
+        }
+    }
+
+    /**
+     * The default sequence must run all 16 intake-and-shoot planners
+     * in one pass. Stub vision sees no tags, so every leg switches
+     * sides, the same as ftcsim.
+     */
+    @Test public void allPlannersSequenceRunsEveryPlannerWhenEveryLegSwitches()
+            throws Exception {
+        assertAllPlannersRun(false);
+    }
+
+    /** Same coverage when every leg sees a tag and shoots where it planned. */
+    @Test public void allPlannersSequenceRunsEveryPlannerWhenEveryLegSeesATag()
+            throws Exception {
+        assertAllPlannersRun(true);
+    }
+
+    private void assertAllPlannersRun(boolean tagsAlwaysSeen) throws Exception {
+        assertEquals("ftcsim runs the all-planners sequence by default",
+                PathPlannerTestSim.Sequence.ALL_INTAKE_SHOOT_PLANNERS,
+                PathPlannerTestSim.SEQUENCE);
+        configureMatch();
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            // ~190 s of 50 Hz loops: watch each update instead of
+            // keeping ~19k snapshots (~150 MB) for the whole run.
+            boolean[] sawSwitch = {false};
+            String[] covered = {null};
+            String[] parkTrigger = {null};
+            RecordingTelemetry telemetry = new RecordingTelemetry().retainLatest(1).onUpdate(update -> {
+                java.util.Map<String, String> values = update.values();
+                if ("SWITCH".equals(values.get("Tree shooting phase"))) sawSwitch[0] = true;
+                if (values.get("PathPlannerTestSim planners covered") != null) {
+                    covered[0] = values.get("PathPlannerTestSim planners covered");
+                }
+                if (values.get("Park trigger (latched)") != null) {
+                    parkTrigger[0] = values.get("Park trigger (latched)");
+                }
+            });
+            Example mode = new Example(rig,
+                    PathPlannerTestSim.Sequence.ALL_INTAKE_SHOOT_PLANNERS, tagsAlwaysSeen);
+            OpModeRunner<Example> runner = new OpModeRunner<>(
+                    mode, rig.hardwareMap, telemetry, simulation.clock,
+                    STEP_NS, 30_000).startAfterTicks(5).beforeTick(r -> rig.advance(STEP_SEC));
+            OpModeRunner.Result result = runner.run();
+            rig.observe();
+            assertEquals("The plan, not the tick cap, must end the run",
+                    OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
+            assertEquals("Every intake-and-shoot planner must run",
+                    new HashSet<>(SideSwitchShoot.allPlanners()),
+                    new HashSet<>(runner.opMode().coveredPlanners()));
+            assertEquals("No leg may degrade to a no-op", "", rig.robot.legPathFailure());
+            TreeState state = (TreeState) readField(runner.opMode(), "state");
+            assertFalse("Control path must not abort: " + state.controlPathFailure(),
+                    state.controlPathAborted());
+            assertEquals(EnumSet.allOf(TreeState.IntakeArea.class), state.intakesDone());
+            assertEquals("Preloads plus one batch per leg", 18, state.attemptedBatches());
+            assertEquals("A tag shoots in place; no tag switches",
+                    !tagsAlwaysSeen, sawSwitch[0]);
+            assertEquals("16/16", covered[0]);
+            assertNotNull("Park trigger must be latched", parkTrigger[0]);
+            assertTrue("Park only after the plan finishes, was: " + parkTrigger[0],
+                    parkTrigger[0].startsWith("plan finished"));
+            assertEquals("Only the latest update is retained", 1, telemetry.updates().size());
+            assertTrue("Must end parked in the zone", rig.robot.inParkZone());
         }
     }
 

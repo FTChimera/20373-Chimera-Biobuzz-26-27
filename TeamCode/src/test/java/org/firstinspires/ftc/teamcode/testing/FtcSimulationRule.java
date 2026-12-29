@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.util.FakeClock;
 import org.junit.rules.TestRule;
 import org.junit.runner.Description;
 import org.junit.runners.model.Statement;
+import org.mockito.Mockito;
 
 /** Scopes desktop services and shared robot state to one JUnit test, even on failure. */
 public final class FtcSimulationRule implements TestRule {
@@ -67,6 +68,14 @@ public final class FtcSimulationRule implements TestRule {
                     } else {
                         System.setProperty("ftcsim.jvm", previousProperty);
                     }
+                    // OpModeRunner spies the OpMode. The inline mock maker
+                    // keeps every mock in a static map whose value (the
+                    // spy's settings) reaches the spied template, rig,
+                    // robot and recorded telemetry, so each finished run
+                    // stayed reachable for the rest of the test JVM. A
+                    // 190 s PathPlannerTestSim run retains ~165 MB, enough
+                    // to exhaust the 512 MB test heap in a full run.
+                    Mockito.framework().clearInlineMocks();
                 }
             }
         };
