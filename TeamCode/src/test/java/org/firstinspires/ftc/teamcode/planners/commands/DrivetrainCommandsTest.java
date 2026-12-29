@@ -155,6 +155,50 @@ public class DrivetrainCommandsTest {
         assertTrue(rig.follower.idle());
     }
 
+    @Test public void flowerDwellWaitsForHeadingGate() {
+        FollowerTestRig rig = new FollowerTestRig();
+        FakeClock clock = new FakeClock();
+        Command intake = new DrivetrainCommands.FollowCommand(rig.follower,
+                FollowerTestRig::path, 1000, 200, true, false, null,
+                clock, "flower", null, null, 1.0, 0, 0.1746);
+        assertTrue(intake.execute());
+        // At parametric end but heading 57 deg off the flower
+        // heading: dwell must not start yet.
+        rig.progress = 1;
+        rig.atEnd = true;
+        rig.pose = new Pose(10, 0, 1.0);
+        rig.follower.update(.02);
+        clock.set(500_000_000);
+        assertTrue("dwell blocked by heading gate", intake.execute());
+        // Heading arrives within tolerance: dwell starts, runs its
+        // full 200 ms from there.
+        rig.pose = new Pose(10, 0, 0.1);
+        rig.follower.update(.02);
+        assertTrue(intake.execute());
+        clock.set(699_000_000);
+        assertTrue(intake.execute());
+        clock.set(700_000_000);
+        assertFalse(intake.execute());
+    }
+
+    @Test public void flowerDwellHeadingGateBoundedByTimeout() {
+        FollowerTestRig rig = new FollowerTestRig();
+        FakeClock clock = new FakeClock();
+        Command intake = new DrivetrainCommands.FollowCommand(rig.follower,
+                FollowerTestRig::path, 100, 200, true, false, null,
+                clock, "flower", null, null, 1.0, 0, 0.1746);
+        assertTrue(intake.execute());
+        rig.progress = 1;
+        rig.atEnd = true;
+        rig.pose = new Pose(10, 0, 1.0);
+        rig.follower.update(.02);
+        // Timeout overrides the gate: dwell starts anyway.
+        clock.set(100_000_000);
+        assertTrue(intake.execute());
+        clock.set(300_000_000);
+        assertFalse(intake.execute());
+    }
+
     @Test public void strictPathRejectsParametricEndUntilPoseAndBothVelocitiesSettle() {
         FollowerTestRig rig = new FollowerTestRig();
         Command path = DrivetrainCommands.followSettledWithTimeout(

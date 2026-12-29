@@ -54,6 +54,38 @@ public class PartnerSpeedCutsTest {
                 || Math.abs(northMid) < 1e-9);
     }
 
+    @Test public void deployerMovesOnlyOutsideFlowerContactZone() {
+        double blendEnd = Constants.Values.flowerHeadingBlendEndTValue;
+        double deploy = Constants.Values.flowerIntakeDeployTValue;
+        double stow = Constants.Values.flowerIntakeStowTValue;
+        // Blend target complete by halfway: second half is
+        // constant-heading catch-up before contact.
+        assertEquals(0.5, blendEnd, 0.0);
+        // Lowered after the outbound turn, before contact zone.
+        assertTrue("deploy after blend", deploy >= blendEnd);
+        assertTrue("deploy before contact",
+                deploy < Constants.Values.flowerContactStartTValue);
+        // Lifted after the return turn, clear of the flower.
+        assertTrue("stow after return blend", stow > blendEnd);
+        assertTrue("stow clear of contact",
+                stow > Constants.Values.flowerContactEndReturnTValue);
+        assertTrue(stow < 1.0);
+        // Partner sweep timing unchanged by the flower retiming.
+        assertEquals(0.1, Constants.Values.partnerSweepDeployTValue, 0.0);
+        assertEquals(0.5, Constants.Values.partnerSweepStowTValue, 0.0);
+    }
+
+    @Test public void flowerHeadingGateToleranceIsAbout10Deg() {
+        assertEquals(10.0, Math.toDegrees(
+                Constants.Values.flowerHeadingGateToleranceRad), 0.1);
+        assertTrue(DrivetrainCommands.headingGateReady(0.1, 0.1746));
+        assertFalse(DrivetrainCommands.headingGateReady(1.0, 0.1746));
+        // Wrap-safe: 350 deg error is -10 deg.
+        assertTrue(DrivetrainCommands.headingGateReady(
+                Math.toRadians(350), 0.1746));
+        assertFalse(DrivetrainCommands.headingGateReady(Double.NaN, 0.1746));
+    }
+
     @Test public void earlyEndNeedsCompletionAndDistance() {
         double c = Constants.Values.followEarlyEndCompletion;
         double d = Constants.Values.followEarlyEndDistanceIn;

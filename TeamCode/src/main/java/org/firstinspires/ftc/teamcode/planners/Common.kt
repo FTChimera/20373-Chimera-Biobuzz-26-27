@@ -264,7 +264,19 @@ object Constants {
         // Flower heading blend completes by this completion, so the
         // robot faces the flower before collection / the hive before
         // the shoot ending, with the last stretch constant-heading.
-        const val flowerHeadingBlendEndTValue = 0.7
+        // Cut 0.7 -> 0.5 (2026-12-28): north flower from loading is a
+        // 180-degree blend over a short leg and the heading lagged the
+        // target, arriving still turning. Completing the target at
+        // halfway leaves the second half constant-heading for the
+        // follower to catch up before contact; the dwell heading
+        // gate (flowerHeadingGateToleranceRad) is the backstop.
+        const val flowerHeadingBlendEndTValue = 0.5
+        // Collection dwell does not start until the heading error to
+        // the flower heading is within this band (radians, ~10 deg),
+        // bounded by the follow timeout: a lagging 180 finishes
+        // turning first instead of collecting sideways. No cost when
+        // the blend already arrived.
+        const val flowerHeadingGateToleranceRad = 0.1746
         // Completion-threshold follow end (garden return): stop the
         // follow at this completion IF also within
         // followEarlyEndDistanceIn of the end pose; settle absorbs
@@ -274,10 +286,27 @@ object Constants {
         const val gardenIntakeMaxPowerSetChangeTValue = 0.7
         // drive powers
         const val gardenIntakeMaxPowerSetChangeNewPower = 0.5
-        // flower intake: deploy the ramp midway to the flower, stow shortly
-        // after leaving it (path-completion t-values, 0-1 along the leg)
-        const val flowerIntakeDeployTValue = 0.1
-        const val flowerIntakeStowTValue = 0.5
+        // Flower contact zone, in path completion: outbound at/after
+        // flowerContactStartTValue and the dwell are "next to the
+        // flower"; on the return the robot is clear of it after
+        // flowerContactEndReturnTValue. The deployer is never
+        // commanded to move inside the zone (2026-12-28, Shlok): it
+        // is lowered after the outbound heading blend completes and
+        // well before contact, and lifted after the return blend
+        // completes and well after leaving, so at the flower it is
+        // fully lowered and stationary. Ordering, tested:
+        // blendEnd <= deploy < contactStart and
+        // contactEndReturn < blendEnd < stow < 1.
+        const val flowerContactStartTValue = 0.85
+        const val flowerContactEndReturnTValue = 0.15
+        const val flowerIntakeDeployTValue = 0.5
+        const val flowerIntakeStowTValue = 0.65
+        // Partner-preload sweep deployer timing, separate leaves so
+        // the flower retiming above does not move the sweep: deploy
+        // early on the approach (fully down before the sweep),
+        // stow midway on the return (clear of the row).
+        const val partnerSweepDeployTValue = 0.1
+        const val partnerSweepStowTValue = 0.5
     }
 
     object Hardware {
@@ -757,11 +786,11 @@ object Constants {
             // Fraction of robot velocity the ball effectively inherits
             // after drag; 1.0 = old exact-vector behavior, 0 = stationary
             // compensation. Top-team fits land 0.83-0.96; start 0.9.
-            const val INHERITANCE_GAIN = 1.10
+            const val INHERITANCE_GAIN = 0.9
             // Feed command -> ball exit, transfer included. Release pose
             // is predicted this far ahead (was one loop dt). Measure by
             // slow-mo; 100-200 ms is typical.
-            const val RELEASE_DELAY_SEC = 0.30
+            const val RELEASE_DELAY_SEC = 0.15
             // EMA weight on the newest velocity sample (1 = raw).
             const val VELOCITY_FILTER_ALPHA = 0.35
             // Below this filtered speed SOTM treats the robot as still.
@@ -773,7 +802,7 @@ object Constants {
             // Shooter exit offset from robot center, robot frame
             // (forward/left, in). 0 until tape-measured; enables the
             // omega x r tangential velocity term.
-            const val SHOOTER_OFFSET_FORWARD_IN = -3.8
+            const val SHOOTER_OFFSET_FORWARD_IN = 0.0
             const val SHOOTER_OFFSET_LEFT_IN = 0.0
             // Turn-power feedforward per rad/s of aim-heading rate
             // (bearing rotation from translation), non-hold align path.

@@ -31,6 +31,8 @@ public class DrivetrainCommands {
         private final Consumer<String> onTiming;
         private final double earlyEndCompletion;
         private final double earlyEndDistanceIn;
+        private final double dwellHeadingToleranceRad;
+        private double dwellHeadingErrorDeg = Double.NaN;
         private boolean earlyEnded;
         private boolean timingRecorded;
         private boolean timeoutLatched;
@@ -46,7 +48,7 @@ public class DrivetrainCommands {
                       double dwellMs, boolean stopOnCompletion, boolean strict,
                       double[] tolerances, Clock clock) {
             this(follower, pathSupplier, timeoutMs, dwellMs, stopOnCompletion, strict,
-                    tolerances, clock, null, null, null, 1.0, 0);
+                    tolerances, clock, null, null, null, 1.0, 0, Double.NaN);
         }
 
         FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
@@ -54,7 +56,7 @@ public class DrivetrainCommands {
                       double[] tolerances, Clock clock, String label,
                       Consumer<String> onTimeout) {
             this(follower, pathSupplier, timeoutMs, dwellMs, stopOnCompletion, strict,
-                    tolerances, clock, label, onTimeout, null, 1.0, 0);
+                    tolerances, clock, label, onTimeout, null, 1.0, 0, Double.NaN);
         }
 
         FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
@@ -62,6 +64,17 @@ public class DrivetrainCommands {
                       double[] tolerances, Clock clock, String label,
                       Consumer<String> onTimeout, Consumer<String> onTiming,
                       double earlyEndCompletion, double earlyEndDistanceIn) {
+            this(follower, pathSupplier, timeoutMs, dwellMs, stopOnCompletion, strict,
+                    tolerances, clock, label, onTimeout, onTiming,
+                    earlyEndCompletion, earlyEndDistanceIn, Double.NaN);
+        }
+
+        FollowCommand(Follower follower, Supplier<Path> pathSupplier, double timeoutMs,
+                      double dwellMs, boolean stopOnCompletion, boolean strict,
+                      double[] tolerances, Clock clock, String label,
+                      Consumer<String> onTimeout, Consumer<String> onTiming,
+                      double earlyEndCompletion, double earlyEndDistanceIn,
+                      double dwellHeadingToleranceRad) {
             this.follower = Objects.requireNonNull(follower);
             this.pathSupplier = Objects.requireNonNull(pathSupplier);
             this.timeoutMs = timeoutMs;
@@ -75,6 +88,7 @@ public class DrivetrainCommands {
             this.onTiming = onTiming;
             this.earlyEndCompletion = earlyEndCompletion;
             this.earlyEndDistanceIn = earlyEndDistanceIn;
+            this.dwellHeadingToleranceRad = dwellHeadingToleranceRad;
             addRequirements(follower);
         }
 
@@ -126,8 +140,21 @@ public class DrivetrainCommands {
                                 follower.localizer.pose().distance(target),
                                 earlyEndCompletion, earlyEndDistanceIn);
                 if (earlyEnd) earlyEnded = true;
+                // Dwell heading gate (flower intake, 2026-12-28): at
+                // parametric end with heading still lagging the flower
+                // heading (north flower 180), keep following -- the
+                // follower holds the end pose and finishes the turn --
+                // instead of starting the collection dwell sideways.
+                // Bounded by the same timeout: on timeout the dwell
+                // starts anyway, as before. NaN tolerance = no gate.
+                boolean headingReady = !Double.isFinite(dwellHeadingToleranceRad)
+                        || target == null
+                        || headingGateReady(
+                                follower.localizer.pose().heading() - target.heading(),
+                                dwellHeadingToleranceRad);
                 boolean ready = (earlyEnd
-                        || (follower.hasPathProgress() && follower.atParametricEnd()))
+                        || (follower.hasPathProgress() && follower.atParametricEnd()
+                                && headingReady))
                         && (!strict || follower.isPoseSettled(target,
                         tolerances[0], tolerances[1], tolerances[2], tolerances[3]));
                 if (!ready && elapsedMs(now, started) < timeoutMs) return;
@@ -142,6 +169,11 @@ public class DrivetrainCommands {
                     return;
                 }
                 if (!ready) latchTimeout();
+                if (target != null) {
+                    double err = follower.localizer.pose().heading() - target.heading();
+                    dwellHeadingErrorDeg = Math.toDegrees(
+                            Math.atan2(Math.sin(err), Math.cos(err)));
+                }
                 dwelling = true;
                 dwellStarted = now;
             }
@@ -172,13 +204,18 @@ public class DrivetrainCommands {
             if (!timingRecorded && onTiming != null) {
                 timingRecorded = true;
                 onTiming.accept(String.format(
-                        "%s: %.0f ms, completion %.2f%s%s%s",
+                        "%s: %.0f ms, completion %.2f%s%s%s%s",
                         label == null ? "follow" : label,
                         elapsedMs(clock.nowNanos(), started),
                         follower.completion(),
                         dwellMs > 0 ? String.format(" (dwell %.0f ms)", dwellMs) : "",
                         earlyEnded ? " early-end" : "",
-                        timeoutLatched ? " TIMEOUT" : ""));
+                        timeoutLatched ? " TIMEOUT" : "",
+                        Double.isFinite(dwellHeadingToleranceRad)
+                                && Double.isFinite(dwellHeadingErrorDeg)
+                                ? String.format(" dwellHeadingErr %.0f deg",
+                                        dwellHeadingErrorDeg)
+                                : ""));
             }
             follower.finishPathCommand(runId);
             if (degraded || condition == EndCondition.INTERRUPTED || stopOnCompletion
@@ -188,6 +225,13 @@ public class DrivetrainCommands {
                 follower.hold(target);
             }
         }
+    }
+
+    /** Pure dwell heading gate: wrap-safe error within tolerance. */
+    public static boolean headingGateReady(double headingErrorRad, double toleranceRad) {
+        return Double.isFinite(headingErrorRad) && Double.isFinite(toleranceRad)
+                && Math.abs(Math.atan2(Math.sin(headingErrorRad),
+                        Math.cos(headingErrorRad))) <= toleranceRad;
     }
 
     /** Pure early-end gate: both completion and distance must pass. */
@@ -323,6 +367,26 @@ public class DrivetrainCommands {
         return new FollowCommand(robot.follower, pathSupplier, timeoutMs, dwellMs, true,
                 false, null, clock, label, robot::latchFollowTimeout,
                 robot::recordLegTiming, 1.0, 0);
+    }
+
+    /**
+     * Flower intake follow: as {@link #followForIntake(Robot, String,
+     * Supplier, double, double, Clock)} but the collection dwell
+     * waits for the heading to reach the flower heading within
+     * Constants.Values.flowerHeadingGateToleranceRad (timeout still
+     * bounds it), so a lagging 180-degree blend finishes turning
+     * before collection instead of dwelling sideways.
+     */
+    public static Command followForFlowerIntake(Robot robot, String label,
+                                                Supplier<Path> pathSupplier,
+                                                double timeoutMs, double dwellMs, Clock clock) {
+        requireDuration(timeoutMs);
+        requireDuration(dwellMs);
+        return new FollowCommand(robot.follower, pathSupplier, timeoutMs, dwellMs, true,
+                false, null, clock, label, robot::latchFollowTimeout,
+                robot::recordLegTiming, 1.0, 0,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerHeadingGateToleranceRad);
     }
 
     /** Fails explicitly and stops on timeout; never authorizes a side switch on timeout alone. */

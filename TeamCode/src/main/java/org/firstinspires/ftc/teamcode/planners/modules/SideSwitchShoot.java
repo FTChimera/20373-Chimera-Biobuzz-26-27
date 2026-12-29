@@ -167,7 +167,14 @@ public final class SideSwitchShoot {
      * the flower for collection, returns arrive at the shoot
      * heading -- so the two 180-degree turns are gone. The tree
      * shoot's settle phase still gates pose/heading/velocity before
-     * vision/feed. Follow timeouts come from the delegate plain
+     * vision/feed. Deployer timing (2026-12-28): lowered at
+     * flowerIntakeDeployTValue, after the heading blend completes
+     * and before the flower contact zone; lifted at
+     * flowerIntakeStowTValue on the return, after the return blend
+     * and clear of the flower -- never commanded to move next to
+     * the flower, and fully lowered through collection. The dwell
+     * heading gate finishes a lagging turn before collection.
+     * Follow timeouts come from the delegate plain
      * leg, so crossed segments keep their longer bound here too.
      */
     private static Command flowerIntake(Robot robot, TreeState state, Supplier<Path> toFlower,
@@ -176,7 +183,7 @@ public final class SideSwitchShoot {
                                         Position intendedSide, TreeState.IntakeArea intakeArea) {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
-                Commands.parallel(DrivetrainCommands.followForIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                Commands.parallel(DrivetrainCommands.followForFlowerIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
                 ShooterCommands.warmUpArducam(robot),
                 Commands.parallel(DrivetrainCommands.followWithTimeout(robot, "SideSwitch flower return", back, returnFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
@@ -485,11 +492,11 @@ public final class SideSwitchShoot {
             requireSelectedDelegate();
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepDeployTValue, () -> robot.intake.setDeployed(true))),
                     DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepStowTValue, () -> robot.intake.setDeployed(false))),
                     TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS))
                     .finallyDo(() -> ShooterCommands.releaseArducam(robot));
         }
