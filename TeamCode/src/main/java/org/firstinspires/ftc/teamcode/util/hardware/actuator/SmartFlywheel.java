@@ -80,9 +80,35 @@ public class SmartFlywheel {
 
     public void update() {
         if (runningToVelocity) {
-            velocityController.update(motor.raw().getVelocity());
-            motor.setPower(velocityController.getOutput());
+            double velocity = motor.raw().getVelocity();
+            velocityController.update(velocity);
+            motor.setPower(breakawayFlooredPower(
+                    velocityController.getOutput(), velocity, targetTicksPerSecond));
         } else {motor.setPower(targetPower);}
+    }
+
+    /**
+     * Breakaway floor (2026-12-28, shooter powered but not spinning
+     * up in auto, under static friction): while the wheel is below
+     * BREAKAWAY_UNTIL_FRACTION of a nonzero target, power is at
+     * least BREAKAWAY_MIN_POWER, so a small controller output
+     * (near-controller feedforward at a small target, implausibly
+     * low main kS fit) cannot stall the wheel at rest. The
+     * bang-bang far controller already commands full power at
+     * normal shot targets, so this only bites when the composite
+     * selected the near controller or the target is small. Above
+     * the fraction, and at target 0, output passes through
+     * unchanged. Pure.
+     */
+    static double breakawayFlooredPower(double output, double velocity,
+                                        double targetTicksPerSecond) {
+        if (targetTicksPerSecond > 0.0
+                && velocity < Constants.Shooter.SmartFlywheel.BREAKAWAY_UNTIL_FRACTION
+                        * targetTicksPerSecond
+                && output < Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER) {
+            return Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER;
+        }
+        return output;
     }
 
     public Direction getDirection() {

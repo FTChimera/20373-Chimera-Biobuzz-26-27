@@ -395,4 +395,53 @@ public class FlywheelSimulationTest {
         rig.shooter.reverseOuttake();
         assertEquals(-1, rig.main.getPower(), 0);
     }
+
+    @Test public void breakawayFloorSpinsUpFromRestWithLowControllerOutput() {
+        // Controller that only ever asks for 0.1 power -- under static
+        // friction, the 2026-12-28 auto symptom. The floor must lift
+        // applied power while the wheel is below half target, then
+        // hand control back above it.
+        FakeDcMotorEx motor = plantMotor();
+        Controller<Double, Double, Double> weak = new Controller<Double, Double, Double>() {
+            private Double target;
+            @Override public void update(Double state) { }
+            @Override public void reset() { }
+            @Override public void setTarget(Double target) { this.target = target; }
+            @Override public Double getTarget() { return target; }
+            @Override public Double getOutput() { return 0.1; }
+            @Override public boolean atTarget() { return false; }
+        };
+        SmartFlywheel wheel = new SmartFlywheel(motor, weak,
+                new SmartFlywheel.Params(28, 1));
+        wheel.setVelocity(800);
+        wheel.update();
+        assertEquals("breakaway floor at rest",
+                Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER,
+                motor.getPower(), 1e-9);
+        // Spin the plant up under the floored power.
+        for (int i = 0; i < 100 && motor.getVelocity() < 400; i++) {
+            motor.advance(0.02);
+            wheel.update();
+        }
+        assertTrue("wheel breaks away and spins up", motor.getVelocity() >= 400);
+        wheel.update();
+        assertEquals("above half target the controller output passes through",
+                0.1, motor.getPower(), 1e-9);
+        wheel.setVelocity(0);
+        wheel.update();
+        assertEquals("target 0 never floors", 0.1, motor.getPower(), 1e-9);
+    }
+
+    @Test public void shooterSpinUpFromRestReachesShotTargets() {
+        ShooterRig rig = new ShooterRig();
+        rig.shooter.setVelocity(800, 700);
+        for (int i = 0; i < 250; i++) {
+            rig.main.advance(0.02);
+            rig.counter.advance(0.02);
+            simulation.clock.add(20_000_000);
+            rig.shooter.update();
+        }
+        assertEquals(800, rig.main.getVelocity(), 40);
+        assertEquals(700, rig.counter.getVelocity(), 40);
+    }
 }

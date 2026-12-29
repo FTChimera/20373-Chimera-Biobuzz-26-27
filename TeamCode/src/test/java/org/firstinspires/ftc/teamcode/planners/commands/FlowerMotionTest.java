@@ -105,6 +105,7 @@ public class FlowerMotionTest {
                 rig.follower, center, amp, Constants.Values.flowerJiggleCount,
                 Constants.Values.flowerHeadingGateToleranceRad,
                 Constants.Values.flowerJiggleSwingTimeoutMs,
+                Constants.Values.flowerJiggleMaxMs,
                 clock, "test", null);
         assertTrue(jiggle.execute());
         List<Double> targets = DrivetrainCommands.jiggleTargets(
@@ -129,7 +130,7 @@ public class FlowerMotionTest {
                 rig.follower, Math.PI / 2,
                 Constants.Values.flowerJiggleAmplitudeRad, 1,
                 Constants.Values.flowerHeadingGateToleranceRad,
-                100, clock, "test", null);
+                100, Constants.Values.flowerJiggleMaxMs, clock, "test", null);
         assertTrue(jiggle.execute());
         // Wedged at center: each swing times out and advances.
         for (int i = 0; i < 3; i++) {
@@ -137,5 +138,30 @@ public class FlowerMotionTest {
             boolean running = jiggle.execute();
             assertEquals(i < 2, running);
         }
+    }
+
+    @Test public void jiggleTotalTimeBoundedAtMaxMs() {
+        FollowerTestRig rig = new FollowerTestRig();
+        FakeClock clock = new FakeClock();
+        rig.pose = new Pose(44, 121, Math.PI / 2);
+        Command jiggle = new DrivetrainCommands.JiggleCommand(
+                rig.follower, Math.PI / 2,
+                Constants.Values.flowerJiggleAmplitudeRad,
+                Constants.Values.flowerJiggleCount,
+                Constants.Values.flowerHeadingGateToleranceRad,
+                Constants.Values.flowerJiggleSwingTimeoutMs,
+                Constants.Values.flowerJiggleMaxMs,
+                clock, "test", null);
+        assertTrue(jiggle.execute());
+        // Wedged at center the whole time: scaled swing timeouts
+        // (1200/7 ~ 171 ms) advance every swing, and the jiggle is
+        // done by the 1.2 s bound, not 7 x 700 ms.
+        boolean running = true;
+        for (int ms = 100; ms <= 1200 && running; ms += 100) {
+            clock.set(ms * 1_000_000L);
+            running = jiggle.execute();
+        }
+        assertFalse("jiggle must end within flowerJiggleMaxMs", running);
+        assertEquals(1200, Constants.Values.flowerJiggleMaxMs);
     }
 }

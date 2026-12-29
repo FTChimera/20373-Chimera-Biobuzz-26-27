@@ -337,6 +337,12 @@ object Constants {
         const val flowerJiggleAmplitudeRad = 0.5236
         const val flowerJiggleCount = 3
         const val flowerJiggleSwingTimeoutMs = 700
+        // Whole-jiggle bound (2026-12-28, Shlok): total jiggle time
+        // never exceeds this, however slow the swings are. The
+        // per-swing timeout scales down to fit the swing targets
+        // inside it, and a hard deadline ends the jiggle at this
+        // bound even mid-swing.
+        const val flowerJiggleMaxMs = 1200
         // Partner-preload sweep deployer timing, separate leaves so
         // the flower retiming above does not move the sweep: deploy
         // early on the approach (fully down before the sweep),
@@ -778,6 +784,17 @@ object Constants {
             const val MAX_VALID_COMPENSATION_RATIO = 1.20
             // CachedMotor cache interval in the SmartFlywheel constructor.
             const val MOTOR_CACHE_INTERVAL_S = 0.005
+            // Breakaway floor (2026-12-28): while a wheel is still
+            // below this fraction of a nonzero velocity target, motor
+            // power never drops below BREAKAWAY_MIN_POWER, so a
+            // controller output too small to beat static friction
+            // (counter kS alone is 3.15 V, ~0.26 power at 12 V; the
+            // main kS fit, 0.14 V, is implausibly low) cannot leave
+            // the wheel stalled at rest with power applied. Above
+            // the fraction the controller output passes through
+            // unchanged; target 0 never floors.
+            const val BREAKAWAY_MIN_POWER = 0.65
+            const val BREAKAWAY_UNTIL_FRACTION = 0.5
         }
 
         object ShotCalc {

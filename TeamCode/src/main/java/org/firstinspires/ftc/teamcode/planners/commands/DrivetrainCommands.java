@@ -376,13 +376,19 @@ public class DrivetrainCommands {
      * (the leg sequence owns both). Each swing advances as soon as
      * the heading is within tolerance of its target -- no settle
      * pause -- or after the per-swing timeout, so a wedged robot
-     * gives up and returns instead of hanging.
+     * gives up and returns instead of hanging. The whole jiggle is
+     * bounded by maxMs (2026-12-28, Shlok: 1.2 s total): the
+     * per-swing timeout scales down so every swing target fits
+     * inside the bound, and a hard deadline ends the jiggle at
+     * maxMs even mid-swing.
      */
     static class JiggleCommand extends Command {
         private final Follower follower;
         private final List<Double> targets;
         private final double toleranceRad;
         private final double swingTimeoutMs;
+        private final double maxMs;
+        private boolean deadlineHit;
         private final Clock clock;
         private final String label;
         private final Consumer<String> onTiming;
@@ -394,11 +400,17 @@ public class DrivetrainCommands {
 
         JiggleCommand(Follower follower, double centerHeading, double amplitudeRad,
                       int count, double toleranceRad, double swingTimeoutMs,
+                      double maxMs,
                       Clock clock, String label, Consumer<String> onTiming) {
             this.follower = Objects.requireNonNull(follower);
             this.targets = jiggleTargets(centerHeading, amplitudeRad, count);
             this.toleranceRad = toleranceRad;
-            this.swingTimeoutMs = swingTimeoutMs;
+            this.maxMs = maxMs;
+            // Scale the per-swing timeout so all swing targets fit
+            // inside the total bound; the deadline in loop() is the
+            // hard backstop either way.
+            this.swingTimeoutMs = targets.isEmpty() ? swingTimeoutMs
+                    : Math.min(swingTimeoutMs, maxMs / targets.size());
             this.clock = Objects.requireNonNull(clock);
             this.label = label;
             this.onTiming = onTiming;
@@ -408,6 +420,7 @@ public class DrivetrainCommands {
         @Override public void start() {
             index = 0;
             swingsTimedOut = 0;
+            deadlineHit = false;
             done = targets.isEmpty();
             started = clock.nowNanos();
             swingStarted = started;
@@ -421,6 +434,11 @@ public class DrivetrainCommands {
 
         @Override public void loop() {
             if (done) return;
+            if (elapsedMs(clock.nowNanos(), started) >= maxMs) {
+                deadlineHit = true;
+                done = true;
+                return;
+            }
             double error = follower.localizer.pose().heading() - targets.get(index);
             boolean reached = headingGateReady(error, toleranceRad);
             boolean timedOut = elapsedMs(clock.nowNanos(), swingStarted) >= swingTimeoutMs;
@@ -444,8 +462,9 @@ public class DrivetrainCommands {
                         label == null ? "flower" : label,
                         elapsedMs(clock.nowNanos(), started),
                         targets.size(),
-                        swingsTimedOut > 0
-                                ? " (" + swingsTimedOut + " swing timeouts)" : ""));
+                        (swingsTimedOut > 0
+                                ? " (" + swingsTimedOut + " swing timeouts)" : "")
+                                + (deadlineHit ? " DEADLINE" : "")));
             }
             if (condition == EndCondition.INTERRUPTED) follower.stop();
         }
@@ -512,6 +531,8 @@ public class DrivetrainCommands {
                         .flowerHeadingGateToleranceRad,
                 org.firstinspires.ftc.teamcode.planners.Constants.Values
                         .flowerJiggleSwingTimeoutMs,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerJiggleMaxMs,
                 clock, label, robot::recordLegTiming);
     }
 
