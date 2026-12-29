@@ -757,11 +757,11 @@ object Constants {
             // Fraction of robot velocity the ball effectively inherits
             // after drag; 1.0 = old exact-vector behavior, 0 = stationary
             // compensation. Top-team fits land 0.83-0.96; start 0.9.
-            const val INHERITANCE_GAIN = 0.9
+            const val INHERITANCE_GAIN = 1.10
             // Feed command -> ball exit, transfer included. Release pose
             // is predicted this far ahead (was one loop dt). Measure by
             // slow-mo; 100-200 ms is typical.
-            const val RELEASE_DELAY_SEC = 0.15
+            const val RELEASE_DELAY_SEC = 0.30
             // EMA weight on the newest velocity sample (1 = raw).
             const val VELOCITY_FILTER_ALPHA = 0.35
             // Below this filtered speed SOTM treats the robot as still.
