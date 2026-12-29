@@ -798,7 +798,7 @@ object Constants {
             // Drive scale while auto-align/auto-fire is held.
             const val DRIVE_SPEED_CAP_WHILE_ALIGNING = 0.7
             // Auto-fire feed gate: max |heading rate|.
-            const val HEADING_RATE_GATE_DEG_PER_SEC = 30.0
+            const val HEADING_RATE_GATE_DEG_PER_SEC = 50.0
             // Shooter exit offset from robot center, robot frame
             // (forward/left, in). 0 until tape-measured; enables the
             // omega x r tangential velocity term.
@@ -816,7 +816,7 @@ object Constants {
             // more than this multiple of the stationary wheel speed
             // is "do not shoot" (extreme closing speed at close
             // range solves mathematically at absurd wheel speeds).
-            const val MAX_LAUNCH_SPEED_RATIO = 1.25
+            const val MAX_LAUNCH_SPEED_RATIO = 1.5
         }
 
         object Aimer {
