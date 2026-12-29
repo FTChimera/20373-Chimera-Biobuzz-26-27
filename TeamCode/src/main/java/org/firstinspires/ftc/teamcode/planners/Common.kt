@@ -773,7 +773,7 @@ object Constants {
             // Shooter exit offset from robot center, robot frame
             // (forward/left, in). 0 until tape-measured; enables the
             // omega x r tangential velocity term.
-            const val SHOOTER_OFFSET_FORWARD_IN = 0.0
+            const val SHOOTER_OFFSET_FORWARD_IN = -3.8
             const val SHOOTER_OFFSET_LEFT_IN = 0.0
             // Turn-power feedforward per rad/s of aim-heading rate
             // (bearing rotation from translation), non-hold align path.
