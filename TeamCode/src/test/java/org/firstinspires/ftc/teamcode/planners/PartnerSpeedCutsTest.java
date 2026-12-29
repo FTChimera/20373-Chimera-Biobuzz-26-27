@@ -24,8 +24,8 @@ public class PartnerSpeedCutsTest {
         assertEquals(10000.0, Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, 0.0);
     }
 
-    @Test public void visionWaitIs1500Ms() {
-        assertEquals(1500.0, Constants.Tree.Shoot.VISION_WAIT_MS, 0.0);
+    @Test public void visionWaitIsZeroImmediateSwitch() {
+        assertEquals(0.0, Constants.Tree.Shoot.VISION_WAIT_MS, 0.0);
     }
 
     @Test public void headingBlendWindowStartsAtHalf() {
@@ -54,23 +54,15 @@ public class PartnerSpeedCutsTest {
                 || Math.abs(northMid) < 1e-9);
     }
 
-    @Test public void deployerMovesOnlyOutsideFlowerContactZone() {
-        double blendEnd = Constants.Values.flowerHeadingBlendEndTValue;
-        double deploy = Constants.Values.flowerIntakeDeployTValue;
-        double stow = Constants.Values.flowerIntakeStowTValue;
-        // Blend target complete by halfway: second half is
-        // constant-heading catch-up before contact.
-        assertEquals(0.5, blendEnd, 0.0);
-        // Lowered after the outbound turn, before contact zone.
-        assertTrue("deploy after blend", deploy >= blendEnd);
-        assertTrue("deploy before contact",
-                deploy < Constants.Values.flowerContactStartTValue);
-        // Lifted after the return turn, clear of the flower.
-        assertTrue("stow after return blend", stow > blendEnd);
-        assertTrue("stow clear of contact",
-                stow > Constants.Values.flowerContactEndReturnTValue);
-        assertTrue(stow < 1.0);
-        // Partner sweep timing unchanged by the flower retiming.
+    @Test public void deployerLoweredBeforeTurnRaisedAfterReturn() {
+        // 2026-12-28, Shlok: lower before turning (not while),
+        // raise after turning away (not on arrival). Sequence
+        // order is in the leg builders; here pin the servo travel
+        // allowance and contact-zone leaves it must respect.
+        assertEquals(500, Constants.Values.flowerDeployerServoTravelMs);
+        assertEquals(0.85, Constants.Values.flowerContactStartTValue, 0.0);
+        assertEquals(0.15, Constants.Values.flowerContactEndReturnTValue, 0.0);
+        // Partner sweep timing unchanged by the flower sequence.
         assertEquals(0.1, Constants.Values.partnerSweepDeployTValue, 0.0);
         assertEquals(0.5, Constants.Values.partnerSweepStowTValue, 0.0);
     }

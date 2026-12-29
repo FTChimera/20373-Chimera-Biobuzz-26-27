@@ -121,14 +121,18 @@ public final class TreeShooterCommands {
     }
 
     /** What the VISION phase does with the latest camera result. Pure. */
-    enum VisionDecision { WAIT, SHOOT, SWITCH, RECOVER, BLIND_FEED }
+    enum VisionDecision { SHOOT, SWITCH, RECOVER, BLIND_FEED }
 
     /**
-     * The plain tag rule, as a pure decision: a tag in the latest result
-     * shoots from this side at once; with no tag the phase waits out the
-     * bounded lineup wait, then switches sides once when it is safe, and
-     * otherwise feeds blind. {@code visionElapsedMs} is the time spent in
-     * the VISION phase so far.
+     * The plain tag rule, as a pure decision, made immediately on
+     * the first VISION tick (2026-12-28, Shlok: switch immediately,
+     * no lineup wait -- the plain legs' 10 s waitForHiveLineup is
+     * not in this path, and the tree's own bounded wait is now
+     * zero): a tag in the latest result shoots from this side; no
+     * tag switches sides once when it is safe, recovers when the
+     * approach fell short, and otherwise feeds blind.
+     * {@code visionElapsedMs} is kept for signature stability and
+     * no longer gates the decision.
      */
     static VisionDecision decideVisionAction(boolean tagSeen, double visionElapsedMs,
                                              boolean switched,
@@ -149,9 +153,8 @@ public final class TreeShooterCommands {
                                              double positionError, boolean allowSideSwitch,
                                              boolean recovered) {
         if (tagSeen) return VisionDecision.SHOOT;
-        // Tree-specific bound, not the plain legs' 10 s lineup timeout:
-        // see Constants.Tree.Shoot.VISION_WAIT_MS.
-        if (visionElapsedMs < Constants.Tree.Shoot.VISION_WAIT_MS) return VisionDecision.WAIT;
+        // Immediate decision: no vision wait. VISION_WAIT_MS is 0
+        // and only feeds the switch/recovery budgets.
         if (allowSideSwitch && canSwitchSides(switched, positionError)) return VisionDecision.SWITCH;
         // No tag, switch allowed, but the approach leg timed out short
         // of the shoot pose (ftcsim plant, 2026-12-20: ~24 in short at
@@ -351,7 +354,6 @@ public final class TreeShooterCommands {
                     double positionError = robot.getPose().distance(TreeState.poseFor(shotSide));
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
                             switched, positionError, allowSideSwitch, recovered);
-                    if (decision == VisionDecision.WAIT) return;
                     robot.recordLegTiming(String.format(
                             "Tree shoot %s vision: %.0f ms decision=%s tag=%s",
                             intendedSide, elapsedMs(now, phaseStarted), decision, tagSeen));

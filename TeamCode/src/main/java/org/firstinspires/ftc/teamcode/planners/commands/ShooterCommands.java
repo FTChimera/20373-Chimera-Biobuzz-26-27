@@ -4,6 +4,7 @@ import com.pedropathing.utils.Angle;
 import com.rmsftc.cmd1.EndCondition;
 import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.cmd1.cmd.Commands;
+import com.rmsftc.cmd1.cmd.WaitCommand;
 import com.rmsftc.utils.Clock;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
@@ -103,6 +104,35 @@ public class ShooterCommands {
      * also release it in finallyDo, so an interrupt on the approach leg
      * cannot leak demand into the rest of the auto.
      */
+    /**
+     * Lower the flower deployer and wait for servo travel BEFORE
+     * any outbound heading blend/turn starts (2026-12-28, Shlok:
+     * lowered before turning, not while turning). The robot is
+     * stationary at the shoot pose for this; the blend then runs
+     * with the deployer already fully down, and it stays down and
+     * stationary through flower contact and collection.
+     */
+    public static Command lowerDeployerBeforeFlowerTurn(Robot robot) {
+        return Commands.sequence(
+                Commands.runOnce(() -> {
+                    robot.intake.setDeployed(true);
+                    robot.recordLegTiming("Flower deployer lowering before turn");
+                }),
+                new WaitCommand(Constants.Values.flowerDeployerServoTravelMs, robot.clock));
+    }
+
+    /**
+     * Raise the flower deployer only after the return follow --
+     * the turn away from the flower -- has completed
+     * (2026-12-28, Shlok: not lifted on arrival after the dwell).
+     */
+    public static Command raiseDeployerAfterFlowerReturn(Robot robot) {
+        return Commands.runOnce(() -> {
+            robot.intake.setDeployed(false);
+            robot.recordLegTiming("Flower deployer raised after return turn");
+        });
+    }
+
     public static Command warmUpArducam(Robot robot) {
         return Commands.runOnce(() -> robot.vision.setArducamStreamingNeeded(true));
     }

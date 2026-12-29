@@ -291,16 +291,19 @@ object Constants {
         // flower"; on the return the robot is clear of it after
         // flowerContactEndReturnTValue. The deployer is never
         // commanded to move inside the zone (2026-12-28, Shlok): it
-        // is lowered after the outbound heading blend completes and
-        // well before contact, and lifted after the return blend
-        // completes and well after leaving, so at the flower it is
-        // fully lowered and stationary. Ordering, tested:
-        // blendEnd <= deploy < contactStart and
-        // contactEndReturn < blendEnd < stow < 1.
+        // is lowered before the outbound turn even starts and
+        // lifted only after the return follow completes, so at the
+        // flower it is fully lowered and stationary.
         const val flowerContactStartTValue = 0.85
         const val flowerContactEndReturnTValue = 0.15
-        const val flowerIntakeDeployTValue = 0.5
-        const val flowerIntakeStowTValue = 0.65
+        // Deployer servo travel allowance: flower legs lower the
+        // deployer and wait this long BEFORE the outbound heading
+        // blend/turn starts, and raise it only after the return
+        // follow (turn away) completes (2026-12-28, Shlok: lowered
+        // before turning, not while turning; lifted after turning
+        // away, not on arrival at the flower). No completion-timed
+        // deploy/stow remains on flower legs.
+        const val flowerDeployerServoTravelMs = 500
         // Partner-preload sweep deployer timing, separate leaves so
         // the flower retiming above does not move the sweep: deploy
         // early on the approach (fully down before the sweep),
@@ -869,10 +872,13 @@ object Constants {
             // the switch decision so late that the park interrupt
             // cancels it -- the robot never switches. The settle phase
             // before VISION adds up to SHOOT_SETTLE_MS on top.
-            // Cut 2000 -> 1500 (2026-12-28 speed cuts): camera warmed
-            // on approach, tags normally <1 s; the no-tag switch
-            // decision is the only path that pays the full wait.
-            const val VISION_WAIT_MS = 1500.0
+            // Cut 2000 -> 1500 (2026-12-28 speed cuts), then to 0
+            // same day at Shlok's word: switch immediately. The
+            // decision is made on the first VISION tick from the
+            // latest result; camera warmed on approach and through
+            // the settle phase, so no lineup wait is paid at all.
+            // Kept as a leaf so budgets include it honestly.
+            const val VISION_WAIT_MS = 0.0
             const val SETTLE_DWELL_MS = 150.0
             const val POSITION_TOLERANCE_IN = 2.0
             const val HEADING_TOLERANCE_DEG = 3.0

@@ -167,13 +167,12 @@ public final class SideSwitchShoot {
      * the flower for collection, returns arrive at the shoot
      * heading -- so the two 180-degree turns are gone. The tree
      * shoot's settle phase still gates pose/heading/velocity before
-     * vision/feed. Deployer timing (2026-12-28): lowered at
-     * flowerIntakeDeployTValue, after the heading blend completes
-     * and before the flower contact zone; lifted at
-     * flowerIntakeStowTValue on the return, after the return blend
-     * and clear of the flower -- never commanded to move next to
-     * the flower, and fully lowered through collection. The dwell
-     * heading gate finishes a lagging turn before collection.
+     * vision/feed. The dwell heading gate finishes a lagging turn
+     * before collection. Deployer sequence (2026-12-28, Shlok):
+     * lowered + servo travel wait BEFORE the outbound blend/turn
+     * starts, fully down and stationary through contact and
+     * collection, raised only after the return follow (turn
+     * away) completes -- never moved next to the flower.
      * Follow timeouts come from the delegate plain
      * leg, so crossed segments keep their longer bound here too.
      */
@@ -183,9 +182,11 @@ public final class SideSwitchShoot {
                                         Position intendedSide, TreeState.IntakeArea intakeArea) {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
-                Commands.parallel(DrivetrainCommands.followForFlowerIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                ShooterCommands.lowerDeployerBeforeFlowerTurn(robot),
+                DrivetrainCommands.followForFlowerIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTimeMs, robot.clock),
                 ShooterCommands.warmUpArducam(robot),
-                Commands.parallel(DrivetrainCommands.followWithTimeout(robot, "SideSwitch flower return", back, returnFollowTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                DrivetrainCommands.followWithTimeout(robot, "SideSwitch flower return", back, returnFollowTimeoutMs, robot.clock),
+                ShooterCommands.raiseDeployerAfterFlowerReturn(robot),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
                 .finallyDo(() -> {
                     robot.intake.setDeployed(false);

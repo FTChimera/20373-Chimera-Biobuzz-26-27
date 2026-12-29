@@ -63,12 +63,11 @@ public class TreeShooterCommandsTest {
     }
 
     @Test
-    public void plainRuleNoTagWaitsBoundedTimeBeforeDeciding() {
-        double waitMs = Constants.Tree.Shoot.VISION_WAIT_MS;
-        assertEquals(TreeShooterCommands.VisionDecision.WAIT,
+    public void plainRuleNoTagSwitchesImmediately() {
+        // 2026-12-28, Shlok: switch immediately, no lineup wait.
+        assertEquals(0.0, Constants.Tree.Shoot.VISION_WAIT_MS, 0.0);
+        assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
                 TreeShooterCommands.decideVisionAction(false, 0, false, 0));
-        assertEquals(TreeShooterCommands.VisionDecision.WAIT,
-                TreeShooterCommands.decideVisionAction(false, waitMs - 1, false, 0));
     }
 
     @Test
@@ -79,9 +78,9 @@ public class TreeShooterCommandsTest {
         // cancels the switch/feed, so the robot never switches. Tags
         // normally appear in <1 s and the camera warmed up on the
         // approach leg, so 2 s in the VISION phase is the bound.
-        assertTrue(Constants.Tree.Shoot.VISION_WAIT_MS <= 2000.0);
+        assertEquals(0.0, Constants.Tree.Shoot.VISION_WAIT_MS, 0.0);
         assertEquals(TreeShooterCommands.VisionDecision.SWITCH,
-                TreeShooterCommands.decideVisionAction(false, 2000, false, 0));
+                TreeShooterCommands.decideVisionAction(false, 0, false, 0));
     }
 
     @Test
@@ -102,10 +101,10 @@ public class TreeShooterCommandsTest {
         // 2026-12-28) + feed 0.9 s + park from the loading side
         // ~3.55 s needs ~10.65 s. The switch must not start then;
         // the VISION phase feeds blind instead.
-        assertEquals(7.1, TreeShooterCommands.switchBudgetSeconds(), 1e-9);
+        assertEquals(5.6, TreeShooterCommands.switchBudgetSeconds(), 1e-9);
         assertFalse(TreeShooterCommands.switchFitsInTime(9.0, 3.55));
-        assertFalse(TreeShooterCommands.switchFitsInTime(10.64, 3.55));
-        assertTrue(TreeShooterCommands.switchFitsInTime(10.66, 3.55));
+        assertFalse(TreeShooterCommands.switchFitsInTime(9.14, 3.55));
+        assertTrue(TreeShooterCommands.switchFitsInTime(9.16, 3.55));
         assertTrue(TreeShooterCommands.switchFitsInTime(20.0, 4.83));
     }
 
@@ -157,9 +156,9 @@ public class TreeShooterCommandsTest {
                 TreeShooterCommands.decideVisionAction(false, waitMs, false, 7, true, false));
         assertEquals(TreeShooterCommands.VisionDecision.SHOOT,
                 TreeShooterCommands.decideVisionAction(true, waitMs, false, 24, true, false));
-        // Still waits out the vision bound before recovering.
-        assertEquals(TreeShooterCommands.VisionDecision.WAIT,
-                TreeShooterCommands.decideVisionAction(false, waitMs - 1, false, 24, true, false));
+        // Recovery is also immediate at elapsed 0.
+        assertEquals(TreeShooterCommands.VisionDecision.RECOVER,
+                TreeShooterCommands.decideVisionAction(false, 0, false, 24, true, false));
     }
 
     @Test
@@ -167,10 +166,10 @@ public class TreeShooterCommandsTest {
         // 24 in short: recovery 24/25 + settle/vision 3.0 = 3.96 s
         // (vision wait cut to 1.5 s 2026-12-28), switch+feed 7.1 s,
         // park from garden ~4.83 s -> ~15.89 s.
-        assertEquals(3.96, TreeShooterCommands.recoveryBudgetSeconds(24), 1e-9);
+        assertEquals(2.46, TreeShooterCommands.recoveryBudgetSeconds(24), 1e-9);
         assertFalse(TreeShooterCommands.recoveryFitsInTime(9.0, 24, 4.83));
-        assertFalse(TreeShooterCommands.recoveryFitsInTime(15.88, 24, 4.83));
-        assertTrue(TreeShooterCommands.recoveryFitsInTime(15.90, 24, 4.83));
+        assertFalse(TreeShooterCommands.recoveryFitsInTime(12.88, 24, 4.83));
+        assertTrue(TreeShooterCommands.recoveryFitsInTime(12.90, 24, 4.83));
         // TEST harness clock: always fits.
         assertTrue(TreeShooterCommands.recoveryFitsInTime(2.1474836425260496E9, 24, 4.83));
     }

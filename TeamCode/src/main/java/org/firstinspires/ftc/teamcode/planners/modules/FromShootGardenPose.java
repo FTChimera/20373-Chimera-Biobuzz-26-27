@@ -124,9 +124,11 @@ public class FromShootGardenPose {
                     // Heading blends while driving (2026-12-28): out
                     // to west (180) facing the flower, back to the
                     // shoot heading facing the hive. No turn steps.
-                    Commands.parallel(DrivetrainCommands.followForFlowerIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTimeMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeDeployTValue, () -> robot.intake.setDeployed(true))),
+                    ShooterCommands.lowerDeployerBeforeFlowerTurn(robot),
+                    DrivetrainCommands.followForFlowerIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTimeMs, robot.clock),
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.flowerIntakeStowTValue, () -> robot.intake.setDeployed(false))),
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock),
+                    ShooterCommands.raiseDeployerAfterFlowerReturn(robot),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             ).finallyDo(() -> {
