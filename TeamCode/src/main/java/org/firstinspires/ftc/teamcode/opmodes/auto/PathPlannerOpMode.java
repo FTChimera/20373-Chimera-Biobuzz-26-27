@@ -59,6 +59,10 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
     private final ParkLeaveEndgame parkLeave = new ParkLeaveEndgame();
     private boolean started;
     private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
+    // Why park first triggered, latched for telemetry: in a TEST
+    // harness a park at ~30 s reads as the match clock firing, when
+    // the only TEST park path is plan-finished (2026-12-29).
+    private String parkTrigger = "";
 
     protected PathPlannerOpMode(String telemetryLabel, Position startPosition) {
         this.telemetryLabel = telemetryLabel;
@@ -129,6 +133,16 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         return RobotMode.AUTONOMOUS;
     }
 
+    /**
+     * Match-clock deadline. TEST has no deadline, explicitly: the
+     * harness must run past 30 s without the stop rule firing, not
+     * merely because TEST's time limit is Integer.MAX_VALUE seconds.
+     * Pure, for tests.
+     */
+    static boolean deadlineExceeded(RobotMode mode, double timeRemainingSec) {
+        return mode != RobotMode.TEST && timeRemainingSec <= 0;
+    }
+
     @Override
     protected final void build(ArchitectureManager manager) {
         plan = buildPlan();
@@ -147,8 +161,8 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
             started = true;
         }
         // The deadline is the backstop and ends the OpMode regardless of
-        // park/leave state.
-        if (robot.opModeTimeRemaining() <= 0) {
+        // park/leave state. TEST never hits it (deadlineExceeded).
+        if (deadlineExceeded(robot.robotMode, robot.opModeTimeRemaining())) {
             stopAutonomous();
             return;
         }
@@ -227,11 +241,27 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         // toward it and is left alone.
         boolean parkEndedShort = startParked && robot.follower.idle()
                 && !robot.atSelectedParkPose();
+        boolean planFinished = plan != null
+                && !manager.scheduler().isScheduled(plan);
+        // shouldPark() is the only time-based trigger and is always
+        // false in TEST, so a TEST harness parks only when its plan
+        // finishes (or a park retry), however long the legs take.
+        boolean timeToPark = robot.shouldPark();
+        if (parkTrigger.isEmpty()
+                && (parkEndedShort || timeToPark || planFinished)) {
+            parkTrigger = (parkEndedShort ? "park retry (ended short)"
+                    : timeToPark ? "match clock (shouldPark)"
+                    : "plan finished")
+                    + " at " + String.format("%.1f", robot.getOpModeTimeSeconds())
+                    + " s, mode " + robot.robotMode;
+        }
+        if (!parkTrigger.isEmpty()) {
+            robot.telemetry.addData("Park trigger (latched)", parkTrigger);
+        }
         // Never interrupt a feed already in progress: while the transfer
         // is actually feeding, park waits, then starts on the first tick
         // after feeding ends. A lineup/spin-up wait may be interrupted.
-        if ((parkEndedShort || robot.shouldPark()
-                || (plan != null && !manager.scheduler().isScheduled(plan)))
+        if ((parkEndedShort || timeToPark || planFinished)
                 && !robot.isFeeding() && (!startParked || parkEndedShort)
                 && !startLeaved) {
             double now = robot.getOpModeTimeSeconds();

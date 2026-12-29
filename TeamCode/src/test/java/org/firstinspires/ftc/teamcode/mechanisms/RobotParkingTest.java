@@ -146,6 +146,26 @@ public class RobotParkingTest {
     }
 
     @Test
+    public void testModeNeverTimeParksPastThirtySeconds() throws Exception {
+        // PathPlannerTestSim, 2026-12-29: "still goes to park after
+        // 30 secs, bug as robotMode is test". TEST must never park
+        // on elapsed time, at 30 s or any later time; AUTONOMOUS at
+        // the same pose/time does (playoffsAutoParksFromGardenShootPose).
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.parkPosition.set(ParkPosition.UPPER);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
+                    RobotMode.TEST,
+                    new Pose(40.0, 10.0, Math.toRadians(65.0)));
+            robot.start();
+            simulation.clock.add(31_000_000_000L); // past the 30 s match clock
+            assertFalse("TEST must not time-park at 31 s", robot.shouldPark());
+            simulation.clock.add(60_000_000_000L); // 91 s elapsed
+            assertFalse("TEST must not time-park at 91 s", robot.shouldPark());
+        }
+    }
+
+    @Test
     public void estimateFallsBackWhenVelocityConfigIsInvalid() throws Exception {
         OpModeStorage.allianceColor.set(AllianceColor.RED);
         OpModeStorage.parkPosition.set(ParkPosition.UPPER);

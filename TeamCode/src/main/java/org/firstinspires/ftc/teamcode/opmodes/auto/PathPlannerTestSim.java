@@ -32,8 +32,12 @@ import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShoot;
  * and the leg blind-feeds from the loading side instead
  * (2026-12-20, "even though side switch is allowed it feeds like no
  * side switch happened"). The budget gate itself is match
- * protection and stays; only the harness clock changes. Park still
- * runs after the plan finishes.
+ * protection and stays; only the harness clock changes. TEST never
+ * time-parks and never hits the deadline (Robot.shouldPark and
+ * PathPlannerOpMode.deadlineExceeded guard TEST explicitly,
+ * 2026-12-29): park runs only after the plan finishes, however
+ * long the ftcsim plant takes, and the latched "Park trigger"
+ * telemetry line says which trigger fired.
  */
 @TeleOp(name = "PathPlannerTestSim")
 public class PathPlannerTestSim extends PathPlannerOpMode {

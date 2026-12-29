@@ -924,8 +924,20 @@ public class Robot {
      * Automatic parking applies in qualifications and playoffs alike:
      * start when the time remaining reaches the estimated time to drive
      * the actual park path (plus safety), not at a fixed number.
+     *
+     * <p>TEST never time-parks, explicitly: a dev harness
+     * (PathPlannerTestSim) exists to observe legs past the 30 s match
+     * clock, so no elapsed time may trigger park there. This was
+     * previously only implicit in TEST's Integer.MAX_VALUE time limit
+     * making opModeTimeRemaining() huge; pinning it here keeps the
+     * guarantee if that limit ever changes, and makes "parked at
+     * ~30 s in TEST" diagnosable as plan-finished parking instead
+     * (2026-12-29). AUTONOMOUS and TELEOP are unchanged.
      */
     public boolean shouldPark() {
+        if (robotMode == RobotMode.TEST) {
+            return false;
+        }
         double timeRemaining = opModeTimeRemaining();
         if (timeRemaining <= 0.0
                 || timeRemaining > Constants.Robot.AutoPark.ESTIMATE_WINDOW_SEC) {

@@ -104,6 +104,23 @@ public class PathPlannerTestSimSimulationTest {
                     sawGardenFeedAfterSwitch);
             assertEquals("Harness runs without a match clock",
                     RobotMode.TEST, rig.robot.robotMode);
+            // TEST never time-parks (2026-12-29): the park at the end
+            // of this run must be plan-finished, never the match
+            // clock, however long the legs took.
+            String parkTrigger = null;
+            for (RecordingTelemetry.Update update : telemetry.updates()) {
+                String value = update.values().get("Park trigger (latched)");
+                if (value != null) parkTrigger = value;
+            }
+            assertNotNull("Park trigger must be latched", parkTrigger);
+            assertTrue("TEST park must be plan-finished, was: " + parkTrigger,
+                    parkTrigger.startsWith("plan finished"));
+            assertFalse("TEST has no deadline past 30 s",
+                    PathPlannerOpMode.deadlineExceeded(RobotMode.TEST, -60.0));
+            assertTrue("AUTONOMOUS deadline still fires at 0 remaining",
+                    PathPlannerOpMode.deadlineExceeded(RobotMode.AUTONOMOUS, 0.0));
+            assertFalse("AUTONOMOUS deadline does not fire early",
+                    PathPlannerOpMode.deadlineExceeded(RobotMode.AUTONOMOUS, 0.1));
         }
     }
 
