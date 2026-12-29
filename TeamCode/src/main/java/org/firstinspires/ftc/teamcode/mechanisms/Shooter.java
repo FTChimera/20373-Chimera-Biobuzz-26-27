@@ -129,7 +129,7 @@ public class Shooter {
 
     private static Controller<Double, Double, Double> velocityController(DoubleFlywheelFullVelocityConstants constants, Clock clock) {
         return velocityController(constants,
-                new DoubleBangBangConstants(1, 0, 0, 0), 600, clock);
+                new DoubleBangBangConstants(1, 0, 0, 0), 500, clock);
     }
 
     /**
