@@ -9,6 +9,8 @@ import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import com.rmsftc.utils.Clock;
 import java.util.function.Consumer;
@@ -286,6 +288,231 @@ public class DrivetrainCommands {
         @Override public void end(EndCondition condition) {
             if (condition == EndCondition.INTERRUPTED) follower.stop();
         }
+    }
+
+    /**
+     * Turn in place for most of the way to the flower heading
+     * (2026-12-28, Shlok): hold the intermediate heading that leaves
+     * Constants.Values.flowerTurnMostRemainingRad to finish while
+     * driving in, and end as soon as the heading error crosses that
+     * remainder -- no settle wait, so the drive-in starts while the
+     * robot is still turning and the motion is one smooth arc.
+     * Timeout degrades to driving in anyway (the outbound blend +
+     * arrival heading gate finish the turn).
+     */
+    static class TurnMostCommand extends Command {
+        private final Follower follower;
+        private final double flowerHeading;
+        private final double remainingRad;
+        private final double timeoutMs;
+        private final Clock clock;
+        private final String label;
+        private final Consumer<String> onTiming;
+        private long started;
+        private boolean done;
+        private boolean timedOut;
+
+        TurnMostCommand(Follower follower, double flowerHeading, double remainingRad,
+                        double timeoutMs, Clock clock, String label,
+                        Consumer<String> onTiming) {
+            this.follower = Objects.requireNonNull(follower);
+            if (!Double.isFinite(flowerHeading) || !Double.isFinite(remainingRad)
+                    || remainingRad < 0) {
+                throw new IllegalArgumentException("Flower heading/remaining must be finite");
+            }
+            this.flowerHeading = flowerHeading;
+            this.remainingRad = remainingRad;
+            this.timeoutMs = timeoutMs;
+            this.clock = Objects.requireNonNull(clock);
+            this.label = label;
+            this.onTiming = onTiming;
+            addRequirements(follower);
+        }
+
+        @Override public void start() {
+            done = false;
+            timedOut = false;
+            started = clock.nowNanos();
+            Pose current = follower.localizer.pose();
+            double intermediate = turnMostHeading(
+                    current.heading(), flowerHeading, remainingRad);
+            follower.hold(new Pose(current.x(), current.y(), intermediate));
+        }
+
+        @Override public void loop() {
+            if (done) return;
+            double error = follower.localizer.pose().heading() - flowerHeading;
+            if (headingGateReady(error, remainingRad)) {
+                done = true;
+                return;
+            }
+            if (elapsedMs(clock.nowNanos(), started) >= timeoutMs) {
+                timedOut = true;
+                done = true;
+            }
+        }
+
+        @Override public boolean isRunning() { return !done; }
+
+        @Override public void end(EndCondition condition) {
+            if (onTiming != null) {
+                onTiming.accept(String.format(
+                        "%s: turn-most %.0f ms%s, heading err %.0f deg",
+                        label == null ? "flower" : label,
+                        elapsedMs(clock.nowNanos(), started),
+                        timedOut ? " TIMEOUT" : "",
+                        Math.toDegrees(wrapAngle(
+                                follower.localizer.pose().heading() - flowerHeading))));
+            }
+            if (condition == EndCondition.INTERRUPTED) follower.stop();
+        }
+    }
+
+    /**
+     * Jiggle at the flower (2026-12-28, Shlok): right after driving
+     * in finishes, oscillate the heading +/- amplitude for count
+     * full cycles, then back to the flower heading, holding position
+     * at the flower. Intake stays on and the deployer stays down
+     * (the leg sequence owns both). Each swing advances as soon as
+     * the heading is within tolerance of its target -- no settle
+     * pause -- or after the per-swing timeout, so a wedged robot
+     * gives up and returns instead of hanging.
+     */
+    static class JiggleCommand extends Command {
+        private final Follower follower;
+        private final List<Double> targets;
+        private final double toleranceRad;
+        private final double swingTimeoutMs;
+        private final Clock clock;
+        private final String label;
+        private final Consumer<String> onTiming;
+        private int index;
+        private long swingStarted;
+        private long started;
+        private boolean done;
+        private int swingsTimedOut;
+
+        JiggleCommand(Follower follower, double centerHeading, double amplitudeRad,
+                      int count, double toleranceRad, double swingTimeoutMs,
+                      Clock clock, String label, Consumer<String> onTiming) {
+            this.follower = Objects.requireNonNull(follower);
+            this.targets = jiggleTargets(centerHeading, amplitudeRad, count);
+            this.toleranceRad = toleranceRad;
+            this.swingTimeoutMs = swingTimeoutMs;
+            this.clock = Objects.requireNonNull(clock);
+            this.label = label;
+            this.onTiming = onTiming;
+            addRequirements(follower);
+        }
+
+        @Override public void start() {
+            index = 0;
+            swingsTimedOut = 0;
+            done = targets.isEmpty();
+            started = clock.nowNanos();
+            swingStarted = started;
+            if (!done) holdTarget();
+        }
+
+        private void holdTarget() {
+            Pose current = follower.localizer.pose();
+            follower.hold(new Pose(current.x(), current.y(), targets.get(index)));
+        }
+
+        @Override public void loop() {
+            if (done) return;
+            double error = follower.localizer.pose().heading() - targets.get(index);
+            boolean reached = headingGateReady(error, toleranceRad);
+            boolean timedOut = elapsedMs(clock.nowNanos(), swingStarted) >= swingTimeoutMs;
+            if (!reached && !timedOut) return;
+            if (timedOut && !reached) swingsTimedOut++;
+            index++;
+            if (index >= targets.size()) {
+                done = true;
+                return;
+            }
+            swingStarted = clock.nowNanos();
+            holdTarget();
+        }
+
+        @Override public boolean isRunning() { return !done; }
+
+        @Override public void end(EndCondition condition) {
+            if (onTiming != null) {
+                onTiming.accept(String.format(
+                        "%s: jiggle %.0f ms, %d swings%s",
+                        label == null ? "flower" : label,
+                        elapsedMs(clock.nowNanos(), started),
+                        targets.size(),
+                        swingsTimedOut > 0
+                                ? " (" + swingsTimedOut + " swing timeouts)" : ""));
+            }
+            if (condition == EndCondition.INTERRUPTED) follower.stop();
+        }
+    }
+
+    /** Wrap an angle to [-pi, pi]. Pure. */
+    public static double wrapAngle(double angle) {
+        return Math.atan2(Math.sin(angle), Math.cos(angle));
+    }
+
+    /**
+     * Intermediate heading after turning in place for most of the
+     * way from start to flower: leaves exactly remainingRad of the
+     * shortest-arc turn, or start itself when the whole turn is
+     * already within the remainder. Pure; mirrors
+     * CommonKt.flowerTurnMostHeading (path blend start).
+     */
+    public static double turnMostHeading(double startHeading, double flowerHeading,
+                                         double remainingRad) {
+        double delta = wrapAngle(flowerHeading - startHeading);
+        if (Math.abs(delta) <= remainingRad) return startHeading;
+        return flowerHeading - Math.signum(delta) * remainingRad;
+    }
+
+    /**
+     * Jiggle swing targets: count full +/- cycles around the center
+     * heading, then back to center. Pure.
+     */
+    public static List<Double> jiggleTargets(double centerHeading, double amplitudeRad,
+                                             int count) {
+        if (!Double.isFinite(centerHeading) || !Double.isFinite(amplitudeRad)
+                || amplitudeRad < 0 || count < 0) {
+            throw new IllegalArgumentException("Jiggle inputs must be finite/nonnegative");
+        }
+        List<Double> targets = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            targets.add(centerHeading + amplitudeRad);
+            targets.add(centerHeading - amplitudeRad);
+        }
+        if (count > 0) targets.add(centerHeading);
+        return targets;
+    }
+
+    /** Turn in place most of the way to the flower heading; see TurnMostCommand. */
+    public static Command turnMostToFlowerHeading(Robot robot, String label,
+                                                  double flowerHeading, Clock clock) {
+        return new TurnMostCommand(robot.follower, flowerHeading,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerTurnMostRemainingRad,
+                org.firstinspires.ftc.teamcode.planners.Constants.Timings
+                        .flowerTurnTimeoutMs,
+                clock, label, robot::recordLegTiming);
+    }
+
+    /** Jiggle at the flower; see JiggleCommand. */
+    public static Command jiggleAtFlower(Robot robot, String label,
+                                         double flowerHeading, Clock clock) {
+        return new JiggleCommand(robot.follower, flowerHeading,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerJiggleAmplitudeRad,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerJiggleCount,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerHeadingGateToleranceRad,
+                org.firstinspires.ftc.teamcode.planners.Constants.Values
+                        .flowerJiggleSwingTimeoutMs,
+                clock, label, robot::recordLegTiming);
     }
 
     public static Command follow(Follower follower, Path path) {

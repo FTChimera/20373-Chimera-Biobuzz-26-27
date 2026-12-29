@@ -161,31 +161,34 @@ public final class SideSwitchShoot {
     }
 
     /**
-     * Shared flower leg: intake out and back, then the tree shoot.
-     * No turn-in-place steps (2026-12-28 speed cuts): the delegate
-     * paths blend heading while driving -- outbound arrives facing
-     * the flower for collection, returns arrive at the shoot
-     * heading -- so the two 180-degree turns are gone. The tree
-     * shoot's settle phase still gates pose/heading/velocity before
-     * vision/feed. The dwell heading gate finishes a lagging turn
-     * before collection. Deployer sequence (2026-12-28, Shlok):
-     * lowered + servo travel wait BEFORE the outbound blend/turn
-     * starts, fully down and stationary through contact and
-     * collection, raised only after the return follow (turn
-     * away) completes -- never moved next to the flower.
-     * Follow timeouts come from the delegate plain
-     * leg, so crossed segments keep their longer bound here too.
+     * Shared flower leg (2026-12-28 motion redesign, Shlok): at the
+     * shoot pose the deployer is commanded down (no pause; travel
+     * overlaps what follows), the robot turns in place for most of
+     * the heading change, then drives into the flower at full speed
+     * while finishing the turn (outbound path blend starts at the
+     * turn-most heading; arrival heading gate is the backstop).
+     * Right after driving finishes it jiggles +/-30 deg x3 at the
+     * flower, intake on, deployer down. Then it drives back while
+     * turning to the shoot heading, a heading-finish gate makes
+     * sure that turn completes before the tree shoot, and only
+     * then is the deployer raised -- never moved next to the
+     * flower. Follow timeouts come from the delegate plain leg, so
+     * crossed segments keep their longer bound here too.
      */
     private static Command flowerIntake(Robot robot, TreeState state, Supplier<Path> toFlower,
                                         Supplier<Path> back,
                                         double outboundFollowTimeoutMs, double returnFollowTimeoutMs,
+                                        double flowerHeading, double shootHeading,
                                         Position intendedSide, TreeState.IntakeArea intakeArea) {
         return Commands.sequence(
                 Commands.runOnce(robot.intake::setFullPower),
-                ShooterCommands.lowerDeployerBeforeFlowerTurn(robot),
-                DrivetrainCommands.followForFlowerIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, Constants.Timings.flowerIntakeTimeMs, robot.clock),
+                ShooterCommands.lowerDeployerForFlower(robot),
+                DrivetrainCommands.turnMostToFlowerHeading(robot, "SideSwitch flower", flowerHeading, robot.clock),
+                DrivetrainCommands.followForFlowerIntake(robot, "SideSwitch flower intake", toFlower, outboundFollowTimeoutMs, 0, robot.clock),
+                DrivetrainCommands.jiggleAtFlower(robot, "SideSwitch flower", flowerHeading, robot.clock),
                 ShooterCommands.warmUpArducam(robot),
                 DrivetrainCommands.followWithTimeout(robot, "SideSwitch flower return", back, returnFollowTimeoutMs, robot.clock),
+                DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading, Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                 ShooterCommands.raiseDeployerAfterFlowerReturn(robot),
                 TreeShooterCommands.shoot(robot, state, intendedSide, intakeArea))
                 .finallyDo(() -> {
@@ -398,6 +401,7 @@ public final class SideSwitchShoot {
             requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
                     delegate.outboundFollowTimeoutMs(), delegate.returnFollowTimeoutMs(),
+                    delegate.toFlower.endPose().heading(), delegate.back.endPose().heading(),
                     intendedSide, TreeState.IntakeArea.WEST_FLOWER);
         }
     }
@@ -443,6 +447,7 @@ public final class SideSwitchShoot {
             requireSelectedDelegate();
             return flowerIntake(robot, state, () -> delegate.toFlower, () -> delegate.back,
                     delegate.outboundFollowTimeoutMs(), delegate.returnFollowTimeoutMs(),
+                    delegate.toFlower.endPose().heading(), delegate.back.endPose().heading(),
                     intendedSide, TreeState.IntakeArea.NORTH_FLOWER);
         }
     }

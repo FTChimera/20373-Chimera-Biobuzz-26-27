@@ -36,6 +36,22 @@ fun blendedHeadingAt(startHeading: Double, endHeading: Double, fraction: Double)
 }
 
 /**
+ * Heading after turning in place for "most" of the way from
+ * [startHeading] to [flowerHeading] (2026-12-28, Shlok): the
+ * intermediate heading that leaves exactly
+ * Constants.Values.flowerTurnMostRemainingRad of the turn to finish
+ * while driving into the flower. If the whole turn is already
+ * within that remainder, returns [startHeading] (no in-place turn
+ * needed; the drive blend finishes it). Pure; tested.
+ */
+fun flowerTurnMostHeading(startHeading: Double, flowerHeading: Double): Double {
+    val delta = atan2(sin(flowerHeading - startHeading), cos(flowerHeading - startHeading))
+    val remaining = Constants.Values.flowerTurnMostRemainingRad
+    if (abs(delta) <= remaining) return startHeading
+    return flowerHeading - sign(delta) * remaining
+}
+
+/**
  * Tangent heading until [blendStart] (path completion), then a smooth
  * shortest-arc blend to [endHeading] by [blendEnd], constant after.
  * Replaces the tangent-then-snap of fastInterpolationDegraded on the
@@ -205,10 +221,8 @@ object Constants {
 
     object Timings {
         const val gardenIntakeTimeMs = 700
-        // Flower collection dwell at the flower. Cut 2000 -> 1200 ms
-        // (2026-12-28, Shlok's pick): collection at 1.2 s is the
-        // on-robot check; raise back if balls are left behind.
-        const val flowerIntakeTimeMs = 1200L
+        // No static flower collection dwell: the jiggle
+        // (Values.flowerJiggle*) replaced it (2026-12-28).
         // Flower legs get timeouts so a robot wedged at the flower (deployer
         // disabled) cannot hang the whole auto on one follow/turn.
         const val flowerFollowTimeoutMs = 3500
@@ -296,14 +310,33 @@ object Constants {
         // flower it is fully lowered and stationary.
         const val flowerContactStartTValue = 0.85
         const val flowerContactEndReturnTValue = 0.15
-        // Deployer servo travel allowance: flower legs lower the
-        // deployer and wait this long BEFORE the outbound heading
-        // blend/turn starts, and raise it only after the return
-        // follow (turn away) completes (2026-12-28, Shlok: lowered
-        // before turning, not while turning; lifted after turning
-        // away, not on arrival at the flower). No completion-timed
-        // deploy/stow remains on flower legs.
+        // Deployer servo travel allowance. Flower motion redesign
+        // (2026-12-28, Shlok): no stationary servo wait -- the
+        // deployer is commanded down as the in-place turn starts
+        // (lowering during the turn / preceding motion, smooth, no
+        // pause), so travel overlaps the turn-most + drive-in and
+        // it is fully down long before flower contact; raised only
+        // after the return drive + heading finish, back at the
+        // shoot pose. This leaf remains the travel-time budget the
+        // overlap must cover, and the contact-zone leaves above
+        // still bound where it may move: never next to the flower.
         const val flowerDeployerServoTravelMs = 500
+        // Turn in place for most of the heading change, leaving
+        // this remainder (radians, 30 deg) to finish while driving
+        // into the flower (2026-12-28, Shlok: face the heading,
+        // then move while turning, smooth, no pause).
+        const val flowerTurnMostRemainingRad = 0.5236
+        // Jiggle at the flower, starting right after driving in
+        // finishes (2026-12-28, Shlok): heading oscillates
+        // +/- this amplitude (radians, 30 deg), this many full
+        // cycles (+, -, +, -, +, -), then back to the flower
+        // heading, intake on and deployer down throughout. Each
+        // swing advances when within the heading-gate tolerance
+        // or after flowerJiggleSwingTimeoutMs, so a wedged robot
+        // cannot hang the auto jiggling.
+        const val flowerJiggleAmplitudeRad = 0.5236
+        const val flowerJiggleCount = 3
+        const val flowerJiggleSwingTimeoutMs = 700
         // Partner-preload sweep deployer timing, separate leaves so
         // the flower retiming above does not move the sweep: deploy
         // early on the approach (fully down before the sweep),

@@ -22,14 +22,15 @@ public class FromShootGardenPose {
     /**
      * Shared north-flower approach from the garden shoot pose, through
      * the corridor between the hive bases. Both garden-start north
-     * flower legs use it; only their returns differ. Heading blends
-     * from the start heading to north (90) while driving, arriving
-     * facing the flower -- no turn-in-place step (2026-12-28).
+     * flower legs use it; only their returns differ. The sequence
+     * turns in place most of the way to north (90) first; this
+     * path's blend starts at that turn-most heading and finishes
+     * the turn while driving in (2026-12-28).
      */
     static Path northFlowerFromGardenApproach(Pose startPose) {
         return Paths
                 .curve(startPose, Constants.PathPoses.northFlowerFromGarden, Constants.IntakePoses.northFlower)
-                .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.IntakePoses.northFlower.heading()));
+                .heading(CommonKt.linearHeadingBlend(CommonKt.flowerTurnMostHeading(startPose.heading(), Constants.IntakePoses.northFlower.heading()), Constants.IntakePoses.northFlower.heading()));
     }
 
     /**
@@ -121,13 +122,19 @@ public class FromShootGardenPose {
         protected Command buildCommand() {
             return Commands.sequence(
                     Commands.runOnce(robot.intake::setFullPower),
-                    // Heading blends while driving (2026-12-28): out
-                    // to west (180) facing the flower, back to the
-                    // shoot heading facing the hive. No turn steps.
-                    ShooterCommands.lowerDeployerBeforeFlowerTurn(robot),
-                    DrivetrainCommands.followForFlowerIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), Constants.Timings.flowerIntakeTimeMs, robot.clock),
+                    // Flower motion (2026-12-28, Shlok): deployer
+                    // down (no pause), turn in place most of the
+                    // way to west (180), drive in full speed while
+                    // finishing the turn, jiggle +/-30 x3, drive
+                    // back turning to the shoot heading, heading
+                    // finish gate, then raise the deployer.
+                    ShooterCommands.lowerDeployerForFlower(robot),
+                    DrivetrainCommands.turnMostToFlowerHeading(robot, toString(), Constants.IntakePoses.westFlower.heading(), robot.clock),
+                    DrivetrainCommands.followForFlowerIntake(robot, toString(), () -> toFlower, outboundFollowTimeoutMs(), 0, robot.clock),
+                    DrivetrainCommands.jiggleAtFlower(robot, toString(), Constants.IntakePoses.westFlower.heading(), robot.clock),
                     ShooterCommands.warmUpArducam(robot),
                     DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, returnFollowTimeoutMs(), robot.clock),
+                    DrivetrainCommands.turnToHeadingWithTimeout(robot.follower, shootHeading(), Constants.Timings.flowerTurnTimeoutMs, robot.clock),
                     ShooterCommands.raiseDeployerAfterFlowerReturn(robot),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
@@ -142,7 +149,7 @@ public class FromShootGardenPose {
             // Rect clearance to the west hive base: 9.4 in out, 12.1 in back.
             toFlower = Paths
                     .curve(startPose, Constants.PathPoses.westFlowerFromGarden, Constants.IntakePoses.westFlower)
-                    .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.IntakePoses.westFlower.heading()));
+                    .heading(CommonKt.linearHeadingBlend(CommonKt.flowerTurnMostHeading(startPose.heading(), Constants.IntakePoses.westFlower.heading()), Constants.IntakePoses.westFlower.heading()));
             back = Paths
                     .curve(Constants.IntakePoses.westFlower, Constants.PathPoses.westFlowerReturn, Constants.ShootPoses.garden)
                     .heading(CommonKt.linearHeadingBlend(Constants.IntakePoses.westFlower.heading(), shootHeading()));

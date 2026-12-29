@@ -4,7 +4,6 @@ import com.pedropathing.utils.Angle;
 import com.rmsftc.cmd1.EndCondition;
 import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.cmd1.cmd.Commands;
-import com.rmsftc.cmd1.cmd.WaitCommand;
 import com.rmsftc.utils.Clock;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
@@ -105,20 +104,21 @@ public class ShooterCommands {
      * cannot leak demand into the rest of the auto.
      */
     /**
-     * Lower the flower deployer and wait for servo travel BEFORE
-     * any outbound heading blend/turn starts (2026-12-28, Shlok:
-     * lowered before turning, not while turning). The robot is
-     * stationary at the shoot pose for this; the blend then runs
-     * with the deployer already fully down, and it stays down and
-     * stationary through flower contact and collection.
+     * Command the flower deployer down with NO stationary wait
+     * (2026-12-28 redesign, Shlok: smooth, no pause; lowering
+     * during the preceding motion). Sequenced immediately before
+     * the turn-most step, so servo travel overlaps the in-place
+     * turn and the drive-in -- both far longer than
+     * flowerDeployerServoTravelMs -- and the deployer is fully
+     * down and stationary long before flower contact, through
+     * collection and the jiggle. Never commanded next to the
+     * flower.
      */
-    public static Command lowerDeployerBeforeFlowerTurn(Robot robot) {
-        return Commands.sequence(
-                Commands.runOnce(() -> {
-                    robot.intake.setDeployed(true);
-                    robot.recordLegTiming("Flower deployer lowering before turn");
-                }),
-                new WaitCommand(Constants.Values.flowerDeployerServoTravelMs, robot.clock));
+    public static Command lowerDeployerForFlower(Robot robot) {
+        return Commands.runOnce(() -> {
+            robot.intake.setDeployed(true);
+            robot.recordLegTiming("Flower deployer lowering (overlaps turn)");
+        });
     }
 
     /**

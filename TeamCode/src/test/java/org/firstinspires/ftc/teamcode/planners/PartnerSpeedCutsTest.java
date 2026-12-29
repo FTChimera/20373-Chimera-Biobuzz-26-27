@@ -14,8 +14,10 @@ import org.junit.Test;
  */
 public class PartnerSpeedCutsTest {
 
-    @Test public void flowerDwellIs1200Ms() {
-        assertEquals(1200L, Constants.Timings.flowerIntakeTimeMs);
+    @Test public void flowerJiggleReplacesStaticDwell() {
+        // 2026-12-28 redesign: no 1.2 s static dwell; jiggle
+        // +/-30 deg x3 right after driving in (FlowerMotionTest).
+        assertEquals(3, Constants.Values.flowerJiggleCount);
     }
 
     @Test public void gardenReturnTimeoutIs6s() {
@@ -55,8 +57,9 @@ public class PartnerSpeedCutsTest {
     }
 
     @Test public void deployerLoweredBeforeTurnRaisedAfterReturn() {
-        // 2026-12-28, Shlok: lower before turning (not while),
-        // raise after turning away (not on arrival). Sequence
+        // 2026-12-28 redesign, Shlok: lower with no pause
+        // (travel overlaps turn + drive-in), raise back at the
+        // shoot pose after heading finish. Sequence
         // order is in the leg builders; here pin the servo travel
         // allowance and contact-zone leaves it must respect.
         assertEquals(500, Constants.Values.flowerDeployerServoTravelMs);
