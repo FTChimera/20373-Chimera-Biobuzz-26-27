@@ -77,7 +77,8 @@ public class VisionTest extends LinearOpMode {
             telemetry.addData("Inferred hive state", vision.getInferredHiveState());
             telemetry.addData("Field hive state", field.getHiveState());
             List<BallDetection> balls = vision.getBallDetections();
-            telemetry.addData("Balls seen (Limelight pipeline 1)", balls.size());
+            telemetry.addData("Balls seen (Limelight pipeline "
+                        + vision.getDesiredPipelineIndex() + ")", balls.size());
             for (BallDetection ball : balls) {
                 telemetry.addData("Ball " + ball.label,
                         "conf=%.0f%% area=%.1f%% tx=%.1fdeg ty=%.1fdeg",

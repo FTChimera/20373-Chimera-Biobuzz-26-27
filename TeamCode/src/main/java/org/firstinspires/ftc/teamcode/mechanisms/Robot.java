@@ -1196,7 +1196,7 @@ public class Robot {
     /* VISION
      * Vision runs every loop: the ArduCam reports AprilTags (inferred hive
      * state, whether an alliance tag is seen, tx lineup estimates) and the
-     * Limelight on detector pipeline 1 reports ball/pollen detections.
+     * Limelight on detector pipeline 0 reports ball/pollen detections.
      * Vision never moves the robot's pose: there is no vision
      * relocalization, automatic or manual. The pose comes only from the
      * Pinpoint localizer (plus the driver's manual corner re-zeros, which

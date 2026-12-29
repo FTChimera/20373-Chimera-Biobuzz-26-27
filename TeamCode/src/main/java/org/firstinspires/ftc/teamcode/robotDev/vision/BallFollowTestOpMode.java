@@ -40,15 +40,16 @@ import java.util.Locale;
  * at most 3 in lateral, and a 5-second timeout. These are test limits,
  * not a measured calibration or a follower speed limit.
  *
- * <p>Pipeline note (2026-12-23, capped 2026-12-26): init/start re-enable
- * the Limelight web UI user-pipeline-switch (ignoreNT) toggle and active
- * pipeline can sit at 0 until switched manually in the web UI. Vision's
- * retry POSTs /pipeline-switch?index=1 every 750 ms while active !=
- * desired — the endpoint itself sets user-switching mode — but only up
- * to Vision.PIPELINE_SWITCH_MAX_ATTEMPTS, then it stops POSTing (the
- * uncapped retry was TeleOp loop lag), so after the cap a manual web
- * switch sticks and the toggle no longer re-enables itself. Telemetry
- * shows attempts/lastPost/capped; see Vision.ensureDetectorPipeline.
+ * <p>Pipeline note (detector moved to pipeline 0, 2026-12-28): the
+ * detector model lives in pipeline 0, the boot-default slot, so active
+ * should read 0/0. Vision still issues the switch at start and retries
+ * /pipeline-switch?index=0 every 750 ms while active != desired — the
+ * endpoint itself sets user-switching (ignoreNT) mode in the web UI —
+ * but only up to Vision.PIPELINE_SWITCH_MAX_ATTEMPTS, then it stops
+ * POSTing (the uncapped retry was TeleOp loop lag), so after the cap a
+ * manual web switch sticks and the toggle no longer re-enables itself.
+ * Telemetry shows attempts/lastPost/capped; see
+ * Vision.ensureDetectorPipeline.
  */
 @Config
 @Utility(name = "Ball Follow Test",
@@ -90,7 +91,10 @@ public class BallFollowTestOpMode extends LinearOpMode {
 
         telemetry.addLine("Ball Follow Test: IntakeBallPath through most yellow_pollen.");
         telemetry.addLine("Deployer UP. B: abort. A: reset.");
-        telemetry.addLine("Pipeline must read active/desired 1/1 before it can see balls.");
+        telemetry.addLine("Pipeline must read active/desired "
+                + robot.vision.getDesiredPipelineIndex() + "/"
+                + robot.vision.getDesiredPipelineIndex()
+                + " before it can see balls.");
         telemetry.addLine("Driving locked until measured distance calibration is confirmed.");
         telemetry.update();
 

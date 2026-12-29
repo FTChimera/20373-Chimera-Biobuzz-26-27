@@ -217,6 +217,26 @@ public class VisionLifecycleTest {
         }
     }
 
+    @Test public void startSetsPollRateAndSwitchesBeforePolling() {
+        try (MockedConstruction<Arducam> cameras = cameras()) {
+            Vision vision = new Vision(hardware(), AllianceColor.RED);
+            try {
+                when(vision.limelight3A.pipelineSwitch(anyInt())).thenReturn(true);
+                vision.start();
+                // Limelight FTC docs order: setPollRateHz and
+                // pipelineSwitch both before start() begins polling.
+                org.mockito.InOrder order = inOrder(vision.limelight3A);
+                order.verify(vision.limelight3A).setPollRateHz(100);
+                order.verify(vision.limelight3A)
+                        .pipelineSwitch(Vision.DETECTOR_PIPELINE_INDEX);
+                order.verify(vision.limelight3A).start();
+                assertEquals(0, Vision.DETECTOR_PIPELINE_INDEX);
+            } finally {
+                vision.stop();
+            }
+        }
+    }
+
     @Test public void pipelineRetryStopsOnceActiveMatchesDesired() {
         try (MockedConstruction<Arducam> cameras = cameras()) {
             Vision vision = new Vision(hardware(), AllianceColor.RED);
@@ -247,13 +267,13 @@ public class VisionLifecycleTest {
             try {
                 com.qualcomm.hardware.limelightvision.LLResult result =
                         mock(com.qualcomm.hardware.limelightvision.LLResult.class);
-                when(result.getPipelineIndex()).thenReturn(0);
+                when(result.getPipelineIndex()).thenReturn(1);
                 when(vision.limelight3A.getLatestResult()).thenReturn(result);
                 when(vision.limelight3A.pipelineSwitch(anyInt())).thenReturn(true);
                 when(vision.limelight3A.isConnected()).thenReturn(true);
                 vision.start();
                 vision.update();
-                // POST succeeds but active stays 0: pipeline 1 missing or
+                // POST succeeds but active stays 1: pipeline 0 missing or
                 // not a detector pipeline in the Limelight config.
                 assertTrue(vision.getPipelineSwitchState().contains("stuck"));
                 assertTrue(vision.getPipelineSwitchState().contains("lastPost=ok"));
@@ -427,7 +447,7 @@ public class VisionLifecycleTest {
                 assertEquals("ok", vision.getPipelineSwitchState());
                 com.qualcomm.hardware.limelightvision.LLResult bad =
                         mock(com.qualcomm.hardware.limelightvision.LLResult.class);
-                when(bad.getPipelineIndex()).thenReturn(0);
+                when(bad.getPipelineIndex()).thenReturn(1);
                 when(vision.limelight3A.getLatestResult()).thenReturn(bad);
                 vision.update(); // polls bad result; retry interval not yet met
                 vision.ensureDetectorPipeline(t0 + 300 * step);

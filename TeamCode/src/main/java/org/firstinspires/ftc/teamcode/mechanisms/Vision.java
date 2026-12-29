@@ -47,7 +47,7 @@ import kotlin.Unit;
  *
  * <p>AprilTags come from the ArduCam (VisionPortal + AprilTagProcessor): the inferred hive
  * state, whether any alliance tag is seen, and the tx (bearing) lineup estimates. The
- * Limelight runs the neural-detector pipeline (pipeline 1) and reports ball/pollen
+ * Limelight runs the neural-detector pipeline (pipeline 0) and reports ball/pollen
  * detections only.
  *
  * <p>There is deliberately no localization here: no relocalization, no field-pose estimate,
@@ -58,8 +58,14 @@ import kotlin.Unit;
  */
 @Config
 public class Vision {
-    /** Limelight neural-detector pipeline. The AprilTag pipelines (old 0) are gone. */
-    public static int DETECTOR_PIPELINE_INDEX = 1;
+    /**
+     * Limelight neural-detector pipeline. The detector model is uploaded
+     * to pipeline 0 (2026-12-28), the Limelight's boot-default slot, so
+     * active should already read 0 before any switch POST lands. The
+     * switch is still issued (and retried, capped) in case something
+     * moved the active pipeline.
+     */
+    public static int DETECTOR_PIPELINE_INDEX = 0;
 
     /**
      * Minimum spacing between Limelight pipeline-switch retries while the
@@ -74,7 +80,8 @@ public class Vision {
      * Cap on pipeline-switch POSTs per mismatch episode (start attempt
      * included). The POST is blocking and runs on the loop thread before
      * the follower writes drive powers, so a Limelight stuck on the wrong
-     * pipeline (observed 2026-12-23: active 0, manual web switch needed)
+     * pipeline (observed 2026-12-23, when the detector was pipeline 1:
+     * active stuck at 0, manual web switch needed)
      * otherwise stalls TeleOp every {@link #PIPELINE_SWITCH_RETRY_MS} for
      * the whole match — the robot keeps driving the previous stick vector
      * through each stall. After the cap, no more POSTs this episode:
@@ -132,7 +139,7 @@ public class Vision {
      */
     public static float ARDUCAM_DECIMATION = 2.0f;
 
-    /** Limelight neural-detector class names (pipeline 1). */
+    /** Limelight neural-detector class names (pipeline 0). */
     public static String POLLEN_CLASS = "yellow_pollen";
     public static String RED_NECTAR_CLASS = "red_nectar";
     public static String BLUE_NECTAR_CLASS = "blue_nectar";
@@ -407,13 +414,19 @@ public class Vision {
         if (arducamClosed) {
             throw new IllegalStateException("A closed Vision instance cannot restart its ArduCam portal");
         }
-        limelight3A.start();
+        // Order per Limelight's FTC docs: setPollRateHz before start()
+        // (FTC programming guide init example; the SDK also ignores
+        // setPollRateHz once running), and pipelineSwitch before start()
+        // (3A quick-start example). 100 Hz is both the docs example and
+        // the SDK default poll interval, so this changes no rate.
         // A failed switch POST must not take the ArduCam (tags, lineup)
         // down with it: the old code threw here, caught it, and stop()ed
         // everything, so one POST during Limelight boot left the robot
         // with no vision at all and no retry. Record the attempt and let
         // update() retry until the active pipeline matches.
+        limelight3A.setPollRateHz(100);
         attemptPipelineSwitch(Clock.SYSTEM.nowNanos());
+        limelight3A.start();
         visionStarted = true;
         // Demand gating: start() alone does not stream the ArduCam. Only
         // resume if a consumer already demanded it (e.g. VisionTest);
@@ -926,7 +939,7 @@ public class Vision {
     /**
      * Human-readable switch state for telemetry. "stuck" with the last POST
      * ok means the Limelight accepted the switch but never reports the
-     * detector pipeline active — pipeline 1 is missing or not a detector
+     * detector pipeline active — pipeline 0 is missing or not a detector
      * pipeline in the Limelight's own config. "stuck" with the last POST
      * failed means the POST itself is not getting through (booting,
      * disconnected).
@@ -977,7 +990,7 @@ public class Vision {
     // BALL DETECTION (Limelight detector pipeline)
 
     /**
-     * Ball/pollen detections from the Limelight neural detector (pipeline 1),
+     * Ball/pollen detections from the Limelight neural detector (pipeline 0),
      * if it is reporting any. Each detection carries the detector's class name
      * as its label ({@link #POLLEN_CLASS}, {@link #RED_NECTAR_CLASS},
      * {@link #BLUE_NECTAR_CLASS}). Callers must treat an empty list as
