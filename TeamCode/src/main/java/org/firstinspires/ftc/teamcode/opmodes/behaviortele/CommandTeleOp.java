@@ -1,5 +1,6 @@
-package org.firstinspires.ftc.teamcode.opmodes;
+package org.firstinspires.ftc.teamcode.opmodes.behaviortele;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.rmsftc.cmd1.EndCondition;
@@ -15,6 +16,7 @@ import com.rmsftc.utils.RobotMode;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
+import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.CompTeleNames;
 import org.firstinspires.ftc.teamcode.util.dashboard.DashboardVars;
@@ -35,6 +37,8 @@ import java.util.function.Consumer;
  * <p>MainTeleOp remains the competition TeleOp until this one is
  * proven on the robot; nothing here replaces it.
  */
+
+@Disabled
 @TeleOp(name = CompTeleNames.COMMAND_TWO_DRIVERS, group = org.firstinspires.ftc.teamcode.pedro.Constants.COMPETITION_GROUP)
 public class CommandTeleOp extends ArchitecturalOpMode {
 

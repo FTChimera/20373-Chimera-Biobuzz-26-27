@@ -1,5 +1,6 @@
-package org.firstinspires.ftc.teamcode.opmodes;
+package org.firstinspires.ftc.teamcode.opmodes.behaviortele;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.rmsftc.cmd1.cmd.Command;
@@ -21,6 +22,7 @@ import com.rmsftc.utils.RobotMode;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
+import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.util.CompTeleNames;
 import org.firstinspires.ftc.teamcode.util.dashboard.DashboardVars;
@@ -46,6 +48,7 @@ import java.util.function.Consumer;
  * imported for the logic; pedro Constants is fully qualified in
  * the annotations to avoid the name clash.)
  */
+@Disabled
 @TeleOp(name = CompTeleNames.STREAM_TWO_DRIVERS, group = org.firstinspires.ftc.teamcode.pedro.Constants.COMPETITION_GROUP)
 public class StreamTeleOp extends ArchitecturalOpMode {
 

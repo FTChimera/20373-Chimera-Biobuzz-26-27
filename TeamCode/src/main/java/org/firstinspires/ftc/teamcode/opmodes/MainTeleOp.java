@@ -298,7 +298,7 @@ public class MainTeleOp extends ArchitecturalOpMode {
     }
 
     /** Wrap-safe heading check for auto-fire: true when the heading error is within tolerance. */
-    static boolean headingReady(double target, double heading, double toleranceDegrees) {
+    public static boolean headingReady(double target, double heading, double toleranceDegrees) {
         if (!Double.isFinite(toleranceDegrees) || toleranceDegrees < 0
                 || toleranceDegrees > 180) {
             throw new IllegalArgumentException("Heading tolerance must be between 0 and 180 degrees.");
