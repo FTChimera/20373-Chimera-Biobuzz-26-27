@@ -482,7 +482,7 @@ object Constants {
         // HiveBaseClearanceTest. The old centre control (76.75,
         // 70.75) overlapped the base by 3.4 in red / 2.8 in blue --
         // its centre line cleared, the body did not (2026-12-28).
-        @JvmField val northFlowerFromGarden = red(pose(94.0, 78.0))
+        @JvmField val northFlowerFromGarden = red(pose(76.75, 70.75))
         // Short hop north from the loading shoot pose: 1 in west of the
         // west hive base's east edge (49.75), 6 in north of its north edge
         // (94) -- tracks the hive in x, y unchanged with the hive's y.
@@ -494,7 +494,7 @@ object Constants {
         // (35, 125) overlapped the base by 1.8 in red / 0.9 in blue
         // even though its centre line stayed west of the base until
         // above it (2026-12-28).
-        @JvmField val gardenToLoading = red(pose(25.0, 125.0))
+        @JvmField val gardenToLoading = red(pose(35.0, 125.0))
         @JvmField val loadingToGarden = red(pose(50.0, 30.0))
         // Crossed flower returns: west flower up the west side then across
         // the top to the loading shoot pose (control x tracks the west
