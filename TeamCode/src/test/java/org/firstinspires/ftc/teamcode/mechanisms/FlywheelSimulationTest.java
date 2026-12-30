@@ -1,6 +1,9 @@
 package org.firstinspires.ftc.teamcode.mechanisms;
 
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.rmsftc.utils.AllianceColor;
@@ -172,6 +175,36 @@ public class FlywheelSimulationTest {
         rig.voltage(12);
         rig.step(400);
         rig.assertReady();
+    }
+
+    @Test public void shooterSweepsBatteryOncePerUpdateAndCompensatesAFreshPack() {
+        FakeDcMotorEx main = plantMotor();
+        FakeDcMotorEx counter = plantMotor();
+        FakeVoltageSensor battery = spy(new FakeVoltageSensor(14.5));
+        FakeHardwareMap hardware = hardwareMap();
+        hardware.register(Constants.Hardware.MAIN_SHOOTER_NAME, main);
+        hardware.register(Constants.Hardware.COUNTER_SHOOTER_NAME, counter);
+        hardware.register("battery", battery);
+        Shooter shooter = new Shooter(hardware, AllianceColor.RED, simulation.clock);
+        shooter.setVelocity(800, 700);
+
+        shooter.update();
+
+        // Both wheels compensate from one hub read (was one per wheel).
+        verify(battery, times(1)).getVoltage();
+        // 14.5 V (fresh pack) is above the 14.4 V window ceiling: clamped,
+        // not discarded for the 12 V nominal (~21% too much power).
+        for (SmartFlywheel wheel : new SmartFlywheel[]{shooter.mainMotor, shooter.counterRoller}) {
+            assertEquals(1 / 14.4, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+                    wheel.velocityController).getConstants().getNearController()).getAppliedVoltageScale(), 1e-12);
+        }
+
+        // A direct wheel update outside Shooter.update() still reads fresh.
+        battery.setVoltage(11.0);
+        shooter.mainMotor.update();
+        verify(battery, times(2)).getVoltage();
+        assertEquals(1 / 11.0, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+                shooter.mainMotor.velocityController).getConstants().getNearController()).getAppliedVoltageScale(), 1e-12);
     }
 
     @Test public void shooterRejectsStalledWheelThenRecoversAfterLoadAndStallRemoval() {

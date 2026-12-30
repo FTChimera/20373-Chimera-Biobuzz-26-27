@@ -21,7 +21,11 @@ public class DoubleFlywheelFullVelocityControllerTest {
     }
 
     @Test
-    public void fallsBackToNominalVoltageWhenMeasuredVoltageIsOutOfRange() {
+    public void clampsLowSagReadingToWindowFloorInsteadOfNominal() {
+        // 8.5 V is a real deep-sag reading, below the 9.0 V window floor
+        // (0.75 * 12). Clamped: divisor 9.0, so kV*target = 6 V -> 6/9.
+        // The old reject-to-nominal fallback divided by 12 (0.5), i.e.
+        // 29% less power exactly when the pack is weakest.
         DoubleFlywheelFullVelocityController controller =
                 new DoubleFlywheelFullVelocityController(constants(true));
         controller.setVoltageSupplier(() -> 8.5);
@@ -29,8 +33,39 @@ public class DoubleFlywheelFullVelocityControllerTest {
 
         controller.update(2.0, 0.02);
 
-        assertEquals(0.5, controller.getOutput(), EPSILON);
-        assertEquals(1.0 / 12.0, controller.getAppliedVoltageScale(), EPSILON);
+        assertEquals(6.0 / 9.0, controller.getOutput(), EPSILON);
+        assertEquals(1.0 / 9.0, controller.getAppliedVoltageScale(), EPSILON);
+    }
+
+    @Test
+    public void clampsFreshPackReadingToWindowCeilingInsteadOfNominal() {
+        // A fresh pack reads 14.5 V, above the 14.4 V ceiling (1.20 * 12).
+        // Clamped: divisor 14.4. The old fallback divided by 12 (0.5),
+        // 21% more voltage than the feedforward asked for.
+        DoubleFlywheelFullVelocityController controller =
+                new DoubleFlywheelFullVelocityController(constants(true));
+        controller.setVoltageSupplier(() -> 14.5);
+        controller.setTarget(2.0);
+
+        controller.update(2.0, 0.02);
+
+        assertEquals(6.0 / 14.4, controller.getOutput(), EPSILON);
+        assertEquals(1.0 / 14.4, controller.getAppliedVoltageScale(), EPSILON);
+    }
+
+    @Test
+    public void fallsBackToNominalVoltageWhenThereIsNoReading() {
+        for (double noReading : new double[]{Double.NaN, Double.POSITIVE_INFINITY, 0.0, -1.0}) {
+            DoubleFlywheelFullVelocityController controller =
+                    new DoubleFlywheelFullVelocityController(constants(true));
+            controller.setVoltageSupplier(() -> noReading);
+            controller.setTarget(2.0);
+
+            controller.update(2.0, 0.02);
+
+            assertEquals("reading " + noReading, 0.5, controller.getOutput(), EPSILON);
+            assertEquals("reading " + noReading, 1.0 / 12.0, controller.getAppliedVoltageScale(), EPSILON);
+        }
     }
 
     @Test
@@ -116,13 +151,24 @@ public class DoubleFlywheelFullVelocityControllerTest {
         atNominal.update(0.0, 0.02);
         assertEquals(0.10, atNominal.getOutput(), EPSILON);
 
-        // Implausible reading -> divisor = nominal -> scale exactly 1.
+        // No reading -> divisor = nominal -> scale exactly 1.
         DoubleFlywheelFullVelocityController fallback =
                 new DoubleFlywheelFullVelocityController(kpOnlyConstants(true));
-        fallback.setVoltageSupplier(() -> 8.5);
+        fallback.setVoltageSupplier(() -> Double.NaN);
         fallback.setTarget(100.0);
         fallback.update(0.0, 0.02);
         assertEquals(0.10, fallback.getOutput(), EPSILON);
+    }
+
+    @Test
+    public void feedbackScaleUsesTheClampedReading() {
+        // 8.5 V clamps to 9.0 V: feedback scale 12/9, not 1.0.
+        DoubleFlywheelFullVelocityController controller =
+                new DoubleFlywheelFullVelocityController(kpOnlyConstants(true));
+        controller.setVoltageSupplier(() -> 8.5);
+        controller.setTarget(100.0);
+        controller.update(0.0, 0.02);
+        assertEquals(0.10 * 12.0 / 9.0, controller.getOutput(), EPSILON);
     }
 
     @Test

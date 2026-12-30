@@ -18,12 +18,16 @@ package org.firstinspires.ftc.teamcode.util.control;
  * the feedforward voltage by the measured battery voltage each loop.
  * When it is false, {@code kS}/{@code kV}/{@code kA} are in power units
  * and are valid only near the battery voltage recorded during tuning.
- * {@code kP}/{@code kI}/{@code kD} are always in power units. The
- * controller must be given a voltage supplier for compensation to do
- * anything; with no supplier wired it is inert (scale 1.0), never an error.
- * {@code nominalVoltage} is used only for display/conversion, for the
- * no-reading fallback, and for sanity checks — never as the live divisor
- * when a measured reading exists.
+ * {@code kP}/{@code kI}/{@code kD} are always in power units, valid at
+ * {@code nominalVoltage}: with compensation on, feedback is scaled by
+ * {@code nominalVoltage / measured} so the volts commanded per unit
+ * error match tuning. The controller must be given a voltage supplier
+ * for compensation to track the battery; with no supplier (or no
+ * finite positive reading) it uses the nominal divisor, never an error.
+ * {@code nominalVoltage} is therefore the voltage the gains were tuned
+ * at (the autotuners paste the average voltage while tuning), the
+ * no-reading fallback divisor, and the centre of the clamp window
+ * {@code [0.75, 1.20] * nominal} applied to measured readings.
  *
  * <p>DRAFT ONLY — not yet applied to any repository. The 8-argument
  * constructor and field order are preserved from HEAD 31b4a45. The

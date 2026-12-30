@@ -30,6 +30,7 @@ import org.firstinspires.ftc.teamcode.robotDev.sim.SimHoldJitterMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimIntakeTransferMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimShooterStepMetricsTest;
 import org.firstinspires.ftc.teamcode.robotDev.sim.SimSotmAimMetricsTest;
+import org.firstinspires.ftc.teamcode.robotDev.customSW.TestRobotUtilMathGeomAndFeatureRegistrarTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.GardenSoloAutoSimulationTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.GardenSoloAutoPartnerSimulationTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.PathPlannerTestSimSimulationTest;
@@ -108,6 +109,7 @@ import org.junit.runners.Suite;
         SimShooterStepMetricsTest.class,
         SimHoldJitterMetricsTest.class,
         SimIntakeTransferMetricsTest.class,
+        TestRobotUtilMathGeomAndFeatureRegistrarTest.class,
         RobotParkingTest.class,
         SimFakesTest.class,
         VisionArducamTest.class,

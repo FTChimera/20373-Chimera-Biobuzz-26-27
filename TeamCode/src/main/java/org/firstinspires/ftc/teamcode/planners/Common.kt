@@ -842,11 +842,16 @@ object Constants {
             // band, this is the feed gate.
             const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 40
             const val UP_TO_SPEED_EXIT_TOLERANCE_TICKS_PER_SEC = 60
-            // From DoubleFlywheelFullVelocityController's plausibility window
-            // [0.75 * nominal, 1.20 * nominal].
+            // DoubleFlywheelFullVelocityController's compensation clamp
+            // window [0.75 * nominal, 1.20 * nominal] = [9.0, 14.4] V at
+            // 12 V: finite positive readings outside it are clamped to
+            // the bound (not discarded for nominal, which ran a fresh
+            // 14.5 V pack ~21% hot until 2026-12-29).
             const val MIN_VALID_COMPENSATION_RATIO = 0.75
             const val MAX_VALID_COMPENSATION_RATIO = 1.20
-            // CachedMotor cache interval in the SmartFlywheel constructor.
+            // CachedMotor power-change threshold (not a time interval,
+            // despite the name): writes are skipped when |delta power|
+            // is below this, unless the sign flips.
             const val MOTOR_CACHE_INTERVAL_S = 0.005
             // Breakaway floor (2026-12-28, raised 2026-12-29): while
             // a wheel is below this fraction of a nonzero velocity

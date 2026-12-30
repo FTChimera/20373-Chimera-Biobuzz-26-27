@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.mechanisms;
 import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import com.rmsftc.utils.AllianceColor;
 import com.rmsftc.utils.Clock;
@@ -100,11 +101,12 @@ public class Shooter {
 
     public Shooter(HardwareMap hardwareMap, AllianceColor color, Clock clock) {
         this.color = color;
+        voltageSensors = hardwareMap.voltageSensor;
         mainMotor = new SmartFlywheel(
                 hardwareMap.get(DcMotorEx.class, Constants.Hardware.MAIN_SHOOTER_NAME),
                 velocityController(mainConstants, clock),
                 new SmartFlywheel.Params(Constants.Shooter.SmartFlywheel.TICKS_PER_REV, 1),
-                hardwareMap.voltageSensor
+                this::batteryVoltageForCompensation
         );
         mainMotor.motor.setDirection(Direction.FORWARD.toMotor());
         mainMotor.motor.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
@@ -113,7 +115,7 @@ public class Shooter {
                 hardwareMap.get(DcMotorEx.class, Constants.Hardware.COUNTER_SHOOTER_NAME),
                 velocityController(counterConstants, clock),
                 new SmartFlywheel.Params(Constants.Shooter.SmartFlywheel.TICKS_PER_REV, 1),
-                hardwareMap.voltageSensor
+                this::batteryVoltageForCompensation
         );
         counterRoller.motor.setDirection(Direction.REVERSE.toMotor());
         counterRoller.motor.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
@@ -254,8 +256,36 @@ public class Shooter {
     }
 
     public void update() {
-        mainMotor.update();
-        counterRoller.update();
+        sharingLoopVoltage = true;
+        loopVoltageRead = false;
+        try {
+            mainMotor.update();
+            counterRoller.update();
+        } finally {
+            sharingLoopVoltage = false;
+            loopVoltageRead = false;
+        }
+    }
+
+    // Hub battery sensors (LynxGetADC, not bulk cached: each read is its
+    // own hub transaction). Within one update() both wheels share a
+    // single sweep -- they run microseconds apart on the same pack, so a
+    // second sweep only lengthens the loop. Outside update() (a direct
+    // wheel update) every call reads fresh, as before.
+    private final Iterable<VoltageSensor> voltageSensors;
+    private boolean sharingLoopVoltage = false;
+    private boolean loopVoltageRead = false;
+    private double loopVoltage = Double.NaN;
+
+    private double batteryVoltageForCompensation() {
+        if (!sharingLoopVoltage) {
+            return SmartFlywheel.selectCompensationVoltage(voltageSensors);
+        }
+        if (!loopVoltageRead) {
+            loopVoltage = SmartFlywheel.selectCompensationVoltage(voltageSensors);
+            loopVoltageRead = true;
+        }
+        return loopVoltage;
     }
 
     public String getDebugString() {

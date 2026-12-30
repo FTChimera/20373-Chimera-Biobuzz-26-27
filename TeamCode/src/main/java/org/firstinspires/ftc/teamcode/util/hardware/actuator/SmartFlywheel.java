@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.util.control.Controller;
 import org.firstinspires.ftc.teamcode.util.control.DoubleCompositeController;
 import org.firstinspires.ftc.teamcode.util.control.DoubleFlywheelFullVelocityController;
 
+import java.util.function.DoubleSupplier;
 import java.util.function.DoubleUnaryOperator;
 
 public class SmartFlywheel {
@@ -22,18 +23,32 @@ public class SmartFlywheel {
     public Params params;
 
     public SmartFlywheel(@NonNull DcMotorEx dcMotorEx, @NonNull Controller<Double, Double, Double> velocityController, @NonNull Params params) {
-        this(dcMotorEx, velocityController, params, null);
+        this(dcMotorEx, velocityController, params, (Iterable<VoltageSensor>) null);
     }
 
     public SmartFlywheel(@NonNull DcMotorEx dcMotorEx,
                          @NonNull Controller<Double, Double, Double> velocityController,
                          @NonNull Params params,
                          Iterable<VoltageSensor> voltageSensors) {
+        this(dcMotorEx, velocityController, params,
+                (DoubleSupplier) () -> selectCompensationVoltage(voltageSensors));
+    }
+
+    /**
+     * As above, with the battery voltage source given directly (NaN when
+     * there is no reading). Shooter uses this to share one hub voltage
+     * sweep per loop between both flywheels instead of each wheel reading
+     * every hub sensor itself.
+     */
+    public SmartFlywheel(@NonNull DcMotorEx dcMotorEx,
+                         @NonNull Controller<Double, Double, Double> velocityController,
+                         @NonNull Params params,
+                         @NonNull DoubleSupplier batteryVoltage) {
         motor = new CachedMotor(dcMotorEx, Constants.Shooter.SmartFlywheel.MOTOR_CACHE_INTERVAL_S);
         this.velocityController = velocityController;
         this.params = params;
         setUpMotor();
-        attachVoltageCompensationIfSupported(voltageSensors);
+        attachVoltageCompensationIfSupported(batteryVoltage);
     }
 
     private void setUpMotor() {
@@ -133,17 +148,12 @@ public class SmartFlywheel {
     public double getTicksPerSecond() {return motor.raw().getVelocity();}
     public double getRPM() {return params.convertToRPM(getTicksPerSecond());}
 
-    private void attachVoltageCompensationIfSupported(Iterable<VoltageSensor> voltageSensors) {
+    private void attachVoltageCompensationIfSupported(DoubleSupplier batteryVoltage) {
         DoubleFlywheelFullVelocityController flywheelController = flywheelVelocityController();
         if (flywheelController == null) {
             return;
         }
-        flywheelController.setVoltageSupplier(() ->
-                selectCompensationVoltage(
-                        voltageSensors,
-                        flywheelController.getConstants().nominalVoltage
-                )
-        );
+        flywheelController.setVoltageSupplier(batteryVoltage);
     }
 
     /**
@@ -166,22 +176,27 @@ public class SmartFlywheel {
         return null;
     }
 
-    static double selectCompensationVoltage(Iterable<VoltageSensor> voltageSensors, double nominalVoltage) {
-        if (!Double.isFinite(nominalVoltage) || nominalVoltage <= 0.0) {
-            throw new IllegalArgumentException("Nominal voltage must be finite and > 0.");
-        }
+    /**
+     * Lowest finite, positive reading across the hub voltage sensors
+     * (same pack, so the lowest is the most conservative), or NaN when
+     * there is none. Not filtered by the compensation window: the
+     * controller clamps the reading into its window, so a real 14.5 V
+     * fresh-pack or 8.5 V sag reading still compensates (as 14.4 V /
+     * 9.0 V at 12 V nominal) instead of being discarded. Non-finite
+     * (ftcsim reports Infinity) and zero/negative readings mean "no
+     * data" and are skipped.
+     */
+    public static double selectCompensationVoltage(Iterable<VoltageSensor> voltageSensors) {
         if (voltageSensors == null) {
             return Double.NaN;
         }
         double minVoltage = Double.NaN;
-        double minValidVoltage = nominalVoltage * Constants.Shooter.SmartFlywheel.MIN_VALID_COMPENSATION_RATIO;
-        double maxValidVoltage = nominalVoltage * Constants.Shooter.SmartFlywheel.MAX_VALID_COMPENSATION_RATIO;
         for (VoltageSensor sensor : voltageSensors) {
             if (sensor == null) {
                 continue;
             }
             double voltage = sensor.getVoltage();
-            if (!Double.isFinite(voltage) || voltage < minValidVoltage || voltage > maxValidVoltage) {
+            if (!Double.isFinite(voltage) || voltage <= 0.0) {
                 continue;
             }
             if (Double.isNaN(minVoltage) || voltage < minVoltage) {

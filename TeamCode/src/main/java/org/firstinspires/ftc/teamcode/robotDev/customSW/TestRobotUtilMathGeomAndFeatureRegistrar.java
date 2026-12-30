@@ -28,7 +28,7 @@ public class TestRobotUtilMathGeomAndFeatureRegistrar extends OpMode {
     HardwareMap.DeviceMapping<VoltageSensor> voltageSensors;
     public double getBatteryVoltage() {
         double cur=System.currentTimeMillis();
-        if (lastBatteryTime-cur < CACHE_MS && !Double.isNaN(lastVolt)) {
+        if (cur - lastBatteryTime < CACHE_MS && !Double.isNaN(lastVolt)) {
             return lastVolt;
         }
         lastBatteryTime=cur;
