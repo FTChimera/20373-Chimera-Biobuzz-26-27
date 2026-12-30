@@ -266,6 +266,9 @@ public class Shooter {
                 + " counter=" + counterRoller.motor.raw().getPower()
                 + "\n Controller Power: main=" + mainMotor.velocityController.getOutput()
                 + " counter=" + counterRoller.velocityController.getOutput()
+                + "\n Applied Power (after breakaway floor): main=" + mainMotor.lastAppliedPower
+                + " counter=" + counterRoller.lastAppliedPower
+                + "\n USE SOTM=" + useSotm.get()
                 + "\n Velocity Control: main=" + mainMotor.runningToVelocity
                 + " counter=" + counterRoller.runningToVelocity
                 + "\n Shot Calculator=" + shotCalculator.getClass().getSimpleName()

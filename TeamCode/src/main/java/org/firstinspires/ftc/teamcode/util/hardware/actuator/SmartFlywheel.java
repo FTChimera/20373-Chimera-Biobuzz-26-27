@@ -78,13 +78,22 @@ public class SmartFlywheel {
         }
     }
 
+    /** Power most recently commanded to the motor, after the
+     * breakaway floor. Telemetry: distinguishes "controller asked
+     * small" from "floor applied full and the wheel still stalled". */
+    public double lastAppliedPower = 0.0;
+
     public void update() {
         if (runningToVelocity) {
             double velocity = motor.raw().getVelocity();
             velocityController.update(velocity);
-            motor.setPower(breakawayFlooredPower(
-                    velocityController.getOutput(), velocity, targetTicksPerSecond));
-        } else {motor.setPower(targetPower);}
+            lastAppliedPower = breakawayFlooredPower(
+                    velocityController.getOutput(), velocity, targetTicksPerSecond);
+            motor.setPower(lastAppliedPower);
+        } else {
+            lastAppliedPower = targetPower;
+            motor.setPower(targetPower);
+        }
     }
 
     /**
@@ -102,13 +111,18 @@ public class SmartFlywheel {
      */
     static double breakawayFlooredPower(double output, double velocity,
                                         double targetTicksPerSecond) {
-        if (targetTicksPerSecond > 0.0
-                && velocity < Constants.Shooter.SmartFlywheel.BREAKAWAY_UNTIL_FRACTION
-                        * targetTicksPerSecond
-                && output < Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER) {
+        // NaN output must not reach CachedMotor: it silently ignores
+        // NaN/Infinity power, leaving whatever small power was last
+        // written applied forever. A NaN velocity reading likewise
+        // cannot prove the wheel is spinning, so it floors too.
+        boolean belowSpinUp = !Double.isFinite(velocity)
+                || velocity < Constants.Shooter.SmartFlywheel.BREAKAWAY_UNTIL_FRACTION
+                        * targetTicksPerSecond;
+        if (targetTicksPerSecond > 0.0 && belowSpinUp
+                && !(output >= Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER)) {
             return Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER;
         }
-        return output;
+        return Double.isFinite(output) ? output : 0.0;
     }
 
     public Direction getDirection() {

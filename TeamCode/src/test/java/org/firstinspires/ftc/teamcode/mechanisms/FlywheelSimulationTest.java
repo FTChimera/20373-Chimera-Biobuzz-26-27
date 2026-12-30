@@ -409,8 +409,9 @@ public class FlywheelSimulationTest {
     @Test public void breakawayFloorSpinsUpFromRestWithLowControllerOutput() {
         // Controller that only ever asks for 0.1 power -- under static
         // friction, the 2026-12-28 auto symptom. The floor must lift
-        // applied power while the wheel is below half target, then
-        // hand control back above it.
+        // applied power to full while the wheel is below 85% of
+        // target (0.65 below half still stalled at normal voltage,
+        // 2026-12-29), then hand control back above it.
         FakeDcMotorEx motor = plantMotor();
         Controller<Double, Double, Double> weak = new Controller<Double, Double, Double>() {
             private Double target;
@@ -429,17 +430,43 @@ public class FlywheelSimulationTest {
                 Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER,
                 motor.getPower(), 1e-9);
         // Spin the plant up under the floored power.
-        for (int i = 0; i < 100 && motor.getVelocity() < 400; i++) {
+        for (int i = 0; i < 200 && motor.getVelocity() < 680; i++) {
             motor.advance(0.02);
             wheel.update();
         }
-        assertTrue("wheel breaks away and spins up", motor.getVelocity() >= 400);
+        assertTrue("wheel breaks away and spins up", motor.getVelocity() >= 680);
         wheel.update();
-        assertEquals("above half target the controller output passes through",
+        assertEquals("above 85% of target the controller output passes through",
                 0.1, motor.getPower(), 1e-9);
         wheel.setVelocity(0);
         wheel.update();
         assertEquals("target 0 never floors", 0.1, motor.getPower(), 1e-9);
+    }
+
+    @Test public void nanControllerOutputFloorsInsteadOfStickingSmallPower() {
+        // CachedMotor silently ignores NaN power, so a NaN controller
+        // output would leave the last small power applied forever.
+        FakeDcMotorEx motor = plantMotor();
+        Controller<Double, Double, Double> nan = new Controller<Double, Double, Double>() {
+            private Double target;
+            @Override public void update(Double state) { }
+            @Override public void reset() { }
+            @Override public void setTarget(Double target) { this.target = target; }
+            @Override public Double getTarget() { return target; }
+            @Override public Double getOutput() { return Double.NaN; }
+            @Override public boolean atTarget() { return false; }
+        };
+        SmartFlywheel wheel = new SmartFlywheel(motor, nan,
+                new SmartFlywheel.Params(28, 1));
+        wheel.setVelocity(800);
+        wheel.update();
+        assertEquals("NaN output floors to full spin-up power",
+                Constants.Shooter.SmartFlywheel.BREAKAWAY_MIN_POWER,
+                motor.getPower(), 1e-9);
+        wheel.setVelocity(0);
+        wheel.update();
+        assertEquals("NaN output at target 0 commands 0, never NaN",
+                0.0, motor.getPower(), 1e-9);
     }
 
     @Test public void shooterSpinUpFromRestReachesShotTargets() {

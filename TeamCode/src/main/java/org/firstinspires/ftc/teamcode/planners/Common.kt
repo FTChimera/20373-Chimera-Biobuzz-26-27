@@ -848,17 +848,24 @@ object Constants {
             const val MAX_VALID_COMPENSATION_RATIO = 1.20
             // CachedMotor cache interval in the SmartFlywheel constructor.
             const val MOTOR_CACHE_INTERVAL_S = 0.005
-            // Breakaway floor (2026-12-28): while a wheel is still
-            // below this fraction of a nonzero velocity target, motor
-            // power never drops below BREAKAWAY_MIN_POWER, so a
-            // controller output too small to beat static friction
-            // (counter kS alone is 3.15 V, ~0.26 power at 12 V; the
-            // main kS fit, 0.14 V, is implausibly low) cannot leave
-            // the wheel stalled at rest with power applied. Above
-            // the fraction the controller output passes through
-            // unchanged; target 0 never floors.
-            const val BREAKAWAY_MIN_POWER = 0.65
-            const val BREAKAWAY_UNTIL_FRACTION = 0.5
+            // Breakaway floor (2026-12-28, raised 2026-12-29): while
+            // a wheel is below this fraction of a nonzero velocity
+            // target, motor power is full. The first floor, 0.65
+            // below half target, still left the wheel stalled in
+            // auto at normal battery voltage -- it only spun up on
+            // a 14.5 V battery -- so breakaway torque at ~13 V
+            // needs more than 0.65 power (8.5 V effective) against
+            // this shooter's static friction, whatever the
+            // controller asks for. Voltage compensation is not the
+            // lever: nominal is 12.0 V, so at 13 V it scales
+            // feedback by only 12/13 and feedforward volts by 1/13.
+            // Full power until 85% of target is plain bang-bang
+            // spin-up; the near controller takes over for the last
+            // 15% (~110 ticks/sec at shot targets) so it can settle
+            // without a full-power overshoot through the feed gate.
+            // Target 0 never floors.
+            const val BREAKAWAY_MIN_POWER = 1.0
+            const val BREAKAWAY_UNTIL_FRACTION = 0.85
         }
 
         object ShotCalc {
