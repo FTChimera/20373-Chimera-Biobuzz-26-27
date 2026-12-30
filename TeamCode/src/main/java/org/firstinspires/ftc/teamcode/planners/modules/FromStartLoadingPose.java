@@ -10,6 +10,7 @@ import com.rmsftc.cmd1.cmd.Commands;
 import static org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands.follow;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
+import org.firstinspires.ftc.teamcode.planners.CommonKt;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.Constants;
@@ -54,7 +55,14 @@ public class FromStartLoadingPose {
 
         @Override
         protected void buildPaths() {
-            pathToShoot = Paths.line(startPose, Constants.ShootPoses.loading).linear(startPose, Constants.ShootPoses.loading);
+            // Curve bowing south through loadingStartToShoot, not a
+            // straight line: from the corner start (9, 130, 0) the
+            // straight drive's rotating body clipped the north
+            // flower (2026-12-29). Heading still blends linearly
+            // start -> loading over the whole path, as before.
+            pathToShoot = Paths
+                    .curve(startPose, Constants.PathPoses.loadingStartToShoot, Constants.ShootPoses.loading)
+                    .heading(CommonKt.linearHeadingBlend(startPose.heading(), Constants.ShootPoses.loading.heading(), 1.0));
         }
 
         @NonNull

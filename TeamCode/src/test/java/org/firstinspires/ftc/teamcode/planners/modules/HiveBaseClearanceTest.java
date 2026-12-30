@@ -103,6 +103,51 @@ public class HiveBaseClearanceTest {
                 + "\nfull table:\n" + table, failures.isEmpty());
     }
 
+    /**
+     * Loading-start preload approach (corner start to loading
+     * shoot) must clear the alliance flower and both hive bases
+     * with the whole body: the straight line clipped the north
+     * flower, so the path curves south through
+     * Constants.PathPoses.loadingStartToShoot (2026-12-29).
+     */
+    @Test
+    public void loadingStartPreloadPathClearsFlowerAndHiveBases() {
+        Geometry westBase = Field.geometryFactory.createPolygon(
+                Constants.FieldCoordinates.westHiveBase());
+        Geometry eastBase = Field.geometryFactory.createPolygon(
+                Constants.FieldCoordinates.eastHiveBase());
+        for (AllianceColor color : new AllianceColor[]{
+                AllianceColor.RED, AllianceColor.BLUE}) {
+            CommonKt.init(color);
+            Field field = new Field(color, 17, 17);
+            Geometry flower = Field.geometryFactory.createPolygon(
+                    color == AllianceColor.RED
+                            ? Constants.FieldCoordinates.northFlower()
+                            : Constants.FieldCoordinates.southFlower());
+            FromStartLoadingPose.ShootPreloads leg =
+                    new FromStartLoadingPose.ShootPreloads(robot);
+            leg.preparePaths(Constants.StartPoses.loadingArea);
+            double worstFlower = Double.MAX_VALUE;
+            double worstBase = Double.MAX_VALUE;
+            for (int sample = 0; sample <= SAMPLES; sample++) {
+                double t = (double) sample / SAMPLES;
+                Pose pose = Pose.fromPedro(leg.pathToShoot.get(t));
+                Geometry body = field.createRobotGeom(pose);
+                worstFlower = Math.min(worstFlower,
+                        signedClearance(body, flower));
+                worstBase = Math.min(worstBase, Math.min(
+                        signedClearance(body, westBase),
+                        signedClearance(body, eastBase)));
+            }
+            assertTrue(color + " loading-start path flower clearance "
+                    + worstFlower + " in below " + MIN_CLEARANCE_IN,
+                    worstFlower >= MIN_CLEARANCE_IN);
+            assertTrue(color + " loading-start path hive-base clearance "
+                    + worstBase + " in below " + MIN_CLEARANCE_IN,
+                    worstBase >= MIN_CLEARANCE_IN);
+        }
+    }
+
     /** Returns {signedClearance, t, x, y, headingRad} at the worst sample. */
     private static double[] minClearance(Path path, Field field,
                                          Geometry westBase, Geometry eastBase) {
