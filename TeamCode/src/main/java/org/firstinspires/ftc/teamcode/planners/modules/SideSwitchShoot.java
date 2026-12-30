@@ -673,17 +673,22 @@ public final class SideSwitchShoot {
         protected Command buildCommand() {
             requireSelectedDelegate();
             return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepDeployTValue, () -> robot.intake.setDeployed(true))),
+                    // Deployer stays STOWED for partner preloads
+                    // (2026-12-29, Shlok): only flower legs deploy.
+                    Commands.runOnce(() -> {
+                        robot.intake.setFullPower();
+                        robot.intake.setDeployed(false);
+                    }),
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepStowTValue, () -> robot.intake.setDeployed(false))),
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> delegate.back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     TreeShooterCommands.shoot(robot, state, intendedSide, TreeState.IntakeArea.LOADING_PRELOADS))
                     // Interrupt cleanup like the flower legs, plus
                     // stopping the intake: park can cancel this leg
-                    // mid-sweep with the deployer down and the
-                    // intake at full power, and releasing only the
+                    // mid-sweep with the intake at full power, and
+                    // releasing only the
                     // camera left both running into the park drive
                     // (auto review e9d0485, finding 12).
                     .finallyDo(() -> {

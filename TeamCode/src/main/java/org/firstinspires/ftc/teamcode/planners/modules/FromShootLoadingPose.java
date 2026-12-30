@@ -268,12 +268,19 @@ public class FromShootLoadingPose {
             // an unbounded follow() would hang the whole auto on a wedged
             // robot until the 5 s park window.
             return Commands.sequence(
-                    Commands.runOnce(robot.intake::setFullPower),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepDeployTValue, () -> robot.intake.setDeployed(true))),
+                    // Deployer stays STOWED for partner preloads
+                    // (2026-12-29, Shlok): only flower legs deploy
+                    // the ramp. Explicit stow at leg start in case
+                    // a preceding flower leg was interrupted.
+                    Commands.runOnce(() -> {
+                        robot.intake.setFullPower();
+                        robot.intake.setDeployed(false);
+                    }),
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> toSweepStart, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     DrivetrainCommands.followWithTimeout(robot, toString(), () -> sweep, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     new WaitCommand(Constants.Timings.gardenIntakeTimeMs, robot.clock),
                     ShooterCommands.warmUpArducam(robot),
-                    Commands.parallel(DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock), DrivetrainCommands.runAtCompletion(robot, Constants.Values.partnerSweepStowTValue, () -> robot.intake.setDeployed(false))),
+                    DrivetrainCommands.followWithTimeout(robot, toString(), () -> back, Constants.Timings.gardenIntakeTimeoutMs, robot.clock),
                     ShooterCommands.waitForHiveLineup(robot, lineupState()),
                     ShooterCommands.shootAllPollen(robot)
             // Same interrupt cleanup as the side-switch partner

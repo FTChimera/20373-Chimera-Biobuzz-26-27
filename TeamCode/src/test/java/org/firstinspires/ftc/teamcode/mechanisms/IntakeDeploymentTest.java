@@ -31,6 +31,28 @@ public class IntakeDeploymentTest {
     }
 
     @Test
+    public void updateReassertsDeployerPositionEveryLoop() {
+        // Auto commands the deployer once from a scheduler-tick
+        // runOnce; update() must keep writing the commanded
+        // position so one lost write cannot leave the ramp
+        // stowed for a whole flower leg (2026-12-29).
+        double[] servoPosition = {0};
+        Intake intake = intake(servoPosition, new double[]{0});
+        intake.setDeployed(true);
+        double deployed = Constants.Intake.Deployer.DEPLOYED_POSITION
+                + Constants.Intake.Deployer.TRANSLATION_FACTOR;
+        assertEquals(deployed, servoPosition[0], 1e-9);
+        servoPosition[0] = 0.999; // lost/overwritten write
+        intake.update();
+        assertEquals(deployed, servoPosition[0], 1e-9);
+        intake.setDeployed(false);
+        servoPosition[0] = 0.001;
+        intake.update();
+        assertEquals(Constants.Intake.Deployer.STOWED_POSITION
+                + Constants.Intake.Deployer.TRANSLATION_FACTOR, servoPosition[0], 1e-9);
+    }
+
+    @Test
     public void emergencyStopClearsEjectAndStowsWithoutAnotherLoop() {
         double[] motorPower = {0};
         Intake intake = intake(new double[]{0}, motorPower);

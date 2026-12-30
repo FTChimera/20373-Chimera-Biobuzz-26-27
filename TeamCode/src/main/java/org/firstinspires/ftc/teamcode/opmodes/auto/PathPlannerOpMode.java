@@ -194,6 +194,8 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         }
         robot.telemetry.addData("Deployer commanded",
                 robot.intake.isDeployed() ? "DEPLOYED" : "STOWED");
+        robot.telemetry.addData("Deployer servo position", "%.4f",
+                robot.intake.deployerServoReportedPosition());
         if (state.controlPathAborted()) {
             robot.telemetry.addData("Tree control-path failure (latched)", state.controlPathFailure());
             robot.telemetry.addData("Tree state position (latched)", state.position());

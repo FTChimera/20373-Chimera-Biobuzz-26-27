@@ -366,12 +366,9 @@ object Constants {
         // inside it, and a hard deadline ends the jiggle at this
         // bound even mid-swing.
         const val flowerJiggleMaxMs = 1200
-        // Partner-preload sweep deployer timing, separate leaves so
-        // the flower retiming above does not move the sweep: deploy
-        // early on the approach (fully down before the sweep),
-        // stow midway on the return (clear of the row).
-        const val partnerSweepDeployTValue = 0.1
-        const val partnerSweepStowTValue = 0.5
+        // No partner-preload deployer timing: the deployer stays
+        // stowed for the partner sweep (2026-12-29, Shlok); only
+        // flower legs deploy the ramp.
     }
 
     object Hardware {
