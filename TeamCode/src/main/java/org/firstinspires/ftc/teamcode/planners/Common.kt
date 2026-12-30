@@ -454,7 +454,7 @@ object Constants {
         // the aim bearing from this pose (goal directly south), so
         // it stays: the review's 275.6 deg aim was measured at a
         // displaced early-stop pose, not at this pose.
-        @JvmField val loading = red(pose(58.75, 120.0, -90.0))
+        @JvmField val loading = red(pose(58.75, 115.0, -90.0))
 
         fun init(color: AllianceColor) {
             garden.setAllianceColor(color)
@@ -469,7 +469,7 @@ object Constants {
         // Headings here go through pose() (degrees), never raw radians.
         // Flower approach / return controls:
         @JvmField val westFlowerFromGarden = red(pose(36.0, 36.0))
-        @JvmField val westFlowerFromLoading = red(pose(22.0, 118.0))
+        @JvmField val westFlowerFromLoading = red(pose(50.0, 118.0))
         @JvmField val westFlowerReturn = red(pose(36.0, 30.0))
         // Well east of the corridor centre (70.75), so the curve
         // bows east and the 17x17 body clears the west hive base's
@@ -512,7 +512,7 @@ object Constants {
         // the top, then down the west side to the garden intake end. The
         // control x tracks the west flower intake x; y keeps the curve
         // north of the hive base until it is west of it.
-        @JvmField val gardenFromLoading = red(pose(16.0, 114.0))
+        @JvmField val gardenFromLoading = red(pose(25.0, 114.0))
         // Under-hive corridor waypoints for the tree auto's side switch: a
         // straight line between them passes under the west hive base
         // (x 43.75..49.75, y 50..94) with ~2 in of body clearance and stays west
@@ -888,14 +888,14 @@ object Constants {
             // @JvmField so Java call sites can use them directly.
             @JvmField val shooterMap = listOf(
                 TableShotCalc.TableEntry(36.9, 760.0),
-                TableShotCalc.TableEntry(49.5, 780.0),
+                TableShotCalc.TableEntry(53.5, 780.0),
                 TableShotCalc.TableEntry(59.6, 800.0),
                 TableShotCalc.TableEntry(69.5, 880.0),
                 TableShotCalc.TableEntry(72.5, 900.0)
             )
             @JvmField val counterRollerMap = listOf(
                 TableShotCalc.TableEntry(30.0, 600.0),
-                TableShotCalc.TableEntry(49.0, 680.0),
+                TableShotCalc.TableEntry(53.0, 680.0),
                 TableShotCalc.TableEntry(60.0, 820.0),
                 TableShotCalc.TableEntry(69.5, 840.0),
                 TableShotCalc.TableEntry(72.5, 860.0)
