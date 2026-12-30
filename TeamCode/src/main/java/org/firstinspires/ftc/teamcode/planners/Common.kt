@@ -1235,6 +1235,14 @@ object Constants {
             const val HEADING_STEP_DEG = 1
             const val HEADING_MAX_DEG = 10
         }
+
+        // MainTeleOp stop with at most this much of the 2:00 TeleOp timer
+        // left (timer starts at START) ends the match: OpModeStorage.endMatch
+        // resets alliance to RED and pose to the garden start. An earlier stop
+        // (wrong TeleOp INIT'd, crash/disconnect restart) keeps the alliance
+        // and saves the pose so the re-INIT resumes the match; a stop before
+        // START changes nothing. Covers a START pressed late by this much.
+        const val END_MATCH_WINDOW_SEC = 10.0
     }
 
     /**

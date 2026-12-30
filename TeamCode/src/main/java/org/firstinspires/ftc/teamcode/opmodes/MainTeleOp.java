@@ -323,10 +323,25 @@ public class MainTeleOp extends ArchitecturalOpMode {
                 }
             }
         } finally {
-            // Match over (teleop ended): phase back to OFF, pose +
-            // alliance back to normal (match mode untouched). The end
-            // pose is NOT saved — the next match
-            // starts from the start pose, not from where teleop ended.
+            recordStopInStorage();
+        }
+    }
+
+    /**
+     * Match over (TeleOp ran to its end): phase back to OFF, pose +
+     * alliance back to normal (match mode untouched); the end pose is not
+     * saved, the next match starts from its start pose. Any other stop is
+     * not the end of the match: before START (wrong TeleOp INIT'd, re-INIT)
+     * storage is untouched, and mid-match (crash, disconnect, restart) the
+     * alliance is kept and the pose saved. Resetting to RED there reversed
+     * field-centric drive for BLUE and aimed/parked on the wrong side after
+     * the re-INIT.
+     */
+    private void recordStopInStorage() {
+        if (!started) return;
+        if (robot.opModeTimeRemaining() > Constants.TeleOp.END_MATCH_WINDOW_SEC) {
+            OpModeStorage.setEndVals(robot.getPose());
+        } else {
             OpModeStorage.endMatch();
         }
     }

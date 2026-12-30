@@ -204,9 +204,44 @@ public class MatchOpModeSimulationTest {
             assertTrue("Eject must reverse the transfer", rig.transferTransitions().stream().anyMatch(p -> p < 0));
             assertTrue("Real shooter controller must write power", rig.mainShooter.getPowerHistory().stream().anyMatch(p -> p > 0));
             assertTrue("Reverse input must reach flywheel", rig.mainShooter.getPowerHistory().stream().anyMatch(p -> p < 0));
-            assertFalse("TeleOp endMatch clears initialized", OpModeStorage.initialized.get());
+            // Stopped ~8 s into the 2:00 timer: not the end of the match.
+            assertEquals("Mid-match stop keeps the alliance for the re-INIT",
+                    AllianceColor.BLUE, OpModeStorage.allianceColor.get());
+            assertTrue("Mid-match stop saves the pose", OpModeStorage.initialized.get());
+            Pose saved = OpModeStorage.pose.get();
+            Pose end = rig.robot.getPose();
+            assertEquals(end.x(), saved.x(), 1e-9);
+            assertEquals(end.y(), saved.y(), 1e-9);
+            assertEquals(end.heading(), saved.heading(), 1e-9);
             assertStopped(rig);
             assertFalse(telemetry.updates().isEmpty());
+        }
+    }
+
+    @Test public void teleOpStoppedDuringInitLeavesStoredMatchUntouched() throws Exception {
+        // Wrong TeleOp INIT'd after auto (one vs two controllers), then
+        // switched: the stop before START used to endMatch() and the real
+        // TeleOp INIT'd as RED from the garden start pose.
+        configureMatch();
+        Pose autoEnd = new Pose(36, 36, Math.PI / 2);
+        OpModeStorage.setEndVals(autoEnd);
+        OpModeStorage.matchState.set(OpModeStorage.MatchState.AUTO);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            OpModeRunner.Result result = runner(new TeleOpExample(rig), rig, new RecordingTelemetry())
+                    .startAfterTicks(50).stopAfterTicks(10).run();
+            assertEquals(OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
+            assertStopped(rig);
+        }
+        assertEquals(AllianceColor.BLUE, OpModeStorage.allianceColor.get());
+        assertSame(autoEnd, OpModeStorage.pose.get());
+        assertTrue(OpModeStorage.initialized.get());
+        assertEquals(OpModeStorage.MatchState.AUTO, OpModeStorage.matchState.get());
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            runner(new TeleOpExample(rig), rig, new RecordingTelemetry())
+                    .startAfterTicks(50).stopAfterTicks(10).run();
+            assertEquals(AllianceColor.BLUE, rig.robot.allianceColor);
+            assertEquals(autoEnd.x(), rig.robot.getPose().x(), 1e-9);
+            assertEquals(autoEnd.y(), rig.robot.getPose().y(), 1e-9);
         }
     }
 
@@ -230,6 +265,10 @@ public class MatchOpModeSimulationTest {
                             + rig.robot.getOpModeTimeSeconds(),
                     rig.robot.getOpModeTimeSeconds() > 120);
             assertStopped(rig);
+            assertEquals("Full-length TeleOp ends the match", OpModeStorage.MatchState.OFF,
+                    OpModeStorage.matchState.get());
+            assertEquals(AllianceColor.RED, OpModeStorage.allianceColor.get());
+            assertFalse(OpModeStorage.initialized.get());
         }
     }
 

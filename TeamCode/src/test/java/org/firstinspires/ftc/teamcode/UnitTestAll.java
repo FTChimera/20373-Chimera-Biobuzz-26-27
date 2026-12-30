@@ -72,6 +72,7 @@ import org.firstinspires.ftc.teamcode.pedro.FollowerReadinessTest;
 import org.firstinspires.ftc.teamcode.testing.FtcSimulationRuleTest;
 import org.firstinspires.ftc.teamcode.mechanisms.IntakeDeploymentTest;
 import org.firstinspires.ftc.teamcode.opmodes.MainTeleOpTest;
+import org.firstinspires.ftc.teamcode.mechanisms.LightsTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.MatchOpModeSimulationTest;
 import org.firstinspires.ftc.teamcode.testing.OpModeRunnerTest;
 import org.firstinspires.ftc.teamcode.planners.ParkPosesTest;
@@ -172,6 +173,7 @@ import org.junit.runners.Suite;
         FtcSimulationRuleTest.class,
         IntakeDeploymentTest.class,
         MainTeleOpTest.class,
+        LightsTest.class,
         MatchOpModeSimulationTest.class,
         OpModeRunnerTest.class,
         ParkPosesTest.class,

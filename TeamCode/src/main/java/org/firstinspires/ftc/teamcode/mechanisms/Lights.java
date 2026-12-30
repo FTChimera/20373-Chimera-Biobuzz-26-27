@@ -114,11 +114,18 @@ public class Lights {
         displayTeamColor();
     }
 
+    /**
+     * Expires the event animation; no other Prism traffic. The Prism runs
+     * its layers on-device and every write path here already sends its
+     * animation once (insertAndUpdateAnimation / artboard load / clear).
+     * Re-sending every slot each loop (updateAllAnimations) was 4-9
+     * blocking I2C writes per loop for the rest of the match after the
+     * first driver event, since the transparent event slot is never nulled.
+     */
     public void update() {
         if (eventActive && System.currentTimeMillis() >= eventEndTimeMs) {
             clearEventAnimation();
         }
-        prism.updateAllAnimations();
     }
 
     // ---- Base status (artboards) ----
