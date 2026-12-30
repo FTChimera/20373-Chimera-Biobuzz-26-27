@@ -54,12 +54,23 @@ public class Intake {
     /** Sets the deployable ramp: true = deployed (ramp down), false = stowed. */
     public void setDeployed(boolean deployed) {
         this.deployed = deployed;
+        deployer.setPosition(deployerServoPosition());
+    }
+
+    private double deployerServoPosition() {
         double basePosition = deployed ? Constants.Intake.Deployer.DEPLOYED_POSITION : Constants.Intake.Deployer.STOWED_POSITION;
-        deployer.setPosition(basePosition + Constants.Intake.Deployer.TRANSLATION_FACTOR);
+        return basePosition + Constants.Intake.Deployer.TRANSLATION_FACTOR;
     }
 
     public boolean isDeployed() {
         return deployed;
+    }
+
+    /** Last servo position the hardware reports, for telemetry:
+     * commanded state (isDeployed) vs this distinguishes a command
+     * that never ran from a write that never took. */
+    public double deployerServoReportedPosition() {
+        return deployer.getPosition();
     }
     public void setFullPower() {
         if (isEjecting() && !allowOverrideOverEject) return;
@@ -133,6 +144,15 @@ public class Intake {
     }
 
     public void update() {//Twist twist) {
+        // Re-assert the deployer servo every loop (2026-12-29:
+        // deployer worked in teleop, not auto). Teleop toggles it
+        // from the loop; auto commands it once from a runOnce in
+        // the scheduler tick, and a single lost/overwritten write
+        // then left the ramp stowed for the whole flower leg with
+        // commanded telemetry still saying DEPLOYED. The commanded
+        // state is the source of truth; writing the same position
+        // each loop is idempotent for a positional servo.
+        deployer.setPosition(deployerServoPosition());
         if (mode != Mode.EJECTING) prev = Mode.values()[mode.ordinal()];
         if (prev == Mode.EJECTING) prev = Mode.IDLE;
         //double twistDir = twist.vy;

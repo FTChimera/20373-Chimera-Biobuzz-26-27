@@ -65,9 +65,8 @@ public class PartnerSpeedCutsTest {
         assertEquals(500, Constants.Values.flowerDeployerServoTravelMs);
         assertEquals(0.85, Constants.Values.flowerContactStartTValue, 0.0);
         assertEquals(0.15, Constants.Values.flowerContactEndReturnTValue, 0.0);
-        // Partner sweep timing unchanged by the flower sequence.
-        assertEquals(0.1, Constants.Values.partnerSweepDeployTValue, 0.0);
-        assertEquals(0.5, Constants.Values.partnerSweepStowTValue, 0.0);
+        // Partner sweep never deploys (2026-12-29): no deployer
+        // timing leaves remain for it; only flower legs deploy.
     }
 
     @Test public void flowerHeadingGateToleranceIsAbout10Deg() {
