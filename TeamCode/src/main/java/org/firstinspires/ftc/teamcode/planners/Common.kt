@@ -401,7 +401,7 @@ object Constants {
 
     object StartPoses {
         @JvmField val gardenArea = red(pose(9.0, 25.0, 0.0))
-        @JvmField val loadingArea = red(pose(64.0, 128.0, -90.0))
+        @JvmField val loadingArea = red(pose(9.0, 130.0, 0.0))
         @JvmField val visionAnchorGarden = red(pose(66.0, 27.0, 190.0))
         // Vision anchor on the loading shoot pose's x-line (58.75, the
         // hive-goal x): the drive from the loading shoot pose to here runs
