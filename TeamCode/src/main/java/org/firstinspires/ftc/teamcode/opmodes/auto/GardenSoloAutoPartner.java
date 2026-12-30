@@ -42,7 +42,7 @@ public class GardenSoloAutoPartner extends PathPlannerOpMode {
                 new SideSwitchShoot.ShootPreloads(robot, state),
                 new SideSwitchShoot.Garden(robot, state, Position.LOADING_SHOOT),
                 new SideSwitchShoot.NorthFlower(robot, state, Position.LOADING_SHOOT),
-                new SideSwitchShoot.PartnerPreloads(robot, state, Position.GARDEN_SHOOT),
-                new SideSwitchShoot.WestFlower(robot, state, Position.GARDEN_SHOOT));
+                new SideSwitchShoot.WestFlower(robot, state, Position.LOADING_SHOOT),
+                new SideSwitchShoot.PartnerPreloads(robot, state, Position.GARDEN_SHOOT));
     }
 }
