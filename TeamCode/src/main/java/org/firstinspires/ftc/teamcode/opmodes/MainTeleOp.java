@@ -48,6 +48,9 @@ public class MainTeleOp extends ArchitecturalOpMode {
     private boolean parkingRequestedManually;
     private boolean automaticParkingCancelled;
     private double lastParkAttemptTimeSec = Double.NEGATIVE_INFINITY;
+    private double loopMaxMs;
+    private double shownLoopMaxMs;
+    private double loopMaxWindowStartSec;
     private boolean started;
     private boolean cleanedUp;
 
@@ -102,9 +105,24 @@ public class MainTeleOp extends ArchitecturalOpMode {
         robot.telemetry.addData("Trim", robot.driverTrims.telemetryString());
         robot.telemetry.addData("Parking", "requested=%s started=%s auto cancelled=%s",
                 parkingRequested, parkingInitiated, automaticParkingCancelled);
+        loopTimeTelemetry();
         robot.update();
         robot.telemetry.update();
         controls.clearEdges();
+    }
+
+    // Previous loop's period plus the worst one in the last full second:
+    // the DS refreshes every 250 ms, so single spikes need the max to show.
+    private void loopTimeTelemetry() {
+        double loopMs = robot.getDt() * 1000.0;
+        double now = robot.getOpModeTimeSeconds();
+        if (now - loopMaxWindowStartSec >= 1.0) {
+            shownLoopMaxMs = loopMaxMs;
+            loopMaxMs = 0;
+            loopMaxWindowStartSec = now;
+        }
+        loopMaxMs = Math.max(loopMaxMs, loopMs);
+        robot.telemetry.addData("Loop dt", "%.0f ms, max %.0f ms (last 1 s)", loopMs, shownLoopMaxMs);
     }
 
     // Live driver trims, one step per press (edge-triggered): gamepad2

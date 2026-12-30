@@ -215,6 +215,9 @@ public class MatchOpModeSimulationTest {
             assertEquals(end.heading(), saved.heading(), 1e-9);
             assertStopped(rig);
             assertFalse(telemetry.updates().isEmpty());
+            // 20 ms sim ticks: the loop-time line shows the period and the 1 s max.
+            assertTrue(telemetry.updates().stream().anyMatch(u ->
+                    "20 ms, max 20 ms (last 1 s)".equals(u.values().get("Loop dt"))));
         }
     }
 
