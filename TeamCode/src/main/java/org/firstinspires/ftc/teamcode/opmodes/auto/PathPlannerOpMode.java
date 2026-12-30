@@ -249,11 +249,19 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         boolean timeToPark = robot.shouldPark();
         if (parkTrigger.isEmpty()
                 && (parkEndedShort || timeToPark || planFinished)) {
+            // Remaining/estimate at the trigger tick: "parked after a
+            // side switch with seconds left" (2026-12-29) is only
+            // diagnosable if the latched line shows whether
+            // remaining <= estimate actually held (match clock), or
+            // the plan finished/degraded with time to spare.
             parkTrigger = (parkEndedShort ? "park retry (ended short)"
                     : timeToPark ? "match clock (shouldPark)"
                     : "plan finished")
                     + " at " + String.format("%.1f", robot.getOpModeTimeSeconds())
-                    + " s, mode " + robot.robotMode;
+                    + " s, mode " + robot.robotMode
+                    + String.format(", remaining %.1f s, park estimate %.1f s, pose %s",
+                            robot.opModeTimeRemaining(),
+                            robot.parkTimeEstimateSeconds(), robot.getPose());
         }
         if (!parkTrigger.isEmpty()) {
             robot.telemetry.addData("Park trigger (latched)", parkTrigger);
