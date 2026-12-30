@@ -43,7 +43,7 @@ public class GardenTwoTipAuto extends PathPlannerOpMode {
         return new PathPlanner[]{
                 new FromStartGardenPose.ShootPreloads(robot, state),
                 new SideSwitchShoot.Garden(robot, state, Position.GARDEN_SHOOT),
-                new FromShootAnyPosition.WestFlower(robot, state, Position.LOADING_SHOOT),
-                new FromShootAnyPosition.NorthFlower(robot, state, Position.LOADING_SHOOT)};
+                new FromShootAnyPosition.NorthFlower(robot, state, Position.LOADING_SHOOT),
+                new FromShootAnyPosition.WestFlower(robot, state, Position.LOADING_SHOOT)};
     }
 }
