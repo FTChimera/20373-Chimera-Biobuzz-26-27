@@ -55,6 +55,20 @@ public class PreflightCheckerTest {
     }
 
     @Test
+    public void pipelineTagDeployerLines() {
+        assertTrue(PreflightChecker.pipelineLine(0, 0, 1, "ok").endsWith("OK"));
+        assertTrue(PreflightChecker.pipelineLine(-1, 0, 3, "stuck").contains("CHECK"));
+        assertTrue(PreflightChecker.tagLine("streaming", 2, "[30, 31]", true)
+                .contains("tags=2"));
+        assertTrue(PreflightChecker.tagLine("warming", 0, "[]", false)
+                .contains("point at hive"));
+        assertEquals(0.0616, PreflightChecker.deployerServoPosition(true), 0.001);
+        assertEquals(0.5082, PreflightChecker.deployerServoPosition(false), 0.001);
+        assertTrue(PreflightChecker.deployerLine(null, 0.5).contains("not tested"));
+        assertTrue(PreflightChecker.deployerLine(true, 0.0616).contains("DEPLOYED"));
+    }
+
+    @Test
     public void formatAgeScalesMinutesHoursDays() {
         long minute = 60_000L;
         long hour = 60 * minute;

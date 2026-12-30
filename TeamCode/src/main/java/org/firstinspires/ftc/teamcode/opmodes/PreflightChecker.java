@@ -16,7 +16,12 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
+import com.rmsftc.utils.AllianceColor;
+import org.firstinspires.ftc.teamcode.mechanisms.Lights;
 import org.firstinspires.ftc.teamcode.mechanisms.Vision;
+import static org.firstinspires.ftc.teamcode.planners.Constants.Intake.Deployer.DEPLOYED_POSITION;
+import static org.firstinspires.ftc.teamcode.planners.Constants.Intake.Deployer.STOWED_POSITION;
+import static org.firstinspires.ftc.teamcode.planners.Constants.Intake.Deployer.TRANSLATION_FACTOR;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.planners.Constants.Hardware;
 import org.firstinspires.ftc.teamcode.util.BuildInfo;
@@ -42,6 +47,10 @@ import java.util.function.Supplier;
  *   <li>the stored alliance color, USE SOTM flag, match mode, park
  *       position, and robot state (match phase + whether an auto has
  *       initialized);</li>
+ *   <li>live vision: ArduCam AprilTag count/ids (streaming demanded here,
+ *       unlike teleop) and Limelight pipeline active/desired/attempts;</li>
+ *   <li>operator-triggered, no drivetrain motion: gamepad1 A/B deploy/stow
+ *       the ramp, X Prism rainbow, Y team color;</li>
  *   <li>when this build was compiled and how long ago that was, so a stale
  *       deploy is obvious (stamped by the generateBuildInfo Gradle task).</li>
  * </ul>
@@ -144,6 +153,31 @@ public class PreflightChecker extends LinearOpMode {
                 + formatAge(nowMillis - buildEpochMillis) + " ago)";
     }
 
+    static String pipelineLine(int active, int desired, int attempts, String state) {
+        return "Limelight pipeline: active=" + active + " desired=" + desired
+                + " attempts=" + attempts + " " + state
+                + (active == desired ? " OK" : " -- CHECK");
+    }
+
+    static String tagLine(String arducamState, int tagCount, Object visibleIds,
+                          boolean anyAllianceTag) {
+        return "ArduCam: " + arducamState + " tags=" + tagCount
+                + " ids=" + visibleIds + " allianceTag=" + anyAllianceTag
+                + (tagCount > 0 ? " OK" : " (point at hive tags)");
+    }
+
+    static double deployerServoPosition(boolean deployed) {
+        return (deployed ? DEPLOYED_POSITION
+                : STOWED_POSITION)
+                + TRANSLATION_FACTOR;
+    }
+
+    static String deployerLine(Boolean deployed, double reported) {
+        return "Deployer: " + (deployed == null ? "not tested (A deploy / B stow)"
+                : deployed ? "DEPLOYED" : "STOWED")
+                + String.format(Locale.US, " servo=%.4f", reported);
+    }
+
     /** Lowest positive voltage-sensor reading, or NaN if there is none. */
     private double batteryVolts() {
         double result = Double.NaN;
@@ -175,6 +209,32 @@ public class PreflightChecker extends LinearOpMode {
         // OpMode is selected, so re-checking every loop would say the same.
         List<Requirement> required = requiredDevices();
         List<Requirement> missing = missingDevices(hardwareMap, required);
+
+        // Live subsystem checks, each guarded: missing/broken hardware is
+        // reported, never crashes the checklist. No Robot, no drivetrain.
+        Vision vision = null;
+        String visionError = null;
+        try {
+            AllianceColor alliance = OpModeStorage.allianceColor.get();
+            if (alliance == null || alliance.isUnknown()) alliance = AllianceColor.BLUE;
+            vision = new Vision(hardwareMap, alliance);
+            vision.setArducamStreamingNeeded(true);
+            vision.start();
+        } catch (RuntimeException e) {
+            visionError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            vision = null;
+        }
+        Lights lights = null;
+        String lightsError = null;
+        try {
+            lights = new Lights(hardwareMap, OpModeStorage.allianceColor.get());
+        } catch (RuntimeException e) {
+            lightsError = e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
+        Servo deployer = hardwareMap.tryGet(Servo.class, Hardware.DEPLOYER_NAME);
+        Boolean deployerDeployed = null;
+        boolean prevA = false, prevB = false, prevX = false, prevY = false;
+        String prismState = lights == null ? "unavailable" : "team color (X rainbow)";
 
         // Display from init onwards; start is not required. Voltage and
         // stored state refresh live so a battery swap shows immediately.
@@ -217,11 +277,59 @@ public class PreflightChecker extends LinearOpMode {
             // Read-only static check: an OPEN portal here leaked from a
             // previous OpMode and would hang the next auto/teleop start.
             telemetry.addLine(Vision.portalGuardStatus());
+            telemetry.addLine("");
+            if (vision == null) {
+                telemetry.addLine("Vision: UNAVAILABLE " + visionError);
+            } else {
+                try {
+                    vision.update();
+                    telemetry.addLine(tagLine(vision.getArducamStreamingState(),
+                            vision.detections().size(), vision.visibleTagIds(),
+                            vision.anyAllianceFiducial()));
+                    telemetry.addLine(pipelineLine(vision.getActivePipelineIndex(),
+                            vision.getDesiredPipelineIndex(),
+                            vision.getPipelineSwitchAttempts(),
+                            vision.getPipelineSwitchState()));
+                } catch (RuntimeException e) {
+                    telemetry.addLine("Vision: ERROR " + e.getClass().getSimpleName()
+                            + ": " + e.getMessage());
+                }
+            }
+            // Operator-triggered only: servo / lights, robot never moves.
+            if (gamepad1.a && !prevA && deployer != null) {
+                deployerDeployed = true;
+                deployer.setPosition(deployerServoPosition(true));
+            }
+            if (gamepad1.b && !prevB && deployer != null) {
+                deployerDeployed = false;
+                deployer.setPosition(deployerServoPosition(false));
+            }
+            if (gamepad1.x && !prevX && lights != null) {
+                lights.rainbowParty();
+                prismState = "RAINBOW";
+            }
+            if (gamepad1.y && !prevY && lights != null) {
+                lights.displayTeamColor();
+                prismState = "team color";
+            }
+            prevA = gamepad1.a; prevB = gamepad1.b;
+            prevX = gamepad1.x; prevY = gamepad1.y;
+            telemetry.addLine(deployer == null ? "Deployer: MISSING servo"
+                    : deployerLine(deployerDeployed, deployer.getPosition()));
+            telemetry.addLine("Prism: " + (lights == null
+                    ? "UNAVAILABLE " + lightsError : prismState));
+            telemetry.addLine("Controls: A deploy  B stow  X rainbow  Y team color");
             telemetry.addLine(buildLine(BuildInfo.BUILD_TIME,
                     BuildInfo.BUILD_EPOCH_MILLIS, System.currentTimeMillis()));
 
             telemetry.update();
-            sleep(100);
+            sleep(20);
+        }
+        if (vision != null) {
+            try { vision.stop(); } catch (RuntimeException ignored) { }
+        }
+        if (deployer != null && Boolean.TRUE.equals(deployerDeployed)) {
+            deployer.setPosition(deployerServoPosition(false));
         }
     }
 }
