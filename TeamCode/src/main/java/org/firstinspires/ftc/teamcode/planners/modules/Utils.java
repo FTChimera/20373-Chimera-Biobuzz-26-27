@@ -7,7 +7,7 @@ import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.cmd1.cmd.WaitCommand;
 
-import static org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands.follow;
+import static org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands.followWithTimeout;
 
 import org.firstinspires.ftc.teamcode.mechanisms.Robot;
 import org.firstinspires.ftc.teamcode.planners.PathPlanner;
@@ -99,11 +99,20 @@ public class Utils {
     }
 
     public static class CustomPath extends PathPlanner {
+        /** Default bound so a stuck custom path cannot burn the
+         * whole auto; the timeout is latched on telemetry. */
+        public static final double DEFAULT_TIMEOUT_MS = 10000;
         Path path;
+        double timeoutMs;
 
         public CustomPath(Robot robot, Path path) {
+            this(robot, path, DEFAULT_TIMEOUT_MS);
+        }
+
+        public CustomPath(Robot robot, Path path, double timeoutMs) {
             super(robot, robot.follower);
             this.path = path;
+            this.timeoutMs = timeoutMs;
         }
 
         @Override
@@ -123,7 +132,7 @@ public class Utils {
 
         @Override
         protected Command buildCommand() {
-            return follow(robot.follower, () -> path, robot.clock);
+            return followWithTimeout(robot, "CustomPath", () -> path, timeoutMs, robot.clock);
         }
 
         @Override

@@ -20,6 +20,7 @@ import org.firstinspires.ftc.teamcode.planners.UtilityPosesTest;
 import org.firstinspires.ftc.teamcode.planners.modules.FromShootAnyPositionTest;
 import org.firstinspires.ftc.teamcode.planners.modules.FromStartGardenPoseTest;
 import org.firstinspires.ftc.teamcode.opmodes.auto.GardenTwoTipAutoTest;
+import org.firstinspires.ftc.teamcode.opmodes.auto.templates.CustomPathAutoTest;
 import org.firstinspires.ftc.teamcode.planners.modules.NullPlannerTest;
 import org.firstinspires.ftc.teamcode.planners.modules.SideSwitchShootTest;
 import org.firstinspires.ftc.teamcode.planners.modules.HiveBaseClearanceTest;
@@ -121,6 +122,7 @@ import org.junit.runners.Suite;
         FromShootAnyPositionTest.class,
         FromStartGardenPoseTest.class,
         GardenTwoTipAutoTest.class,
+        CustomPathAutoTest.class,
         SideSwitchShootTest.class,
         HiveBaseClearanceTest.class,
         TreeStateTest.class,
