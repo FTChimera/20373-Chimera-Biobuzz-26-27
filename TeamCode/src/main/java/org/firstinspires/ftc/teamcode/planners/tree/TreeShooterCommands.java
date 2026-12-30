@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
 import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
 import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
+import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
 
 import java.util.Arrays;
@@ -258,6 +259,9 @@ public final class TreeShooterCommands {
         return timeRemainingSec > switchBudgetSeconds() + parkEstimateFromOtherSideSec;
     }
 
+    /** TEST-harness recovery cap per shot; see the VISION decision override. */
+    static final int TEST_MAX_RECOVERY_ATTEMPTS = 5;
+
     public static final class ShootCommand extends Command {
         private enum Phase { SETTLE, VISION, SWITCH, RECOVER, FEED, DONE }
 
@@ -274,6 +278,7 @@ public final class TreeShooterCommands {
         private boolean tagSeen;
         private boolean switched;
         private boolean recovered;
+        private int recoveryAttempts;
         private SideSwitchCommand sideSwitch;
         private Command recovery;
         private ShooterCommands.ShotCommand feed;
@@ -317,6 +322,7 @@ public final class TreeShooterCommands {
             tagSeen = false;
             switched = false;
             recovered = false;
+            recoveryAttempts = 0;
             feed = null;
             sideSwitch = null;
             recovery = null;
@@ -399,6 +405,26 @@ public final class TreeShooterCommands {
                     double positionError = robot.getPose().distance(TreeState.poseFor(shotSide));
                     VisionDecision decision = decideVisionAction(tagSeen, elapsedMs(now, visionStart),
                             switched, positionError, allowSideSwitch, recovered);
+                    // TEST harness (PathPlannerTestSim, 2026-12-29):
+                    // the ftcsim plant is slower than the match-tuned
+                    // follow timeouts, so approaches end short of the
+                    // shoot pose. Feeding from there records an
+                    // unverified arrival and aborts the control path,
+                    // no-oping every remaining planner variant into
+                    // an early park. In TEST, drive the bounded
+                    // recovery transit to the shoot pose first --
+                    // repeatedly, tag or not -- so arrival verifies
+                    // and every variant actually simulates. Match
+                    // behavior is unchanged: one recovery, no-tag
+                    // short approach only, budget-gated below (TEST
+                    // remaining time is effectively infinite, so the
+                    // budget always fits there).
+                    if (robot.robotMode == RobotMode.TEST
+                            && recoveryAttempts < TEST_MAX_RECOVERY_ATTEMPTS
+                            && Double.isFinite(positionError)
+                            && positionError > Constants.Tree.Shoot.POSITION_TOLERANCE_IN) {
+                        decision = VisionDecision.RECOVER;
+                    }
                     robot.recordLegTiming(String.format(
                             "Tree shoot %s vision: %.0f ms decision=%s tag=%s camera=%s",
                             intendedSide, elapsedMs(now, phaseStarted), decision, tagSeen,
@@ -539,6 +565,7 @@ public final class TreeShooterCommands {
                 return false;
             }
             recovered = true;
+            recoveryAttempts++;
             recovery = DrivetrainCommands.followWithTimeout(robot, "Tree recovery", () -> path,
                     Constants.Tree.Shoot.SHOOT_APPROACH_TIMEOUT_MS, robot.clock);
             warn("Approach short of shoot pose; recovering to intended side before deciding");
@@ -593,8 +620,14 @@ public final class TreeShooterCommands {
      * No strict drivetrain command exceptions are caught or converted into success.
      */
     public static SideSwitchCommand switchSides(Robot robot, Position fromSide) {
+        // TEST harness: stage caps are match-tuned (sum 5.2 s); the
+        // slow ftcsim plant expires them mid-corridor, aborting the
+        // control path and parking the all-variants sim early
+        // (2026-12-29). Scale caps in TEST only.
+        double timeoutScale = robot.robotMode == RobotMode.TEST ? 4.0 : 1.0;
         return new SideSwitchCommand(robot.follower, fromSide,
-                reason -> robot.telemetry.addData("Tree side switch ABORTED", reason), robot.clock);
+                reason -> robot.telemetry.addData("Tree side switch ABORTED", reason),
+                robot.clock, timeoutScale);
     }
 
     // Stage timeout caps for the side switch. Measured in the sim
@@ -621,6 +654,7 @@ public final class TreeShooterCommands {
         private final Follower follower;
         private final Consumer<String> warning;
         private final Clock clock;
+        private final double timeoutScale;
         private final Pose fromPose;
         private final Pose toPose;
         private final Path path;
@@ -632,9 +666,15 @@ public final class TreeShooterCommands {
         private long pathRunId;
 
         SideSwitchCommand(Follower follower, Position fromSide, Consumer<String> warning, Clock clock) {
+            this(follower, fromSide, warning, clock, 1.0);
+        }
+
+        SideSwitchCommand(Follower follower, Position fromSide, Consumer<String> warning,
+                          Clock clock, double timeoutScale) {
             this.follower = follower;
             this.warning = warning;
             this.clock = clock;
+            this.timeoutScale = timeoutScale;
             fromPose = pedroPose(TreeState.poseFor(fromSide));
             toPose = pedroPose(TreeState.poseFor(TreeState.otherShootPosition(fromSide)));
             Pose wpFrom = fromSide == Position.GARDEN_SHOOT ? Constants.PathPoses.underHiveSouth : Constants.PathPoses.underHiveNorth;
@@ -682,7 +722,7 @@ public final class TreeShooterCommands {
             }
             turnPose = fromPose.withHeading(toPose.heading());
             follower.hold(turnPose);
-            settle = new SettleWindow(clock.nowNanos(), Math.min(
+            settle = new SettleWindow(clock.nowNanos(), timeoutScale * Math.min(
                     Constants.Timings.flowerTurnTimeoutMs, SWITCH_TURN_IN_TIMEOUT_MS));
         }
 
@@ -716,7 +756,7 @@ public final class TreeShooterCommands {
                     }
                     follower.hold(toPose);
                     stage = 2;
-                    settle = new SettleWindow(now, Math.min(
+                    settle = new SettleWindow(now, timeoutScale * Math.min(
                             Constants.Tree.Shoot.SHOOT_SETTLE_MS,
                             SWITCH_ARRIVAL_SETTLE_TIMEOUT_MS));
                 } else if (settle.timedOut(now)) {
@@ -730,7 +770,7 @@ public final class TreeShooterCommands {
                     follower.follow(path);
                     pathRunId = follower.pathRunId();
                     stage = 1;
-                    settle = new SettleWindow(now, Math.min(
+                    settle = new SettleWindow(now, timeoutScale * Math.min(
                             Constants.Tree.SideSwitch.SWITCH_TRAVERSE_TIMEOUT_MS,
                             SWITCH_TRAVERSE_CAP_MS));
                 } else {

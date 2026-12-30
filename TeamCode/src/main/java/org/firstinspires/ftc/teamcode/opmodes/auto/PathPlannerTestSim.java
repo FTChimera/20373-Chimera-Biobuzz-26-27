@@ -46,7 +46,15 @@ import java.util.Set;
  * PathPlannerOpMode.deadlineExceeded guard TEST explicitly,
  * 2026-12-29): park runs only after the plan finishes, however
  * long the ftcsim plant takes, and the latched "Park trigger"
- * telemetry line says which trigger fired.
+ * telemetry line says which trigger fired. TEST also recovers
+ * instead of aborting (2026-12-29, "still parking after doing a
+ * loading shoot"): the slow ftcsim plant expires match-tuned
+ * follow/switch timeouts short of the shoot pose, so tree shots
+ * drive bounded recovery transits until arrival verifies, switch
+ * stage caps scale up, and a leg start clears any control-path
+ * abort against the measured pose -- one short leg must not
+ * no-op the remaining variants into an early park. Match autos
+ * keep the abort-and-park protection unchanged.
  */
 @TeleOp(name = "PathPlannerTestSim")
 public class PathPlannerTestSim extends PathPlannerOpMode {

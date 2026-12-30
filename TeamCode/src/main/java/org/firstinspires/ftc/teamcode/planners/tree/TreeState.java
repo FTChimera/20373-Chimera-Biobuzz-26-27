@@ -261,6 +261,18 @@ public final class TreeState {
         controlPathFailure = reason;
     }
 
+    /**
+     * Clears a latched abort. TEST harness only (PathPlannerTestSim
+     * simulating every planner variant, 2026-12-29): one leg's
+     * unverified arrival in the slow ftcsim plant must not no-op
+     * every remaining variant into an early park. Match autos never
+     * call this; the caller re-derives position from the measured
+     * pose before clearing.
+     */
+    public void clearControlPathAbort() {
+        controlPathFailure = "";
+    }
+
     public Field.HiveState predictedHiveState() {
         return predictedHiveState;
     }

@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.planners.commands.DrivetrainCommands;
 import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeShooterCommands;
 import org.firstinspires.ftc.teamcode.planners.tree.TreeState;
+import com.rmsftc.utils.RobotMode;
 import com.rmsftc.utils.math.Pose;
 
 import java.util.ArrayList;
@@ -205,7 +206,16 @@ public final class SideSwitchShoot {
      *       pose: throw, so {@code PathPlanner.start()} degrades
      *       the leg to a no-op. Every remaining runtime leg does
      *       the same, the plan ends, and the auto parks instead of
-     *       driving more legs from an invented pose.</li>
+     *       driving more legs from an invented pose. Exception:
+     *       RobotMode.TEST (PathPlannerTestSim simulating every
+     *       planner variant, 2026-12-29) clears the abort, corrects
+     *       the tracked side to the measured pose's nearest shoot
+     *       side, and continues -- in the slow ftcsim plant the
+     *       match-tuned timeouts expire short, one unverified
+     *       arrival aborted the path after the first garden leg,
+     *       and the harness parked instead of simulating the
+     *       remaining 15 variants. A non-finite pose still throws
+     *       in TEST: there is no measured side to correct to.</li>
      * </ul>
      *
      * A null measured pose (geometry-only builds against a mock
@@ -214,14 +224,28 @@ public final class SideSwitchShoot {
      * returns null. Caller must have a shoot-side position.
      */
     static Pose legStartPose(Robot robot, TreeState state, String legName) {
+        Pose actual = robot.getPose();
         if (state.controlPathAborted()) {
-            throw new IllegalStateException("SideSwitchShoot." + legName
-                    + " skipped: control path aborted ("
-                    + state.controlPathFailure() + "); auto parks");
+            if (robot.robotMode != RobotMode.TEST || actual == null
+                    || !Double.isFinite(actual.x()) || !Double.isFinite(actual.y())) {
+                throw new IllegalStateException("SideSwitchShoot." + legName
+                        + " skipped: control path aborted ("
+                        + state.controlPathFailure() + "); auto parks");
+            }
+            // TEST harness only (see javadoc): recover from the
+            // measured pose so the remaining variants still run.
+            Position nearest = actual.distance(TreeState.poseFor(Position.GARDEN_SHOOT))
+                    <= actual.distance(TreeState.poseFor(Position.LOADING_SHOOT))
+                    ? Position.GARDEN_SHOOT : Position.LOADING_SHOOT;
+            robot.recordLegTiming(String.format(
+                    "SideSwitchShoot.%s leg start: TEST harness cleared control-path"
+                            + " abort (%s); tracked side corrected to measured nearest %s",
+                    legName, state.controlPathFailure(), nearest));
+            state.clearControlPathAbort();
+            state.setPosition(nearest);
         }
         Position tracked = state.position();
         Pose trackedPose = TreeState.poseFor(tracked);
-        Pose actual = robot.getPose();
         if (actual == null) return trackedPose;
         if (!Double.isFinite(actual.x()) || !Double.isFinite(actual.y())
                 || !Double.isFinite(actual.heading())) {
@@ -242,7 +266,9 @@ public final class SideSwitchShoot {
                             + " but %.1f in from %s; state corrected and delegate"
                             + " rebuilt from the measured side",
                     legName, trackedError, tracked, otherError, other);
-            robot.latchLegPathFailure(reason);
+            // TEST corrections are expected plant-slowness, not a
+            // leg failure: timing line only, no latched failure.
+            if (robot.robotMode != RobotMode.TEST) robot.latchLegPathFailure(reason);
             robot.recordLegTiming(reason);
             state.setPosition(other);
             return otherPose;
@@ -251,7 +277,7 @@ public final class SideSwitchShoot {
                 "SideSwitchShoot.%s leg start: measured pose %.1f in from tracked %s"
                         + " (%.1f in from %s); delegate rebuilt from the measured pose",
                 legName, trackedError, tracked, otherError, other);
-        robot.latchLegPathFailure(reason);
+        if (robot.robotMode != RobotMode.TEST) robot.latchLegPathFailure(reason);
         robot.recordLegTiming(reason);
         return actual;
     }

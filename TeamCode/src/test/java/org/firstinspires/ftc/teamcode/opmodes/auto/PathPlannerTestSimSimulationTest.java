@@ -168,12 +168,41 @@ public class PathPlannerTestSimSimulationTest {
         assertAllPlannersRun(true);
     }
 
+    /**
+     * ftcsim's plant is slower than this unit plant (2026-12-29:
+     * "still parking after doing a loading shoot (intake garden),
+     * even though it is supposed to simulate everything"). At slow
+     * plant speeds the match-tuned follow/switch timeouts expire
+     * short of the shoot pose; one unverified arrival or failed
+     * switch must not abort the control path and no-op every
+     * remaining variant into an early park. TEST exists to simulate
+     * everything, so all 16 planners still run and park comes only
+     * after the plan finishes.
+     */
+    @Test public void allPlannersSequenceRunsEveryPlannerInSlowPlant()
+            throws Exception {
+        assertAllPlannersRun(false, 35, 28, 2.0, 90_000);
+    }
+
+    /** Same slow plant, tag seen: the loading-shoot-then-park report. */
+    @Test public void allPlannersSequenceRunsEveryPlannerInSlowPlantWithTags()
+            throws Exception {
+        assertAllPlannersRun(true, 35, 28, 2.0, 90_000);
+    }
+
     private void assertAllPlannersRun(boolean tagsAlwaysSeen) throws Exception {
+        assertAllPlannersRun(tagsAlwaysSeen, 81.5, 65.4, 4, 30_000);
+    }
+
+    private void assertAllPlannersRun(boolean tagsAlwaysSeen, double forwardIps,
+                                      double strafeIps, double angularRadps,
+                                      int tickCap) throws Exception {
         assertEquals("ftcsim runs the all-planners sequence by default",
                 PathPlannerTestSim.Sequence.ALL_INTAKE_SHOOT_PLANNERS,
                 PathPlannerTestSim.SEQUENCE);
         configureMatch();
-        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock, () -> 12,
+                forwardIps, strafeIps, angularRadps)) {
             // ~190 s of 50 Hz loops: watch each update instead of
             // keeping ~19k snapshots (~150 MB) for the whole run.
             boolean[] sawSwitch = {false};
@@ -193,7 +222,7 @@ public class PathPlannerTestSimSimulationTest {
                     PathPlannerTestSim.Sequence.ALL_INTAKE_SHOOT_PLANNERS, tagsAlwaysSeen);
             OpModeRunner<Example> runner = new OpModeRunner<>(
                     mode, rig.hardwareMap, telemetry, simulation.clock,
-                    STEP_NS, 30_000).startAfterTicks(5).beforeTick(r -> rig.advance(STEP_SEC));
+                    STEP_NS, tickCap).startAfterTicks(5).beforeTick(r -> rig.advance(STEP_SEC));
             OpModeRunner.Result result = runner.run();
             rig.observe();
             assertEquals("The plan, not the tick cap, must end the run",
