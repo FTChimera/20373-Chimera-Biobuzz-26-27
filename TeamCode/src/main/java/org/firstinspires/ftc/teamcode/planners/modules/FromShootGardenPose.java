@@ -26,7 +26,7 @@ public class FromShootGardenPose {
      * turns in place most of the way to north (90) first; this
      * path's blend starts at that turn-most heading and finishes
      * the turn while driving in (2026-12-28). Whole-body (17x17)
-     * hive-base clearance is 1.5 in red / 1.6 in blue; the control
+     * hive-base clearance is ~1.3 in red / ~2.7 in blue; the control
      * point bows the curve east of the corridor centre to get it
      * (see Constants.PathPoses.northFlowerFromGarden).
      */

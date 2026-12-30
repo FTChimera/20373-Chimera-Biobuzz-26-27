@@ -474,15 +474,23 @@ object Constants {
         @JvmField val westFlowerFromGarden = red(pose(36.0, 36.0))
         @JvmField val westFlowerFromLoading = red(pose(22.0, 118.0))
         @JvmField val westFlowerReturn = red(pose(36.0, 30.0))
-        // East of the corridor centre (70.75) and slightly north of
-        // it, so the curve bows east and the 17x17 body clears the
-        // west hive base's north-east corner on the red exit (and
-        // the east base's north-west corner on the blue entry):
-        // body clearance 1.5 in red / 1.6 in blue, sampled in
+        // Well east of the corridor centre (70.75), so the curve
+        // bows east and the 17x17 body clears the west hive base's
+        // north-east corner on the red exit (and the east base's
+        // north-west corner on the blue entry): body clearance
+        // ~1.3 in red / ~2.7 in blue, sampled in
         // HiveBaseClearanceTest. The old centre control (76.75,
-        // 70.75) overlapped the base by 3.4 in red / 2.8 in blue --
-        // its centre line cleared, the body did not (2026-12-28).
-        @JvmField val northFlowerFromGarden = red(pose(76.75, 70.75))
+        // 70.75) overlapped the base by 3.4 in red / 2.9 in blue --
+        // its centre line cleared, the body did not; TwoTip hit
+        // the base on this leg (2026-12-29, x raised only).
+        @JvmField val northFlowerFromGarden = red(pose(98.0, 70.75))
+        // Loading-start preload approach: bows the curve south so
+        // the rotating 17x17 body clears the north flower
+        // (x 45..51, y 136.6..141.5) on the drive from the corner
+        // start (9, 130, 0) to the loading shoot pose; the old
+        // straight line clipped it. Body-to-flower clearance
+        // ~5.9 in red / ~5.6 in blue (HiveBaseClearanceTest).
+        @JvmField val loadingStartToShoot = red(pose(35.0, 115.0))
         // Short hop north from the loading shoot pose: 1 in west of the
         // west hive base's east edge (49.75), 6 in north of its north edge
         // (94) -- tracks the hive in x, y unchanged with the hive's y.
@@ -545,6 +553,7 @@ object Constants {
             westFlowerFromLoading.setAllianceColor(color)
             westFlowerReturn.setAllianceColor(color)
             northFlowerFromGarden.setAllianceColor(color)
+            loadingStartToShoot.setAllianceColor(color)
             northFlowerFromLoading.setAllianceColor(color)
             gardenToLoading.setAllianceColor(color)
             loadingToGarden.setAllianceColor(color)
