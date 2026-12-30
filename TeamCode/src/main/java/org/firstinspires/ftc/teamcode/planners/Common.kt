@@ -537,7 +537,7 @@ object Constants {
         @JvmField val partnerApproachFromGarden = red(pose(16.0, 56.0))
         @JvmField val partnerSweepStart = red(pose(20.0, 70.75, 180.0))
         @JvmField val partnerSweepMid = red(pose(14.25, 70.75))
-        @JvmField val partnerSweepEnd = red(pose(8.5, 70.75, 180.0))
+        @JvmField val partnerSweepEnd = red(pose(9.2, 70.75, 180.0))
         @JvmField val partnerToLoading = red(pose(35.0, 112.0))
 
         fun init(color: AllianceColor) {
