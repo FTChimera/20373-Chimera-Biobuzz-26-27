@@ -469,7 +469,7 @@ object Constants {
         // Headings here go through pose() (degrees), never raw radians.
         // Flower approach / return controls:
         @JvmField val westFlowerFromGarden = red(pose(36.0, 36.0))
-        @JvmField val westFlowerFromLoading = red(pose(28.0, 125.0))
+        @JvmField val westFlowerFromLoading = red(pose(50.0, 118.0))
         @JvmField val westFlowerReturn = red(pose(36.0, 30.0))
         // Well east of the corridor centre (70.75), so the curve
         // bows east and the 17x17 body clears the west hive base's
@@ -499,7 +499,7 @@ object Constants {
         // (35, 125) overlapped the base by 2.5 in red / 1.5 in blue
         // even though its centre line stayed west of the base until
         // above it (2026-12-28).
-        @JvmField val gardenToLoading = red(pose(25.0, 125.0))
+        @JvmField val gardenToLoading = red(pose(35.0, 125.0))
         @JvmField val loadingToGarden = red(pose(50.0, 30.0))
         // Crossed flower returns: west flower up the west side then across
         // the top to the loading shoot pose (control x tracks the west
