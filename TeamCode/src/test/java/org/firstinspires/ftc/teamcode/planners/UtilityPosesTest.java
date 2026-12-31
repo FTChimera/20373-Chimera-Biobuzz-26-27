@@ -20,8 +20,8 @@ public class UtilityPosesTest {
         // left them BLUE, so pin RED here (also their default).
         Constants.PathPoses.INSTANCE.init(AllianceColor.RED);
         // Row at y = 70.75, sweep west from x = 20 (2.8*4 + 8.8 buffer)
-        // to a centre stop at x = 8.5 (half the 17.008 in robot length),
-        // so the intake front edge reaches the wall at x = 0.
+        // to a centre stop at x = 9.2, so the intake front edge stops
+        // 0.7 in short of the wall at x = 0.
         assertEquals(70.75, Constants.PathPoses.partnerSweepStart.y(), 1e-9);
         assertEquals(70.75, Constants.PathPoses.partnerSweepEnd.y(), 1e-9);
         assertEquals(20.0, Constants.PathPoses.partnerSweepStart.x(), 1e-9);

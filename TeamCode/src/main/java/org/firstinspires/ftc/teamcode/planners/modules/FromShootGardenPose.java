@@ -41,7 +41,7 @@ public class FromShootGardenPose {
      * west side past the hive then across the top. Used by both
      * garden-intake legs that end at loading, whichever side they
      * started from. Whole-body (17x17) hive-base clearance is
-     * 1.8 in red / 3.1 in blue (see
+     * verified in HiveBaseClearanceTest (see
      * Constants.PathPoses.gardenToLoading).
      */
     static Path gardenToLoadingReturn() {
