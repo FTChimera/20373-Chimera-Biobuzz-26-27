@@ -25,7 +25,7 @@ public class UtilityPosesTest {
         assertEquals(70.75, Constants.PathPoses.partnerSweepStart.y(), 1e-9);
         assertEquals(70.75, Constants.PathPoses.partnerSweepEnd.y(), 1e-9);
         assertEquals(20.0, Constants.PathPoses.partnerSweepStart.x(), 1e-9);
-        assertEquals(8.5, Constants.PathPoses.partnerSweepEnd.x(), 1e-9);
+        assertEquals(9.2, Constants.PathPoses.partnerSweepEnd.x(), 1e-9);
         assertEquals(180.0, Constants.PathPoses.partnerSweepStart.headingDegrees(), 1e-9);
         assertEquals(180.0, Constants.PathPoses.partnerSweepEnd.headingDegrees(), 1e-9);
         assertEquals(4 * Constants.Field.Balls.POLLEN + 8.8,
