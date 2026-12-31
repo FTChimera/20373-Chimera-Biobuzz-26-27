@@ -520,9 +520,9 @@ public class FromShootLoadingPose {
         protected void buildPaths() {
             super.buildPaths();
             // Long diagonal past the north-west corner of the west hive
-            // base; whole-body clearance 2.7 in out red / 4.0 in blue
-            // (HiveBaseClearanceTest; the old (30, 108) control point
-            // overlapped the hive by ~1.8 in). The back leg is inherited
+            // base; control (28, 125) rounds the corner with the whole
+            // body clear (HiveBaseClearanceTest; the old (50, 118)
+            // control overlapped the hive by 6.0 in). The back leg is inherited
             // and uses westFlowerReturn, not this control point.
             toFlower = westFlowerFromLoadingApproach(startPose);
         }

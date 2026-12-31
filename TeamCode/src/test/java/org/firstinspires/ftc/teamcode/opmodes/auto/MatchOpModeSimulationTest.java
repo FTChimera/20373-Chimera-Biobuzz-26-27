@@ -332,7 +332,13 @@ public class MatchOpModeSimulationTest {
     }
 
     @Test public void loadingSoloRunsPlannedLegsFeedsAndParksAtParkStop() throws Exception {
-        runAutonomous(rig -> new LoadingSoloExample(rig), false, 4, 1, 4);
+        // Three batch commands exist by the park-stop, not four: legs
+        // build their inner command only when they start, and in this
+        // no-tag sim the longer corner-start preload drive plus the
+        // hive-clearing west-flower diagonal mean the park-stop cuts
+        // the plan before the final garden leg ever starts. With tags
+        // seen the lineup waits collapse and the garden leg runs.
+        runAutonomous(rig -> new LoadingSoloExample(rig), false, 4, 1, 3);
     }
 
     @Test public void stalledGardenDoesNotInventPathOrShotSuccessAndStillStopsAtDeadline() throws Exception {
