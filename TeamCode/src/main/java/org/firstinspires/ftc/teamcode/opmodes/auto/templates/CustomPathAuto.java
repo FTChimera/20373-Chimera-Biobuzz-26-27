@@ -8,10 +8,10 @@ import com.rmsftc.cmd1.cmd.Command;
 import com.rmsftc.utils.math.Pose;
 
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
+import org.firstinspires.ftc.teamcode.opmodes.MainTeleOp;
 import org.firstinspires.ftc.teamcode.opmodes.auto.PathPlannerOpMode;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.Position;
-import org.firstinspires.ftc.teamcode.planners.modules.FromStartLoadingPose;
 import org.firstinspires.ftc.teamcode.planners.modules.Utils;
 import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 
@@ -42,7 +42,7 @@ import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
  * park/leave endgame runs.
  */
 @Disabled // comment this out
-@Autonomous
+@Autonomous(name = "CustomPathAuto", group = org.firstinspires.ftc.teamcode.pedro.Constants.COMPETITION_GROUP, preselectTeleOp = MainTeleOp.NAME)
 public class CustomPathAuto extends PathPlannerOpMode {
     public CustomPathAuto() {
         super("CustomPath", Position.LOADING_START); // CHANGE THIS
