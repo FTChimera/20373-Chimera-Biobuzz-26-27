@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes.auto;
 import com.pedropathing.api.Paths;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.rmsftc.ftc.ArchitectureManager;
 import com.rmsftc.ftc.ArchitecturalOpMode;
 import com.rmsftc.cmd1.cmd.Command;
@@ -29,8 +30,10 @@ import org.firstinspires.ftc.teamcode.util.game.Field;
 import org.firstinspires.ftc.teamcode.util.game.LeaveZone;
 import org.firstinspires.ftc.teamcode.util.poses.PoseFactory;
 
+@Disabled
+@Deprecated
 @Autonomous(name = "Park Auto", preselectTeleOp = MainTeleOp.NAME)
-public class ParkAuto extends ArchitecturalOpMode {
+public class ParkAutoNum1 extends ArchitecturalOpMode {
 
     enum StartPose {
         RED_UNTIPPED(org.firstinspires.ftc.teamcode.planners.Constants.ParkAutoStartPoses.redUntippedStart()),

@@ -22,7 +22,7 @@ import static org.junit.Assert.*;
 public class ParkAutoSimulationTest {
     @Rule public final FtcSimulationRule simulation = new FtcSimulationRule();
 
-    public static final class Example extends ParkAuto {
+    public static final class Example extends ParkAutoNum1 {
         private final RobotTestRig rig;
 
         Example(RobotTestRig rig) {
@@ -47,10 +47,10 @@ public class ParkAutoSimulationTest {
                 OpModeStorage.initialized.set(false);
                 try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
                     Example mode = new Example(rig);
-                    java.lang.reflect.Field selection = ParkAuto.class.getDeclaredField("selectedPose");
+                    java.lang.reflect.Field selection = ParkAutoNum1.class.getDeclaredField("selectedPose");
                     selection.setAccessible(true);
-                    selection.set(mode, color.isRed() ? ParkAuto.StartPose.RED_TIPPED
-                            : ParkAuto.StartPose.BLUE_TIPPED);
+                    selection.set(mode, color.isRed() ? ParkAutoNum1.StartPose.RED_TIPPED
+                            : ParkAutoNum1.StartPose.BLUE_TIPPED);
                     OpModeRunner<Example> runner = new OpModeRunner<>(mode, rig.hardwareMap,
                             new RecordingTelemetry(), simulation.clock, 20_000_000, 1800)
                             .startAfterTicks(5).beforeTick(r -> rig.advance(0.02));
