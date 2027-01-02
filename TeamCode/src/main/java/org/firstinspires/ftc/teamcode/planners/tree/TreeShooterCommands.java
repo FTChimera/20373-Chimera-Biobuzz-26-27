@@ -330,6 +330,7 @@ public final class TreeShooterCommands {
             lastPositionError = Double.NaN;
             lastSwitchBudgetSec = Double.NaN;
             if (state.controlPathAborted()) {
+                state.clearPostSwitchShotPending();
                 phase = Phase.DONE;
                 return;
             }
@@ -478,12 +479,19 @@ public final class TreeShooterCommands {
                     if (sideSwitch.execute()) return;
                     if (!sideSwitch.reachedDestination()) {
                         state.abortControlPath(sideSwitch.failureReason());
+                        state.clearPostSwitchShotPending();
                         warn("CONTROL PATH ABORTED: " + sideSwitch.failureReason());
                         phase = Phase.DONE;
                         return;
                     }
                     shotSide = TreeState.otherShootPosition(shotSide);
                     switched = true;
+                    // Loaded batch at the other shoot pose, not fed
+                    // yet: if the park clock fires during align/
+                    // spin-up, the OpMode parks while auto-aligning
+                    // and feeding instead of cancelling this shot
+                    // (2027-01-01). Cleared at feed end below.
+                    state.markPostSwitchShotPending();
                     poseSettled = true;
                     // Recheck the latest result after the final measured turn,
                     // with a fresh bounded wait from the new side.
@@ -541,6 +549,7 @@ public final class TreeShooterCommands {
                     } else {
                         state.abortControlPath("Feed ended without a completed batch attempt: " + feed.outcome());
                     }
+                    state.clearPostSwitchShotPending();
                     phase = Phase.DONE;
                     break;
                 case DONE:

@@ -193,6 +193,78 @@ public class GardenSoloAutoPartnerSimulationTest {
         }
     }
 
+    /** Match clock, stub vision sees no tag: every intended loading
+     * shoot side-switches to garden. */
+    public static final class MatchNoTagExample extends GardenSoloAutoPartner {
+        private final RobotTestRig rig;
+        public MatchNoTagExample(RobotTestRig rig) { this.rig = rig; }
+        @Override protected Robot createRobot() {
+            return rig.createRobot(telemetry, OpModeStorage.allianceColor.get(),
+                    robotMode(), OpModeStorage.pose.get());
+        }
+    }
+
+    /**
+     * Regression 2027-01-01: park clock fires on side-switch arrival,
+     * before the feed. The switch budget counts corridor + 0.9 s feed
+     * + park but not align/spin-up, so a slow switch meets
+     * shouldPark() at the other shoot pose with the batch loaded;
+     * cancelling into a plain park threw the batch away (never fed).
+     * The clock jump at the post-switch VISION decision reproduces
+     * that arrival state deterministically: remaining drops below
+     * the park estimate from the garden pose. The auto must park
+     * while auto-aligning and feeding on the move -- transfer feeds
+     * after the jump and the robot still ends in the park zone.
+     */
+    @Test public void parkClockOnSwitchArrivalFeedsDuringParkDrive() throws Exception {
+        OpModeStorage.allianceColor.set(AllianceColor.RED);
+        OpModeStorage.matchMode.set(MatchMode.QUALIFICATIONS);
+        OpModeStorage.initialized.set(false);
+        Shooter.useSotm.set(false);
+        try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
+            RecordingTelemetry telemetry = new RecordingTelemetry();
+            MatchNoTagExample mode = new MatchNoTagExample(rig);
+            boolean[] jumped = {false};
+            boolean[] fedAfterJump = {false};
+            boolean[] alignFeedActive = {false};
+            OpModeRunner<MatchNoTagExample> runner = new OpModeRunner<>(
+                    mode, rig.hardwareMap, telemetry, simulation.clock,
+                    STEP_NS, 2200).startAfterTicks(5).beforeTick(r -> {
+                        rig.advance(STEP_SEC);
+                        if (rig.robot != null && jumped[0] && rig.robot.isFeeding()) {
+                            fedAfterJump[0] = true;
+                        }
+                        if (!jumped[0] && !telemetry.updates().isEmpty()) {
+                            Map<String, String> values = telemetry.updates()
+                                    .get(telemetry.updates().size() - 1).values();
+                            String remaining = values.get(
+                                    "Tree shooting time remaining (sec)");
+                            if ("VISION".equals(values.get("Tree shooting phase"))
+                                    && "GARDEN_SHOOT".equals(values.get("Tree shooting side"))
+                                    && remaining != null
+                                    && Double.parseDouble(remaining) < 7.5) {
+                                simulation.clock.add(3_000_000_000L);
+                                jumped[0] = true;
+                            }
+                        }
+                    });
+            OpModeRunner.Result result = runner.run();
+            rig.observe();
+            assertEquals(OpModeRunner.Outcome.STOP_REQUESTED, result.outcome);
+            assertTrue("Clock jump must land on a post-switch arrival", jumped[0]);
+            for (RecordingTelemetry.Update update : telemetry.updates()) {
+                if (update.values().containsKey("Park align+feed")) {
+                    alignFeedActive[0] = true;
+                }
+            }
+            assertTrue("Park align+feed must take over the shot", alignFeedActive[0]);
+            assertTrue("Batch must feed during the park drive, not be cancelled",
+                    fedAfterJump[0]);
+            assertTrue("Must end parked in the zone, pose=" + rig.robot.getPose(),
+                    rig.robot.inParkZone());
+        }
+    }
+
     private static Object readField(Object instance, String name)
             throws ReflectiveOperationException {
         Class<?> cls = instance.getClass();

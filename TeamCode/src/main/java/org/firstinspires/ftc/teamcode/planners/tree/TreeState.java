@@ -166,6 +166,15 @@ public final class TreeState {
     // approach (PathPlannerTestSim, 2026-12-27).
     private double lastDecisionPositionErrorIn = Double.NaN;
     private double lastFeedEndPositionErrorIn = Double.NaN;
+    // A side switch has arrived at the other shoot pose and its batch
+    // has not fed yet (align/spin-up/feed still ahead). The park
+    // trigger reads this: cancelling the plan here throws the loaded
+    // batch away, so the OpMode instead parks while auto-aligning
+    // and feeding on the move (2027-01-01). Set by ShootCommand on
+    // switch arrival; cleared when the feed completes or the shot
+    // aborts -- deliberately NOT on interrupt, so a park retry after
+    // a failed park start still preserves the shot.
+    private boolean postSwitchShotPending = false;
 
     /** Resets all tree state to the start-of-auto values. */
     public void initialize() {
@@ -180,6 +189,21 @@ public final class TreeState {
         controlPathFailure = "";
         lastDecisionPositionErrorIn = Double.NaN;
         lastFeedEndPositionErrorIn = Double.NaN;
+        postSwitchShotPending = false;
+    }
+
+    /** Switch arrived at the other shoot pose; batch not fed yet. */
+    public void markPostSwitchShotPending() {
+        postSwitchShotPending = true;
+    }
+
+    /** Post-switch batch fed (or shot aborted): nothing to preserve. */
+    public void clearPostSwitchShotPending() {
+        postSwitchShotPending = false;
+    }
+
+    public boolean postSwitchShotPending() {
+        return postSwitchShotPending;
     }
 
     public Position position() {

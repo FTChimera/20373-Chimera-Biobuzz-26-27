@@ -21,6 +21,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.config.OpModeStorage;
 import org.firstinspires.ftc.teamcode.planners.Constants;
 import org.firstinspires.ftc.teamcode.planners.commands.ParkingCommand;
+import org.firstinspires.ftc.teamcode.planners.commands.ShooterCommands;
 import org.firstinspires.ftc.teamcode.pedro.Follower;
 import com.rmsftc.utils.DriveVector;
 import org.firstinspires.ftc.teamcode.util.SimEnvironment;
@@ -69,6 +70,16 @@ public class Robot {
     public boolean setTeleOpDrive;
     private boolean autoAlignRequested = false;
     private ParkingCommand parkCommand;
+    // Post-switch shot preserved through the park drive (2027-01-01):
+    // a ShotCommand executed from update() alongside parkCommand.
+    // It has no follower requirement, so align (heading override
+    // while following) + spin-up + feed compose with the park path.
+    private ShooterCommands.ShotCommand parkAlignFeed;
+    // While parkAlignFeed runs, setAutoAlign must never re-hold:
+    // ParkingCommand's staging/align holds abort if replaced, and
+    // the park endpoint hold owns the final heading. Align applies
+    // only as a heading override while the park path is followed.
+    private boolean alignOnlyWhileFollowing = false;
 
     /** FTCUtils clock: Helper tracks per-loop dt; startNanos anchors
      * op-mode elapsed time. Both (re)started in {@link #start()}. */
@@ -333,6 +344,21 @@ public class Robot {
                 reportUpdateFailure("Park command", failure);
             }
         }
+        if (parkAlignFeed != null) {
+            // Align+feed during the park drive: keep requesting
+            // auto-align through spin-up and feed (ShotCommand only
+            // requests it during its align phase), gated to path
+            // following so staging/endpoint holds are never
+            // replaced. Executed before follower.update so the
+            // heading override applies this tick.
+            try {
+                if (follower.following()) setAutoAlign();
+                if (!parkAlignFeed.execute()) clearParkAlignFeed();
+            } catch (RuntimeException failure) {
+                clearParkAlignFeed();
+                reportUpdateFailure("Park align+feed", failure);
+            }
+        }
         follower.update(dt);
         autoAlignRequested = false;
         if (smartIntakeControl) runDegradedStage("Smart intake", this::smartIntakeUpdate);
@@ -449,6 +475,7 @@ public class Robot {
         smartShooterControl = false;
         setTeleOpDrive = false;
         parkCommand = null;
+        clearParkAlignFeed();
         RuntimeException failure = collectStopFailure(null, this::stopAllSubsystems);
         failure = collectStopFailure(failure, follower::stop);
         failure = collectStopFailure(failure,
@@ -572,6 +599,7 @@ public class Robot {
 
     public void breakFollowing() {
         parkCommand = null;
+        clearParkAlignFeed();
         follower.stop();
     }
     public void setTeleOpDrive(DriveVector DriveVector, boolean fieldCentric, boolean holdIfNoInput) {
@@ -603,6 +631,13 @@ public class Robot {
 
     public void setAutoAlign() {
         autoAlignRequested = true;
+        if (alignOnlyWhileFollowing && !follower.following()) {
+            // Park align+feed: never replace ParkingCommand's
+            // staging/align/endpoint hold with an aim hold (that
+            // aborts the park). Align resumes as a heading override
+            // once the park path is being followed.
+            return;
+        }
         if (follower.following()) {
             // Shoot-on-the-move: keep following the path (calculatePath
             // still drives translation), but face the goal instead of the
@@ -890,10 +925,45 @@ public class Robot {
 
     public void cancelPark() {
         parkCommand = null;
+        clearParkAlignFeed();
         follower.stop();
         follower.drivetrain.stop();
         follower.holdEnd.set(false);
         org.firstinspires.ftc.teamcode.pedro.Constants.FOLLOWER_BRAKE_AT_END.set(true);
+    }
+
+    /**
+     * Preserves a loaded post-switch batch through the park drive
+     * (2027-01-01): the park clock fired after side-switch arrival
+     * but before the feed, and cancelling the plan threw the batch
+     * away. Instead the shot runs alongside the park path --
+     * auto-align heading override while following (SOTM solve keeps
+     * the wheel target honest for the moving pose), spin-up gate,
+     * then feed on the move. Call after moveToParkZone()/
+     * moveToLeaveZone() starts; update() executes it each tick
+     * until the feed completes, is skipped (zero target), or the
+     * park is cancelled/stopped. Idempotent while one is running.
+     * Limitation: during ParkingCommand staging holds and after
+     * the park endpoint hold takes over, align does not apply (the
+     * park owns the heading there); the feed gate still applies.
+     */
+    public void beginParkAlignFeed() {
+        if (parkAlignFeed != null) return;
+        parkAlignFeed = ShooterCommands.shootAllPollen(this);
+        alignOnlyWhileFollowing = true;
+        telemetry.addData("Park align+feed", "post-switch shot preserved through park drive");
+    }
+
+    public boolean parkAlignFeedActive() {
+        return parkAlignFeed != null;
+    }
+
+    private void clearParkAlignFeed() {
+        if (parkAlignFeed != null) {
+            parkAlignFeed.invalidate();
+            parkAlignFeed = null;
+        }
+        alignOnlyWhileFollowing = false;
     }
 
     public boolean inParkZone() {

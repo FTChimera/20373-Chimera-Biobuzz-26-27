@@ -268,9 +268,23 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         if (!parkTrigger.isEmpty()) {
             robot.telemetry.addData("Park trigger (latched)", parkTrigger);
         }
+        // Post-switch shot pending (switch arrived, batch loaded,
+        // align/spin-up/feed ahead) and the park clock fired: do
+        // not throw the batch away by cancelling into a plain park.
+        // The switch budget counts corridor + 0.9 s feed + park, but
+        // not align (up to 2 s) or spin-up (up to 1.5 s), so a slow
+        // switch meets shouldPark() on arrival before feeding
+        // (2027-01-01, Partner + sim). Instead park while
+        // auto-aligning and feeding on the move: cancel the plan,
+        // start the park drive, and hand the shot to Robot, which
+        // executes it alongside the park path. Only the match-clock
+        // trigger qualifies; plan-finished means no shot is pending.
+        boolean alignParkFeed = timeToPark && state.postSwitchShotPending();
         // Never interrupt a feed already in progress: while the transfer
         // is actually feeding, park waits, then starts on the first tick
-        // after feeding ends. A lineup/spin-up wait may be interrupted.
+        // after feeding ends. A lineup/spin-up wait may be interrupted
+        // -- except a post-switch shot, which alignParkFeed preserves
+        // through the park drive instead of cancelling outright.
         if ((parkEndedShort || timeToPark || planFinished)
                 && !robot.isFeeding() && (!startParked || parkEndedShort)
                 && !startLeaved) {
@@ -299,6 +313,13 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
                     // park keeps its retry chances until then.
                     if (!startParked && robot.shouldPark()) {
                         startLeaved = robot.moveToLeaveZone();
+                    }
+                    if (alignParkFeed && (startParked || startLeaved)) {
+                        // Shot preserved through the park/leave drive.
+                        // If neither started, the pending flag stays
+                        // set and the park retry re-enters here.
+                        robot.beginParkAlignFeed();
+                        state.clearPostSwitchShotPending();
                     }
                 } else {
                     robot.telemetry.addData("Park deferred",
