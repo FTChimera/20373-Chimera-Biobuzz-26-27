@@ -278,11 +278,15 @@ public class Shooter {
     private double loopVoltage = Double.NaN;
 
     private double batteryVoltageForCompensation() {
+        // Both wheels share nominal 12.0 V, so one selection window
+        // serves both; each controller re-checks its own window anyway.
         if (!sharingLoopVoltage) {
-            return SmartFlywheel.selectCompensationVoltage(voltageSensors);
+            return SmartFlywheel.selectCompensationVoltage(voltageSensors,
+                    Constants.Shooter.SmartFlywheel.Main.NOMINAL_VOLTAGE);
         }
         if (!loopVoltageRead) {
-            loopVoltage = SmartFlywheel.selectCompensationVoltage(voltageSensors);
+            loopVoltage = SmartFlywheel.selectCompensationVoltage(voltageSensors,
+                    Constants.Shooter.SmartFlywheel.Main.NOMINAL_VOLTAGE);
             loopVoltageRead = true;
         }
         return loopVoltage;

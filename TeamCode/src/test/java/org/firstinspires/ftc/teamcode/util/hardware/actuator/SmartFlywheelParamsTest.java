@@ -30,28 +30,29 @@ public class SmartFlywheelParamsTest {
     }
 
     @Test
-    public void compensationVoltageUsesLowestFinitePositiveReading() {
+    public void compensationVoltageUsesLowestInWindowReading() {
         double selected = SmartFlywheel.selectCompensationVoltage(
                 Arrays.asList(
                         new FakeVoltageSensor(Double.NaN),
                         new FakeVoltageSensor(14.6),
                         new FakeVoltageSensor(12.8),
                         new FakeVoltageSensor(11.9)
-                )
+                ), 12.0
         );
 
         assertEquals(11.9, selected, EPSILON);
     }
 
     @Test
-    public void compensationVoltageKeepsRealReadingsOutsideTheCompensationWindow() {
-        // Both hubs on a fresh pack (14.5/14.6 V) and a deep sag (8.0 V)
-        // are real readings; the controller clamps them. They used to be
-        // discarded here, which sent the controller to the 12 V nominal.
-        assertEquals(14.5, SmartFlywheel.selectCompensationVoltage(Arrays.asList(
-                new FakeVoltageSensor(14.6), new FakeVoltageSensor(14.5))), EPSILON);
-        assertEquals(8.0, SmartFlywheel.selectCompensationVoltage(Arrays.asList(
-                new FakeVoltageSensor(8.0), new FakeVoltageSensor(0.0))), EPSILON);
+    public void compensationVoltageDiscardsReadingsOutsideTheWindowRestoredBug() {
+        // RESTORED BUG (2027-01-01, user's direction; table tuned with
+        // it): both hubs on a fresh pack (14.5/14.6 V) or a deep sag
+        // (8.0 V) are discarded here, sending the controller to the
+        // 12 V nominal. The 2026-12-29 clamp fix kept them.
+        assertTrue(Double.isNaN(SmartFlywheel.selectCompensationVoltage(Arrays.asList(
+                new FakeVoltageSensor(14.6), new FakeVoltageSensor(14.5)), 12.0)));
+        assertTrue(Double.isNaN(SmartFlywheel.selectCompensationVoltage(Arrays.asList(
+                new FakeVoltageSensor(8.0), new FakeVoltageSensor(0.0)), 12.0)));
     }
 
     @Test
@@ -61,7 +62,7 @@ public class SmartFlywheelParamsTest {
                         new FakeVoltageSensor(0.0),
                         new FakeVoltageSensor(-1.0),
                         new FakeVoltageSensor(Double.POSITIVE_INFINITY)
-                )
+                ), 12.0
         );
 
         assertTrue(Double.isNaN(selected));

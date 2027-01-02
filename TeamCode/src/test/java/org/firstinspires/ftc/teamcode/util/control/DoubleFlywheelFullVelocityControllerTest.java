@@ -21,11 +21,12 @@ public class DoubleFlywheelFullVelocityControllerTest {
     }
 
     @Test
-    public void clampsLowSagReadingToWindowFloorInsteadOfNominal() {
-        // 8.5 V is a real deep-sag reading, below the 9.0 V window floor
-        // (0.75 * 12). Clamped: divisor 9.0, so kV*target = 6 V -> 6/9.
-        // The old reject-to-nominal fallback divided by 12 (0.5), i.e.
-        // 29% less power exactly when the pack is weakest.
+    public void discardsLowSagReadingToNominalRestoredBug() {
+        // RESTORED BUG (2027-01-01, user's direction; table tuned with
+        // it): 8.5 V is below the 9.0 V window floor (0.75 * 12), so it
+        // is discarded and the divisor is nominal 12: kV*target = 6 V
+        // -> 0.5, 29% less power exactly when the pack is weakest. The
+        // 2026-12-29 clamp fix divided by 9.0 instead.
         DoubleFlywheelFullVelocityController controller =
                 new DoubleFlywheelFullVelocityController(constants(true));
         controller.setVoltageSupplier(() -> 8.5);
@@ -33,15 +34,17 @@ public class DoubleFlywheelFullVelocityControllerTest {
 
         controller.update(2.0, 0.02);
 
-        assertEquals(6.0 / 9.0, controller.getOutput(), EPSILON);
-        assertEquals(1.0 / 9.0, controller.getAppliedVoltageScale(), EPSILON);
+        assertEquals(0.5, controller.getOutput(), EPSILON);
+        assertEquals(1.0 / 12.0, controller.getAppliedVoltageScale(), EPSILON);
     }
 
     @Test
-    public void clampsFreshPackReadingToWindowCeilingInsteadOfNominal() {
-        // A fresh pack reads 14.5 V, above the 14.4 V ceiling (1.20 * 12).
-        // Clamped: divisor 14.4. The old fallback divided by 12 (0.5),
-        // 21% more voltage than the feedforward asked for.
+    public void discardsFreshPackReadingToNominalRestoredBug() {
+        // RESTORED BUG (2027-01-01, user's direction; table tuned with
+        // it): a fresh pack reads 14.5 V, above the 14.4 V ceiling
+        // (1.20 * 12), so it is discarded and the divisor is nominal
+        // 12 (0.5), 21% more voltage than the feedforward asked for.
+        // The 2026-12-29 clamp fix divided by 14.4 instead.
         DoubleFlywheelFullVelocityController controller =
                 new DoubleFlywheelFullVelocityController(constants(true));
         controller.setVoltageSupplier(() -> 14.5);
@@ -49,8 +52,8 @@ public class DoubleFlywheelFullVelocityControllerTest {
 
         controller.update(2.0, 0.02);
 
-        assertEquals(6.0 / 14.4, controller.getOutput(), EPSILON);
-        assertEquals(1.0 / 14.4, controller.getAppliedVoltageScale(), EPSILON);
+        assertEquals(0.5, controller.getOutput(), EPSILON);
+        assertEquals(1.0 / 12.0, controller.getAppliedVoltageScale(), EPSILON);
     }
 
     @Test
@@ -161,14 +164,15 @@ public class DoubleFlywheelFullVelocityControllerTest {
     }
 
     @Test
-    public void feedbackScaleUsesTheClampedReading() {
-        // 8.5 V clamps to 9.0 V: feedback scale 12/9, not 1.0.
+    public void feedbackUnscaledOnOutOfWindowReadingRestoredBug() {
+        // RESTORED BUG (2027-01-01): 8.5 V is out of window, divisor =
+        // nominal, so feedback scale is 1.0 (the clamp fix gave 12/9).
         DoubleFlywheelFullVelocityController controller =
                 new DoubleFlywheelFullVelocityController(kpOnlyConstants(true));
         controller.setVoltageSupplier(() -> 8.5);
         controller.setTarget(100.0);
         controller.update(0.0, 0.02);
-        assertEquals(0.10 * 12.0 / 9.0, controller.getOutput(), EPSILON);
+        assertEquals(0.10, controller.getOutput(), EPSILON);
     }
 
     @Test

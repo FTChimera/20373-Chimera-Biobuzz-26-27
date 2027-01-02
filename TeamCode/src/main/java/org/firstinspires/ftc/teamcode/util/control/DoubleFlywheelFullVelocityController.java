@@ -74,19 +74,19 @@ import java.util.function.DoubleSupplier;
  * behaviour is unchanged. On the no-reading fallback the feedback scale
  * is 1.0 (divisor = nominal), and with compensation off it is always
  * 1.0 (gains are plain power units, valid only near the tuning
- * voltage). When the flag is true but no supplier is set,
- * the reading is non-finite or not positive (no data), or the
- * supplier throws, the divisor for that cycle is
- * {@code nominalVoltage} (the no-reading fallback) — never a stale
- * reading, never an exception. A finite positive reading is always
- * used, <b>clamped</b> into {@code [0.75 * nominal, 1.20 * nominal]}
- * ([9.0, 14.4] V at 12 V nominal): the clamp bounds the scale
- * against a glitched reading, and unlike rejecting the reading it is
- * continuous at the bounds. (Until 2026-12-29 out-of-window readings
- * fell back to nominal, so a fresh pack reading 14.5 V ran ~21% hot
- * and a sag below 9.0 V ran at least 25% cold, with a 20-25% step in
- * output wherever the reading crossed a bound; see
- * VoltageComp_Review in .github/misc.) When the flag is false, the stored
+ * voltage). When the flag is true but no supplier is set, the
+ * reading is non-finite, outside {@code [0.75 * nominal,
+ * 1.20 * nominal]} ([9.0, 14.4] V at 12 V nominal), or the supplier
+ * throws, the divisor for that cycle is {@code nominalVoltage} (the
+ * no-reading fallback) — never a stale reading, never an exception.
+ * RESTORED BUG (2027-01-01, at the user's explicit direction): the
+ * 2026-12-29 clamp fix (022e0b8) compensated out-of-window readings
+ * at the window bound; that is reverted because the shot table was
+ * tuned with the discard-to-nominal behaviour, so a fresh pack
+ * reading 14.5 V again runs ~21% hot and a sag below 9.0 V at least
+ * 25% cold, with a 20-25% step in output wherever the reading
+ * crosses a bound. Do not "fix" this again without retuning the
+ * table. When the flag is false, the stored
  * {@code kS}/{@code kV}/{@code kA} are in power units and the
  * feedforward is used as-is (scale 1.0), valid only near the battery
  * voltage recorded during tuning. The scale actually applied is
@@ -173,7 +173,7 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
         this.voltageSupplier = voltageSupplier;
     }
 
-    /** Scale applied to the feedforward terms on the most recent update: {@code 1 / Vbatt} (Vbatt clamped to the compensation window) when compensation is active with a finite positive reading, {@code 1 / nominalVoltage} on the no-reading fallback, and {@code 1.0} when compensation is off (power-unit constants). */
+    /** Scale applied to the feedforward terms on the most recent update: {@code 1 / Vbatt} when compensation is active with an in-window reading, {@code 1 / nominalVoltage} on the no-reading fallback, and {@code 1.0} when compensation is off (power-unit constants). */
     public double getAppliedVoltageScale() {
         return appliedVoltageScale;
     }
@@ -316,9 +316,9 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
     /**
      * Scale applied to the feedforward terms. Compensation on: stored
      * constants are volts, so the scale is {@code 1 / divisor} where
-     * the divisor is the fresh measured voltage clamped into the
-     * compensation window when the reading is finite and positive,
-     * else the nominal voltage (no-reading fallback). Compensation
+     * the divisor is the fresh measured voltage when it is inside
+     * the compensation window, else the nominal voltage (no-reading
+     * fallback; restored 2027-01-01, see class Javadoc). Compensation
      * off: 1.0 (constants are already in power units).
      */
     private double computeFeedforwardScale() {
@@ -333,26 +333,15 @@ public class DoubleFlywheelFullVelocityController implements Controller<Double, 
             } catch (RuntimeException e) {
                 measured = Double.NaN;
             }
-            if (Double.isFinite(measured) && measured > 0.0) {
-                divisor = compensationDivisor(measured, constants.nominalVoltage);
+            double lo = Constants.Shooter.SmartFlywheel.MIN_VALID_COMPENSATION_RATIO * constants.nominalVoltage;
+            double hi = Constants.Shooter.SmartFlywheel.MAX_VALID_COMPENSATION_RATIO * constants.nominalVoltage;
+            if (Double.isFinite(measured) && measured >= lo && measured <= hi) {
+                divisor = measured;
             }
         }
         return 1.0 / divisor;
     }
 
-    /**
-     * Divisor for a finite positive battery reading: the reading
-     * clamped into {@code [MIN_VALID_COMPENSATION_RATIO,
-     * MAX_VALID_COMPENSATION_RATIO] * nominal}. Clamping, not
-     * rejecting: a real 14.5 V fresh pack or 8.5 V sag is compensated
-     * as 14.4 V / 9.0 V (within 1% / 6%), instead of jumping to the
-     * nominal divisor (21% / 29% off) the moment it leaves the window.
-     */
-    static double compensationDivisor(double measuredVolts, double nominalVolts) {
-        double lo = Constants.Shooter.SmartFlywheel.MIN_VALID_COMPENSATION_RATIO * nominalVolts;
-        double hi = Constants.Shooter.SmartFlywheel.MAX_VALID_COMPENSATION_RATIO * nominalVolts;
-        return Math.max(lo, Math.min(hi, measuredVolts));
-    }
 
     public double lastError() {
         return lastError;

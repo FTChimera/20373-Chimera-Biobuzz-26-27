@@ -23,11 +23,13 @@ package org.firstinspires.ftc.teamcode.util.control;
  * {@code nominalVoltage / measured} so the volts commanded per unit
  * error match tuning. The controller must be given a voltage supplier
  * for compensation to track the battery; with no supplier (or no
- * finite positive reading) it uses the nominal divisor, never an error.
+ * in-window reading) it uses the nominal divisor, never an error.
  * {@code nominalVoltage} is therefore the voltage the gains were tuned
  * at (the autotuners paste the average voltage while tuning), the
- * no-reading fallback divisor, and the centre of the clamp window
- * {@code [0.75, 1.20] * nominal} applied to measured readings.
+ * no-reading fallback divisor, and the centre of the validity window
+ * {@code [0.75, 1.20] * nominal}: readings outside it are discarded
+ * for nominal (restored 2027-01-01 at the user's direction; the shot
+ * table was tuned with that behaviour — see the controller Javadoc).
  *
  * <p>DRAFT ONLY — not yet applied to any repository. The 8-argument
  * constructor and field order are preserved from HEAD 31b4a45. The

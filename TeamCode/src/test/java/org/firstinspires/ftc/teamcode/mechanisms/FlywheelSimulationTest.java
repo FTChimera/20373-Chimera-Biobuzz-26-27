@@ -177,7 +177,7 @@ public class FlywheelSimulationTest {
         rig.assertReady();
     }
 
-    @Test public void shooterSweepsBatteryOncePerUpdateAndCompensatesAFreshPack() {
+    @Test public void shooterSweepsBatteryOncePerUpdateAndDiscardsAFreshPackRestoredBug() {
         FakeDcMotorEx main = plantMotor();
         FakeDcMotorEx counter = plantMotor();
         FakeVoltageSensor battery = spy(new FakeVoltageSensor(14.5));
@@ -192,10 +192,12 @@ public class FlywheelSimulationTest {
 
         // Both wheels compensate from one hub read (was one per wheel).
         verify(battery, times(1)).getVoltage();
-        // 14.5 V (fresh pack) is above the 14.4 V window ceiling: clamped,
-        // not discarded for the 12 V nominal (~21% too much power).
+        // RESTORED BUG (2027-01-01, user's direction; table tuned with
+        // it): 14.5 V (fresh pack) is above the 14.4 V window ceiling,
+        // so it is discarded for the 12 V nominal (~21% too much
+        // power). The 2026-12-29 clamp fix divided by 14.4.
         for (SmartFlywheel wheel : new SmartFlywheel[]{shooter.mainMotor, shooter.counterRoller}) {
-            assertEquals(1 / 14.4, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
+            assertEquals(1 / 12.0, ((DoubleFlywheelFullVelocityController) ((DoubleCompositeController)
                     wheel.velocityController).getConstants().getNearController()).getAppliedVoltageScale(), 1e-12);
         }
 

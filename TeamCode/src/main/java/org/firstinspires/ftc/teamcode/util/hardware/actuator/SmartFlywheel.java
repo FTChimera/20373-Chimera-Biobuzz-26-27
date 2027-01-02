@@ -31,7 +31,8 @@ public class SmartFlywheel {
                          @NonNull Params params,
                          Iterable<VoltageSensor> voltageSensors) {
         this(dcMotorEx, velocityController, params,
-                (DoubleSupplier) () -> selectCompensationVoltage(voltageSensors));
+                (DoubleSupplier) () -> selectCompensationVoltage(voltageSensors,
+                        nominalVoltageOf(velocityController)));
     }
 
     /**
@@ -163,6 +164,11 @@ public class SmartFlywheel {
      * attached and sag compensation silently stays inert at scale 1.0.
      */
     private DoubleFlywheelFullVelocityController flywheelVelocityController() {
+        return flywheelVelocityController(velocityController);
+    }
+
+    private static DoubleFlywheelFullVelocityController flywheelVelocityController(
+            Controller<Double, Double, Double> velocityController) {
         if (velocityController instanceof DoubleFlywheelFullVelocityController) {
             return (DoubleFlywheelFullVelocityController) velocityController;
         }
@@ -176,27 +182,46 @@ public class SmartFlywheel {
         return null;
     }
 
+    /** Nominal voltage of the (possibly composite-wrapped) flywheel
+     * controller, for the selection window below; the main shooter's
+     * nominal when there is no flywheel controller to compensate. */
+    private static double nominalVoltageOf(Controller<Double, Double, Double> velocityController) {
+        DoubleFlywheelFullVelocityController flywheelController =
+                flywheelVelocityController(velocityController);
+        return flywheelController != null
+                ? flywheelController.getConstants().nominalVoltage
+                : Constants.Shooter.SmartFlywheel.Main.NOMINAL_VOLTAGE;
+    }
+
     /**
-     * Lowest finite, positive reading across the hub voltage sensors
-     * (same pack, so the lowest is the most conservative), or NaN when
-     * there is none. Not filtered by the compensation window: the
-     * controller clamps the reading into its window, so a real 14.5 V
-     * fresh-pack or 8.5 V sag reading still compensates (as 14.4 V /
-     * 9.0 V at 12 V nominal) instead of being discarded. Non-finite
-     * (ftcsim reports Infinity) and zero/negative readings mean "no
-     * data" and are skipped.
+     * Lowest in-window reading across the hub voltage sensors (same
+     * pack, so the lowest is the most conservative), or NaN when there
+     * is none. RESTORED BUG (2027-01-01, at the user's explicit
+     * direction): readings outside {@code [0.75, 1.20] * nominal}
+     * ([9.0, 14.4] V at 12 V nominal) are discarded here, so both hubs
+     * on a fresh 14.5 V pack return NaN and the controller divides by
+     * nominal (~21% hot). The 2026-12-29 clamp fix kept and clamped
+     * such readings; it is reverted because the shot table was tuned
+     * with the discard behaviour. Non-finite (ftcsim reports
+     * Infinity) readings are likewise skipped.
      */
-    public static double selectCompensationVoltage(Iterable<VoltageSensor> voltageSensors) {
+    public static double selectCompensationVoltage(Iterable<VoltageSensor> voltageSensors,
+                                                   double nominalVoltage) {
+        if (!Double.isFinite(nominalVoltage) || nominalVoltage <= 0.0) {
+            throw new IllegalArgumentException("Nominal voltage must be finite and > 0.");
+        }
         if (voltageSensors == null) {
             return Double.NaN;
         }
         double minVoltage = Double.NaN;
+        double minValidVoltage = nominalVoltage * Constants.Shooter.SmartFlywheel.MIN_VALID_COMPENSATION_RATIO;
+        double maxValidVoltage = nominalVoltage * Constants.Shooter.SmartFlywheel.MAX_VALID_COMPENSATION_RATIO;
         for (VoltageSensor sensor : voltageSensors) {
             if (sensor == null) {
                 continue;
             }
             double voltage = sensor.getVoltage();
-            if (!Double.isFinite(voltage) || voltage <= 0.0) {
+            if (!Double.isFinite(voltage) || voltage < minValidVoltage || voltage > maxValidVoltage) {
                 continue;
             }
             if (Double.isNaN(minVoltage) || voltage < minVoltage) {

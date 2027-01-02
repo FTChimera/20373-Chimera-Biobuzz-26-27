@@ -842,11 +842,13 @@ object Constants {
             // band, this is the feed gate.
             const val UP_TO_SPEED_TOLERANCE_TICKS_PER_SEC = 40
             const val UP_TO_SPEED_EXIT_TOLERANCE_TICKS_PER_SEC = 60
-            // DoubleFlywheelFullVelocityController's compensation clamp
-            // window [0.75 * nominal, 1.20 * nominal] = [9.0, 14.4] V at
-            // 12 V: finite positive readings outside it are clamped to
-            // the bound (not discarded for nominal, which ran a fresh
-            // 14.5 V pack ~21% hot until 2026-12-29).
+            // DoubleFlywheelFullVelocityController's compensation
+            // validity window [0.75 * nominal, 1.20 * nominal] =
+            // [9.0, 14.4] V at 12 V: readings outside it are discarded
+            // for nominal, so a fresh 14.5 V pack runs ~21% hot.
+            // RESTORED 2027-01-01 at Shlok's direction (the 2026-12-29
+            // clamp fix is reverted): the shot table was tuned with
+            // the discard behaviour. Do not re-clamp without retuning.
             const val MIN_VALID_COMPENSATION_RATIO = 0.75
             const val MAX_VALID_COMPENSATION_RATIO = 1.20
             // CachedMotor power-change threshold (not a time interval,
