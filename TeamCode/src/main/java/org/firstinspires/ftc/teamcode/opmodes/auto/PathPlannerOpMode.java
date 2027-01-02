@@ -211,7 +211,7 @@ public abstract class PathPlannerOpMode extends ArchitecturalOpMode {
         // body crosses the zone edge, and stopping there left the robot
         // only partly in. Settling on the pose is not the end either:
         // the pose still counts as touching the wall (edge 1.5 in out,
-        // touch margin 3 in), so the leave must take effect and finish
+        // touch margin 5 in), so the leave must take effect and finish
         // before the OpMode ends. ParkLeaveEndgame sequences that; the
         // leave target still overlaps the zone, so PARK is kept.
         ParkLeaveEndgame.Action endgame = parkLeave.update(

@@ -6,7 +6,7 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  * End-of-auto park/leave sequencing for {@link PathPlannerOpMode}.
  *
  * <p>Parking settles on the selected pose, but that pose's body edge is
- * 1.5 in from the wall, inside {@code LeaveZone}'s 3 in touch margin, so
+ * 1.5 in from the wall, inside {@code LeaveZone}'s 5 in touch margin, so
  * a correctly parked robot still counts as touching the wall. Ending the
  * OpMode the moment the park settles would skip the leave entirely. This
  * gate latches "park done" once the robot settles, then requires the
@@ -24,9 +24,9 @@ import org.firstinspires.ftc.teamcode.planners.Constants;
  *       the caller's separate backstop and ends the OpMode regardless.</li>
  * </ul>
  *
- * <p>The leave target is the nearest non-touching pose, 1.5 in off the
+ * <p>The leave target is the nearest non-touching pose, 3.5 in off the
  * park pose toward the field centre; the body still overlaps the loading
- * zone by 9 in there, so leaving does not give up PARK.
+ * zone by 7 in there, so leaving does not give up PARK.
  */
 public final class ParkLeaveEndgame {
     public enum Action {

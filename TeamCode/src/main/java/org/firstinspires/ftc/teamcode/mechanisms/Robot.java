@@ -866,9 +866,9 @@ public class Robot {
      * Leave after a completed park. The park pose's body edge is 1.5 in
      * from the wall, inside the leave touch margin, so a parked robot
      * still counts as touching; this drives it to the nearest
-     * non-touching pose (centre 11.5 in from the wall, red) even though
+     * non-touching pose (centre 13.5 in from the wall, red) even though
      * it is in the park zone. The body still overlaps the loading zone
-     * by 9 in there, so PARK is preserved — but only if the robot stops
+     * by 7 in there, so PARK is preserved — but only if the robot stops
      * there: unlike the plain leave's float/coast, this holds the
      * endpoint, because coasting past it would carry the body out of
      * the zone and give PARK up. Same contract as

@@ -69,7 +69,7 @@ public class RobotLeaveZoneTest {
     public void leaveAfterParkStartsInParkZoneAndKeepsPark() {
         try (RobotTestRig rig = new RobotTestRig(simulation.clock)) {
             // Settled on the red Upper park pose: in the loading zone and
-            // still touching by the 3 in margin (body edge 1.5 in out).
+            // still touching by the 5 in margin (body edge 1.5 in out).
             Robot robot = rig.createRobot(new RecordingTelemetry(), AllianceColor.RED,
                     RobotMode.AUTONOMOUS, new Pose(10, 111.5, 0));
             robot.start();
@@ -138,7 +138,7 @@ public class RobotLeaveZoneTest {
                     robot.getVelocity().toVector2D().magnitude() <= 2);
             assertTrue("Robot must end clear of the walls", robot.isClearOfWalls());
             assertTrue("Robot must have moved away from the wall: " + robot.getPose(),
-                    robot.getPose().x() > 11.5);
+                    robot.getPose().x() > 13.5);
         }
     }
 }

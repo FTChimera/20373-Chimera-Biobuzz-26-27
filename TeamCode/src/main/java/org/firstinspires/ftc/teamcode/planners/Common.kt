@@ -1184,8 +1184,8 @@ object Constants {
             const val ARRIVAL_HEADING_TOLERANCE_DEG = 5.0
             // After the park settles, the leave off the wall gets this
             // long to finish before the auto ends anyway. The leave move
-            // is only ~1.5 in (park edge 1.5 in from the wall, touch
-            // margin 3 in), so this is generous; it exists so a stalled
+            // is only ~3.5 in (park edge 1.5 in from the wall, touch
+            // margin 5 in), so this is generous; it exists so a stalled
             // leave cannot hold the OpMode open past its usefulness.
             // The match clock still ends the OpMode first if it expires.
             const val LEAVE_AFTER_PARK_TIMEOUT_SEC = 4.0
